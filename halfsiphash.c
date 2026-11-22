@@ -124,5 +124,22 @@ halfsiphash(
   b = v1 ^ v3;
   U32TO8_LE(out, b);
 
+  /* the key, the state under it and the message's words zeroed;
+   * volatile defeats dead-store elimination */
+  {
+    volatile halfsiphash_bt *p[8];
+    unsigned int n;
+
+    p[0] = &k0;
+    p[1] = &k1;
+    p[2] = &v0;
+    p[3] = &v1;
+    p[4] = &v2;
+    p[5] = &v3;
+    p[6] = &m;
+    p[7] = &b;
+    for (n = 0; n < sizeof (p) / sizeof (p[0]); ++n)
+      *p[n] = 0;
+  }
   return 0;
 }

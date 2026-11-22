@@ -43,7 +43,13 @@
  *                tagOwner the sender's holding the most, a padding
  *                mismatch, a duplicate, the dedup horizon, dgramMax + 1,
  *                a mixed-sender datagram, what the gate does not say,
- *                the size functions
+ *                the size functions; a fragment that does not parse,
+ *                a padding past k, a decode refused memory, and one
+ *                tag at addresses of two lengths; every allocation of
+ *                each context refused in turn, nothing held past Fini;
+ *                a second Sent, the packed pace held to a quarter, a
+ *                spent train sent again under tagOwner, and a mark
+ *                given up to a refusal
  */
 
 #include <stdio.h>
@@ -251,6 +257,43 @@ drop(
   t->n = t->cap = 0;
 }
 
+/*
+ * realloc as the framers take it, their size an unsigned long, which is
+ * another type than size_t where a long is 32 bits; a request of
+ * RefuseSize bytes refused, where it is set, and the RefuseAt'th call
+ * counted from Calls 0, where that is set.  Live counts the blocks it
+ * made that frmFree has not released.
+ */
+static unsigned long RefuseSize;
+static unsigned int RefuseAt;
+static unsigned int Calls;
+static long Live;
+
+static void *
+frmRealloc(
+  void *p
+ ,unsigned long n
+){
+  void *q;
+
+  if (RefuseSize && n == RefuseSize)
+    return (0);
+  if (++Calls == RefuseAt)
+    return (0);
+  if ((q = realloc(p, n)) && !p)
+    ++Live;
+  return (q);
+}
+
+static void
+frmFree(
+  void *p
+){
+  if (p)
+    --Live;
+  free(p);
+}
+
 static void
 setEgr(
   struct rsecFrmEgr *x
@@ -258,7 +301,7 @@ setEgr(
  ,unsigned int tableSize
 ){
   memset(x, 0, sizeof (*x));
-  x->realloc = realloc;
+  x->realloc = frmRealloc;
   x->free = free;
   x->dtgHashCtx = GateKey;
   x->dtgHashSign = gateSign;
@@ -275,7 +318,7 @@ setIgr(
  ,unsigned int tableSize
 ){
   memset(x, 0, sizeof (*x));
-  x->realloc = realloc;
+  x->realloc = frmRealloc;
   x->free = free;
   x->dtgHashCtx = GateKey;
   x->dtgHashVrfy = gateVrfy;
@@ -340,6 +383,64 @@ drainOne(
   add(out, d, l);
   rsecFrmEgrSent(x, *now);
   return (1);
+}
+
+/* one message's train, from a fresh egress on the test's clock; the
+ * message left in b, its length returned */
+static unsigned int
+train(
+  struct list *t
+ ,struct cfg *c
+ ,unsigned char *b
+ ,unsigned int d
+ ,unsigned int sender
+ ,unsigned int seq
+ ,unsigned int m
+ ,unsigned int len
+){
+  struct rsecFrmEgr x;
+  unsigned long now;
+  unsigned int ml;
+
+  setEgr(&x, c, 4);
+  ml = mkMsg(b, c, d, sender, seq, m, 0, len);
+  if (!rsecFrmEgrInit(&x) || rsecFrmEgrPut(&x, b, ml, 0) != 1) {
+    fprintf(stderr, "a train refused at line %d\n", __LINE__);
+    exit(2);
+  }
+  now = 0;
+  while (drainOne(&x, &now, t))
+    ;
+  rsecFrmEgrFini(&x);
+  return (ml);
+}
+
+/* a delivery is one of the messages sent, byte for byte, or a loss
+ * notice under one's address and tag */
+static int
+isSent(
+  const struct list *sent
+ ,const struct cfg *c
+ ,const unsigned char *d
+ ,unsigned int l
+){
+  const unsigned char *o;
+  unsigned int h;
+  unsigned int i;
+
+  h = DLEN + c->tagSize;
+  if (l < h + 2)
+    return (0);
+  for (i = 0; i < sent->n; ++i) {
+    o = sent->i[i].b;
+    if (memcmp(d, o, h))
+      continue;
+    if (!d[h] && d[h + 1] && l == h + 2)
+      return (1);
+    if (d[h] == o[h] && l - (h + 2) == sent->i[i].l - (h + 5) && !memcmp(d + h + 2, o + h + 5, l - (h + 2)))
+      return (1);
+  }
+  return (0);
 }
 
 static void
@@ -858,6 +959,7 @@ main(
     unsigned int l2;
     unsigned int p;
     unsigned int ti;
+    int rc;
 
     c = &Cfgs[1];
     shard = rsecFrmShard(c->dgramMax, c->tagSize, c->dtgHashSize);
@@ -1024,12 +1126,42 @@ main(
       rsecFrmEgrSent(&x, 0);
     }
     check(i == 256, "m cut: 256 shards, got %u", i);
+    /* a train whose schedule passes a quarter of the clock: refused
+     * where an unsigned long cannot hold 256 delays of 2^32 - 1 us (32
+     * bits), taken where it can */
+    ml = mkMsg(b, c, 0, 0, 2, 255, 0xffffffffUL, shard);
+    rc = rsecFrmEgrPut(&x, b, ml, 0);
+    check(rc == (256 > ~0UL / 4 / 0xffffffffUL ? -1 : 1), "a quarter: Put k 1 m 255 at 2^32 - 1 us %s, got %d",
+          256 > ~0UL / 4 / 0xffffffffUL ? "refused" : "taken", rc);
     rsecFrmEgrFini(&x);
     setEgr(&x, c, 2);
     x.dgramMax = c->tagSize + 6;
     check(!rsecFrmEgrInit(&x), "Init refuses a datagram no shard fits");
     setEgr(&x, c, 0);
     check(!rsecFrmEgrInit(&x), "Init refuses a table of 0");
+    setEgr(&x, c, 2);
+    x.realloc = 0;
+    check(!rsecFrmEgrInit(&x), "Init refuses no realloc");
+    setEgr(&x, c, 2);
+    x.free = 0;
+    check(!rsecFrmEgrInit(&x), "Init refuses no free");
+    setEgr(&x, &Cfgs[0], 2);
+    x.dtgHashSign = 0;
+    check(!rsecFrmEgrInit(&x), "Init refuses a datagram hash with no sign");
+    setIgr(&y, c, 2);
+    y.realloc = 0;
+    check(!rsecFrmIgrInit(&y), "IgrInit refuses no realloc");
+    setIgr(&y, c, 2);
+    y.free = 0;
+    check(!rsecFrmIgrInit(&y), "IgrInit refuses no free");
+    setIgr(&y, c, 0);
+    check(!rsecFrmIgrInit(&y), "IgrInit refuses a table of 0");
+    setIgr(&y, &Cfgs[0], 2);
+    y.dtgHashVrfy = 0;
+    check(!rsecFrmIgrInit(&y), "IgrInit refuses a datagram hash with no verify");
+    setIgr(&y, c, 2);
+    y.dgramMax = c->tagSize + 6;
+    check(!rsecFrmIgrInit(&y), "IgrInit refuses a datagram no shard fits");
 
     /* a decode: k 4 m 2, data shards 1 and 2 lost; pad 3 */
     setEgr(&x, c, 4);
@@ -1394,6 +1526,43 @@ main(
          , "owner: a mark charged to no sender, the most-holding sender's train evicted (evict %u, msg %u)", y.c.evict, y.c.msg);
       rsecFrmIgrFini(&y);
       drop(&d);
+      drop(&t);
+    }
+
+    /* nor held once given up: a table of 3 under tagOwner, sender 0's
+     * train M refused (a mark), then A of sender 1, B of sender 0 and C
+     * of sender 1, one shard each of k 3; C gives up M's mark, and
+     * sender 0's new tag D evicts A, sender 1 holding the most */
+    {
+      struct list t;
+      unsigned int sn;
+
+      memset(&t, 0, sizeof (t));
+      setEgr(&x, c, 8);
+      rsecFrmEgrInit(&x);
+      for (sn = 0; sn < 5; ++sn) {
+        ml = mkMsg(b, c, 0, sn & 1, 40 + sn, 0, 0, 3 * shard);
+        rsecFrmEgrPut(&x, b, ml, 0);
+      }
+      now = 0;
+      while (drainOne(&x, &now, &t));
+      rsecFrmEgrFini(&x);
+      check(t.n == 15, "owner: five trains of three, got %u datagrams", t.n);
+      setIgr(&y, c, 3);
+      y.tagOwner = 1;
+      TagAsked = 0;
+      TagSeq = 40;
+      y.tagOk = seqTag;
+      rsecFrmIgrInit(&y);
+      for (sn = 0; sn < 5; ++sn)
+        rsecFrmIgrPut(&y, t.i[3 * sn].b, t.i[3 * sn].b + DLEN, t.i[3 * sn].l - DLEN);
+      TagSeq = 0;
+      m = rsecFrmIgrGet(&y, &l);
+      check(m && l == p + 2 && m[DLEN + 2] == 41 && !rsecFrmIgrGet(&y, &l) && y.c.unmarked == 1 && y.c.evict == 1
+         , "owner: a mark given up holds nothing, D evicts A (41), got %u", m ? m[DLEN + 2] : 0);
+      if (m)
+        free(m);
+      rsecFrmIgrFini(&y);
       drop(&t);
     }
 
@@ -1877,6 +2046,405 @@ main(
       drop(&d);
     }
     drop(&s);
+    /* a tag in flight is found by its address and tag, and an address
+     * longer than an entry's is never compared past that entry's bytes,
+     * an empty message's its prefix and five (seen only under
+     * -fsanitize=address) */
+    {
+      unsigned char a[1 + 16 + 7 + 5];
+
+      c = &Cfgs[0];
+      setEgr(&x, c, 4);
+      rsecFrmEgrInit(&x);
+      memset(a, 0, sizeof (a));
+      a[0] = 1;
+      a[1] = 'a';
+      check(rsecFrmEgrPut(&x, a, 1 + 1 + c->tagSize + 5, 0) == 1, "addresses: an empty message to a 1-byte address");
+      a[0] = 16;
+      memset(a + 1, 'b', 16);
+      check(rsecFrmEgrPut(&x, a, 1 + 16 + c->tagSize + 5, 0) == 1, "addresses: the same tag to a 16-byte address, its own");
+      memset(a, 0, sizeof (a));
+      a[0] = 1;
+      a[1] = 'a';
+      check(rsecFrmEgrPut(&x, a, 1 + 1 + c->tagSize + 5, 0) == 2, "addresses: the first again, in flight");
+      rsecFrmEgrFini(&x);
+    }
+    /* a gate-passed fragment that cannot be parsed ends its datagram,
+     * counted: k + m past 256, an index past k + m, a shard size cut by
+     * the datagram's end, a shard past it */
+    {
+      unsigned char h[64];
+      unsigned int hl;
+      unsigned int ci;
+
+      c = &Cfgs[0];
+      for (ci = 0; ci < 4; ++ci) {
+        memset(h, 0, sizeof (h));
+        h[c->tagSize + 4] = 10;                 /* shard 10 */
+        hl = c->tagSize + 5 + 10;
+        if (!ci) {
+          h[c->tagSize] = 255;                  /* k 256 */
+          h[c->tagSize + 1] = 1;                /* m 1 */
+        } else if (ci == 1)
+          h[c->tagSize + 2] = 1;                /* index 1 of k 1 m 0 */
+        else if (ci == 2) {
+          h[c->tagSize + 4] = 0x80;             /* a two-byte size, one byte left */
+          hl = c->tagSize + 5;
+        } else
+          hl = c->tagSize + 5 + 4;              /* four of its ten bytes */
+        gateSign(GateKey, Dsts[0], h + hl, h, hl);
+        setIgr(&y, c, 4);
+        rsecFrmIgrInit(&y);
+        rsecFrmIgrPut(&y, Dsts[0], h, hl + MAC);
+        check(y.c.frg == 1 && y.c.shape == 1 && !y.c.hash && !y.c.msg && !rsecFrmIgrGet(&y, &l2)
+           , "unparsed %u: counted as its shape, frg %u shape %u", ci, y.c.frg, y.c.shape);
+        rsecFrmIgrFini(&y);
+      }
+      /* a shard longer than its message's own: k 1, shard 10, padding 5,
+       * a 5-byte message egress sends in a 5-byte shard */
+      memset(h, 0, sizeof (h));
+      h[c->tagSize + 3] = 5;
+      h[c->tagSize + 4] = 10;
+      hl = c->tagSize + 5 + 10;
+      gateSign(GateKey, Dsts[0], h + hl, h, hl);
+      setIgr(&y, c, 4);
+      rsecFrmIgrInit(&y);
+      rsecFrmIgrPut(&y, Dsts[0], h, hl + MAC);
+      check(y.c.shape == 1 && !y.c.msg && !rsecFrmIgrGet(&y, &l2), "geometry: padding past k refused, shape %u", y.c.shape);
+      rsecFrmIgrFini(&y);
+      /* padding under k past the message: k 2, a shard of no bytes,
+       * padding 1 */
+      memset(h, 0, sizeof (h));
+      h[c->tagSize] = 1;
+      h[c->tagSize + 3] = 1;
+      hl = c->tagSize + 5;
+      gateSign(GateKey, Dsts[0], h + hl, h, hl);
+      setIgr(&y, c, 4);
+      rsecFrmIgrInit(&y);
+      rsecFrmIgrPut(&y, Dsts[0], h, hl + MAC);
+      check(y.c.shape == 1 && !y.c.msg && !rsecFrmIgrGet(&y, &l2), "geometry: padding past a message of no bytes refused, shape %u", y.c.shape);
+      rsecFrmIgrFini(&y);
+    }
+    /* a decode whose workspace this context's memory refuses is a loss,
+     * counted and noticed as an eviction's: k 2 m 1, its first data
+     * shard and its parity, the decode's workspace refused; under
+     * tagOwner, its sender's hold let go with it */
+    {
+      unsigned int sz;
+      unsigned int fi;
+      unsigned int rf;
+
+      c = &Cfgs[0];
+      shard = rsecFrmShard(c->dgramMax, c->tagSize, c->dtgHashSize);
+      sz = (shard + 2) / 2;
+      for (rf = 0; rf < 2; ++rf) {
+        setEgr(&x, c, 4);
+        rsecFrmEgrInit(&x);
+        ml = mkMsg(b, c, 0, 0, 1, 1, 0, shard + 1);
+        check(rsecFrmEgrPut(&x, b, ml, 0) == 1, "decode memory: Put k 2 m 1");
+        now = 0;
+        while (drainOne(&x, &now, &s))
+          ;
+        rsecFrmEgrFini(&x);
+        check(s.n == 3, "decode memory: three datagrams, got %u", s.n);
+        setIgr(&y, c, 2);
+        y.tagOwner = 1;
+        rsecFrmIgrInit(&y);
+        RefuseSize = rf ? RS_WORK_SIZE(2) + sz : 0;
+        for (fi = 0; fi < s.n; ++fi)
+          if (s.i[fi].b[DLEN + c->tagSize + 2] != 1)
+            rsecFrmIgrPut(&y, Dsts[0], s.i[fi].b + DLEN, s.i[fi].l - DLEN);
+        RefuseSize = 0;
+        m = rsecFrmIgrGet(&y, &l2);
+        if (!rf)
+          check(m && l2 == DLEN + c->tagSize + 2 + shard + 1 && m[DLEN + c->tagSize + 1] == 1
+             && y.c.msg == 1 && y.c.dcd == 1 && !y.c.evict
+             , "decode memory: unrefused, the message by its parity, msg %u dcd %u", y.c.msg, y.c.dcd);
+        else
+          check(m && l2 == DLEN + c->tagSize + 2 && !m[DLEN + c->tagSize] && m[DLEN + c->tagSize + 1] == 2
+             && !y.c.msg && y.c.evict == 1
+             , "decode memory: refused, a loss of its two fragments, msg %u evict %u", y.c.msg, y.c.evict);
+        if (m)
+          free(m);
+        check(!rsecFrmIgrGet(&y, &l2), "decode memory: nothing more");
+        /* the refused decode's sender, 0, holds nothing: on the table of
+         * 2, A of sender 0 and B of sender 1, one shard each of k 3,
+         * sender 1's new tag C evicts B, its own, sender 0 holding no
+         * more than it */
+        if (rf) {
+          struct list sh[3];
+
+          for (fi = 0; fi < 3; ++fi) {
+            memset(&sh[fi], 0, sizeof (sh[fi]));
+            setEgr(&x, c, 4);
+            rsecFrmEgrInit(&x);
+            ml = mkMsg(b, c, 0, fi ? 1 : 0, 31 + fi, 0, 0, 3 * shard);
+            rsecFrmEgrPut(&x, b, ml, 0);
+            now = 0;
+            while (drainOne(&x, &now, &sh[fi]))
+              ;
+            rsecFrmEgrFini(&x);
+            rsecFrmIgrPut(&y, sh[fi].i[0].b, sh[fi].i[0].b + DLEN, sh[fi].i[0].l - DLEN);
+          }
+          m = rsecFrmIgrGet(&y, &l2);
+          check(m && l2 == DLEN + c->tagSize + 2 && m[DLEN + 2] == 32 && !rsecFrmIgrGet(&y, &l2) && y.c.evict == 2
+             , "decode memory: its sender's hold let go, sender 1's tag evicts its own B (32), got %u", m ? m[DLEN + 2] : 0);
+          if (m)
+            free(m);
+          for (fi = 0; fi < 3; ++fi)
+            drop(&sh[fi]);
+        }
+        rsecFrmIgrFini(&y);
+        drop(&s);
+      }
+    }
+    /* memory: each allocation a framer makes refused in turn, one a run,
+     * until a run makes none.  An Init refused is 0 and sets nothing, and
+     * its Fini releases nothing; a Put refused is -1 and takes nothing,
+     * so the message Put again is taken, not found in flight; an ingress
+     * refusal costs a fragment or is a loss, never a delivery that is not
+     * a message sent, and the trains fed again deliver; and each run's
+     * Fini, the deliveries released, leaves no block of the framer's */
+    {
+      struct list sent;
+      struct list st;
+      struct list t[4];
+      unsigned int h;
+      unsigned int run;
+      unsigned int refused;
+      unsigned int fi;
+      unsigned int pass;
+      unsigned int bad;
+      unsigned int dm1;
+      unsigned int dm2;
+
+      c = &Cfgs[0];
+      shard = rsecFrmShard(c->dgramMax, c->tagSize, c->dtgHashSize);
+      h = DLEN + c->tagSize;
+      memset(&sent, 0, sizeof (sent));
+      memset(&st, 0, sizeof (st));
+      /* the egress: k 2 m 1 and k 1 m 0 to one address, k 1 m 2 to
+       * another */
+      for (run = 1, refused = 1; refused; ++run) {
+        Calls = 0;
+        RefuseAt = run;
+        Live = 0;
+        setEgr(&x, c, 4);
+        x.free = frmFree;
+        if (!rsecFrmEgrInit(&x)) {
+          check(Calls == run && !x.opaque, "memory: egress Init refused at call %u, 0 and nothing set", run);
+          rsecFrmEgrFini(&x);
+          check(!Live, "memory: egress Init refused at call %u, %ld blocks held", run, Live);
+          continue;
+        }
+        for (fi = 0; fi < 3; ++fi) {
+          ml = mkMsg(b, c, fi == 1, 0, 41 + fi, fi == 1 ? 2 : !fi, 0, fi == 1 ? shard : fi ? 10 : 2 * shard);
+          if ((rc = rsecFrmEgrPut(&x, b, ml, 0)) == -1) {
+            check(Calls >= run, "memory: egress Put %u refused, no call refused", fi);
+            rc = rsecFrmEgrPut(&x, b, ml, 0);
+            check(rc == 1, "memory: egress Put %u refused at call %u took nothing: Put again %d", fi, run, rc);
+          } else
+            check(rc == 1, "memory: egress Put %u at call %u: %d", fi, run, rc);
+          add(&sent, b, ml);
+        }
+        now = 0;
+        while (drainOne(&x, &now, &st))
+          ;
+        refused = Calls >= run;
+        rsecFrmEgrFini(&x);
+        check(!Live, "memory: egress at call %u, %ld blocks held past Fini", run, Live);
+        RefuseAt = 0;
+        setIgr(&y, c, 4);
+        rsecFrmIgrInit(&y);
+        for (fi = 0; fi < st.n; ++fi) {
+          rsecFrmIgrPut(&y, st.i[fi].b, st.i[fi].b + DLEN, st.i[fi].l - DLEN);
+          while ((m = rsecFrmIgrGet(&y, &l2)))
+            take(&d, m, l2);
+        }
+        for (bad = 0, fi = 0; fi < d.n; ++fi)
+          if (!isSent(&sent, c, d.i[fi].b, d.i[fi].l) || d.i[fi].l == h + 2)
+            ++bad;
+        check(d.n == 3 && !bad && y.c.msg == 3, "memory: egress at call %u, its datagrams deliver its three messages: %u, %u not sent", run, d.n, bad);
+        rsecFrmIgrFini(&y);
+        drop(&d);
+        drop(&st);
+        drop(&sent);
+      }
+      check(run - 2 >= 10, "memory: the egress refused at %u calls, Init's four and each Put's two", run - 2);
+      /* the ingress, under tagOwner and a caller refusing sequence 53:
+       * k 2 m 1 decoded from its first data shard and its parity, k 1,
+       * k 2 refused and marked, the stream fed twice; then a k 1 put
+       * and never got, released by Fini */
+      memset(t, 0, sizeof (t));
+      ml = train(&t[0], c, b, 0, 0, 51, 1, shard + 1);
+      add(&sent, b, ml);
+      ml = train(&t[1], c, b, 0, 1, 52, 0, 10);
+      add(&sent, b, ml);
+      ml = train(&t[2], c, b, 0, 0, 53, 0, 2 * shard);
+      add(&sent, b, ml);
+      ml = train(&t[3], c, b, 0, 1, 54, 0, 10);
+      add(&sent, b, ml);
+      check(t[0].n == 3 && t[1].n == 1 && t[2].n == 2 && t[3].n == 1, "memory: the ingress's trains");
+      add(&st, t[1].i[0].b, t[1].i[0].l);
+      add(&st, t[0].i[0].b, t[0].i[0].l);
+      add(&st, t[2].i[0].b, t[2].i[0].l);
+      add(&st, t[0].i[2].b, t[0].i[2].l);
+      add(&st, t[2].i[1].b, t[2].i[1].l);
+      for (run = 1, refused = 1; refused; ++run) {
+        Calls = 0;
+        RefuseAt = run;
+        Live = 0;
+        setIgr(&y, c, 4);
+        y.free = frmFree;
+        y.tagOwner = 1;
+        y.tagOk = seqTag;
+        TagSeq = 53;
+        if (!rsecFrmIgrInit(&y)) {
+          check(Calls == run && !y.opaque, "memory: ingress Init refused at call %u, 0 and nothing set", run);
+          rsecFrmIgrFini(&y);
+          check(!Live, "memory: ingress Init refused at call %u, %ld blocks held", run, Live);
+          continue;
+        }
+        bad = dm1 = dm2 = 0;
+        for (pass = 0; pass < 2; ++pass)
+          for (fi = 0; fi < st.n; ++fi) {
+            rsecFrmIgrPut(&y, st.i[fi].b, st.i[fi].b + DLEN, st.i[fi].l - DLEN);
+            while ((m = rsecFrmIgrGet(&y, &l2))) {
+              if (!isSent(&sent, c, m, l2) || m[DLEN + 2] == 53 || m[DLEN + 2] == 54)
+                ++bad;
+              else if (l2 > h + 2 && m[DLEN + 2] == 51)
+                ++dm1;
+              else if (l2 > h + 2 && m[DLEN + 2] == 52)
+                ++dm2;
+              frmFree(m);
+            }
+          }
+        rsecFrmIgrPut(&y, t[3].i[0].b, t[3].i[0].b + DLEN, t[3].i[0].l - DLEN);
+        refused = Calls >= run;
+        if (!refused)
+          check(dm1 == 1 && dm2 == 2 && y.c.dcd == 1 && y.c.refusedMsg == 2 && y.c.msg == 4
+             , "memory: unrefused, k 2 m 1 decoded once, k 1 twice by the re-sent train, msg %u dcd %u refusedMsg %u", y.c.msg, y.c.dcd, y.c.refusedMsg);
+        rsecFrmIgrFini(&y);
+        check(!bad && dm1 && dm2, "memory: ingress refused at call %u, %u deliveries not sent, delivered %u and %u", run, bad, dm1, dm2);
+        check(!Live, "memory: ingress at call %u, %ld blocks held past Fini", run, Live);
+      }
+      RefuseAt = 0;
+      check(run - 2 >= 14, "memory: the ingress refused at %u calls, Init's three, each entry's two, each mark, the decode's workspace", run - 2);
+      for (fi = 0; fi < 4; ++fi)
+        drop(&t[fi]);
+      drop(&st);
+      drop(&sent);
+    }
+    /* Init refuses tagOwner past the tag and sets nothing, and its Fini
+     * releases nothing */
+    c = &Cfgs[0];
+    setIgr(&y, c, 4);
+    y.tagOwner = c->tagSize + 1;
+    check(!rsecFrmIgrInit(&y) && !y.opaque, "init: tagOwner past the tag refused");
+    rsecFrmIgrFini(&y);
+    setIgr(&y, c, 4);
+    y.tagOwner = c->tagSize;
+    check(rsecFrmIgrInit(&y) == 1 && y.opaque, "init: tagOwner at the tag's last byte taken");
+    rsecFrmIgrFini(&y);
+    /* a Sent with nothing packed counts nothing: the datagram's second */
+    setEgr(&x, c, 4);
+    rsecFrmEgrInit(&x);
+    ml = mkMsg(b, c, 0, 0, 61, 0, 0, 10);
+    rsecFrmEgrPut(&x, b, ml, 0);
+    check(rsecFrmEgrGet(&x, 0, &g) != 0, "sent: the datagram");
+    rsecFrmEgrSent(&x, 0);
+    rsecFrmEgrSent(&x, 0);
+    check(x.c.frg == 1 && x.c.msg == 1, "sent: a second Sent, nothing packed, counts nothing: frg %u msg %u", x.c.frg, x.c.msg);
+    rsecFrmEgrFini(&x);
+    /* the delay is four bytes, so packed delays pass a quarter of the
+     * clock only where a long is 32 bits: there, two k 1 shards at a
+     * quarter each, packed, pace the next datagram a quarter, not their
+     * sum */
+    if (~0UL / 4 < 0xffffffffUL) {
+      setEgr(&x, c, 4);
+      rsecFrmEgrInit(&x);
+      ml = mkMsg(b, c, 0, 0, 63, 0, ~0UL / 4, 10);
+      rsecFrmEgrPut(&x, b, ml, 0);
+      ml = mkMsg(b, c, 0, 0, 64, 0, ~0UL / 4, 10);
+      rsecFrmEgrPut(&x, b, ml, 0);
+      l = rsecFrmEgrGet(&x, ~0UL / 4, &g);
+      check(l && x.c.frg == 0, "pace: the two packed");
+      rsecFrmEgrSent(&x, ~0UL / 4);
+      check(x.c.frg == 2, "pace: two fragments in the datagram, %u", x.c.frg);
+      ml = mkMsg(b, c, 0, 0, 65, 0, 0, 10);
+      rsecFrmEgrPut(&x, b, ml, ~0UL / 4);
+      check(rsecFrmEgrDue(&x, &due) && due == ~0UL / 4 * 2, "pace: the packed sum held to a quarter, due %lu", due);
+      rsecFrmEgrFini(&x);
+    } else
+      printf("pace: a quarter of the clock is past a 4-byte delay's sum here; the clamp runs where a long is 32 bits\n");
+    /* a train whose k + m fragments have all come, one fragment again
+     * under tagOwner: a new train, its sender's hold for the old let
+     * go -- on a table of 2, sender 0's A (k 1 m 1) delivered, spent and
+     * sent again, sender 1's B in flight, sender 1's new C evicts B, its
+     * own, sender 0 holding no more than it */
+    {
+      struct list t[3];
+
+      memset(t, 0, sizeof (t));
+      train(&t[0], c, b, 0, 0, 71, 1, 10);
+      train(&t[1], c, b, 0, 1, 72, 0, 3 * shard);
+      train(&t[2], c, b, 0, 1, 73, 0, 3 * shard);
+      setIgr(&y, c, 2);
+      y.tagOwner = 1;
+      rsecFrmIgrInit(&y);
+      rsecFrmIgrPut(&y, t[0].i[0].b, t[0].i[0].b + DLEN, t[0].i[0].l - DLEN);
+      if ((m = rsecFrmIgrGet(&y, &l2)))
+        free(m);
+      rsecFrmIgrPut(&y, t[0].i[1].b, t[0].i[1].b + DLEN, t[0].i[1].l - DLEN);
+      rsecFrmIgrPut(&y, t[0].i[0].b, t[0].i[0].b + DLEN, t[0].i[0].l - DLEN);
+      m = rsecFrmIgrGet(&y, &l2);
+      check(m && l2 > DLEN + c->tagSize + 2 && m[DLEN + 2] == 71 && y.c.msg == 2, "spent: one fragment again, a new train delivered, msg %u", y.c.msg);
+      if (m)
+        free(m);
+      rsecFrmIgrPut(&y, t[1].i[0].b, t[1].i[0].b + DLEN, t[1].i[0].l - DLEN);
+      rsecFrmIgrPut(&y, t[2].i[0].b, t[2].i[0].b + DLEN, t[2].i[0].l - DLEN);
+      m = rsecFrmIgrGet(&y, &l2);
+      check(m && l2 == DLEN + c->tagSize + 2 && m[DLEN + 2] == 72 && y.c.evict == 1 && !rsecFrmIgrGet(&y, &l2)
+         , "spent: the old train's hold let go, sender 1's C evicts its own B (72), got %u", m ? m[DLEN + 2] : 0);
+      if (m)
+        free(m);
+      rsecFrmIgrFini(&y);
+      for (i = 0; i < 3; ++i)
+        drop(&t[i]);
+    }
+    /* a refused train on a full table holding no spent train takes the
+     * mark least recently fed: on a table of 2, A (k 3) in flight and
+     * R1's mark, R2's refusal takes R1's mark, leaving R1's train
+     * unmarked, A goes on, and R1's next fragment is asked anew */
+    {
+      struct list t[3];
+
+      memset(t, 0, sizeof (t));
+      train(&t[0], c, b, 0, 0, 80, 0, 3 * shard);
+      train(&t[1], c, b, 0, 0, 81, 0, 2 * shard);
+      train(&t[2], c, b, 0, 1, 81, 0, 2 * shard);
+      setIgr(&y, c, 2);
+      y.tagOk = seqTag;
+      TagSeq = 81;
+      TagAsked = 0;
+      rsecFrmIgrInit(&y);
+      rsecFrmIgrPut(&y, t[0].i[0].b, t[0].i[0].b + DLEN, t[0].i[0].l - DLEN);
+      rsecFrmIgrPut(&y, t[1].i[0].b, t[1].i[0].b + DLEN, t[1].i[0].l - DLEN);
+      rsecFrmIgrPut(&y, t[2].i[0].b, t[2].i[0].b + DLEN, t[2].i[0].l - DLEN);
+      check(y.c.refusedMsg == 2 && y.c.unmarked == 1 && !rsecFrmIgrGet(&y, &l2)
+         , "mark: R2 refused on a full table, a mark given up: unmarked %u", y.c.unmarked);
+      rsecFrmIgrPut(&y, t[1].i[1].b, t[1].i[1].b + DLEN, t[1].i[1].l - DLEN);
+      check(TagAsked == 4, "mark: R1's next fragment asked anew, asked %u", TagAsked);
+      rsecFrmIgrPut(&y, t[0].i[1].b, t[0].i[1].b + DLEN, t[0].i[1].l - DLEN);
+      rsecFrmIgrPut(&y, t[0].i[2].b, t[0].i[2].b + DLEN, t[0].i[2].l - DLEN);
+      m = rsecFrmIgrGet(&y, &l2);
+      check(m && l2 > DLEN + c->tagSize + 2 && m[DLEN + 2] == 80 && !y.c.evict, "mark: A delivered, nothing evicted");
+      if (m)
+        free(m);
+      rsecFrmIgrFini(&y);
+      for (i = 0; i < 3; ++i)
+        drop(&t[i]);
+    }
     free(b);
   }
 

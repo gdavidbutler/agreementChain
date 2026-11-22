@@ -205,7 +205,10 @@ struct rsecFrmIgrCtrs {
   unsigned int frg;   /* fragments parsed */
   unsigned int hash;  /* datagram GATE failures, a fragment claiming another
                        * sender among them */
-  unsigned int shape; /* fragments of a geometry no egress derives, or past msgMax */
+  unsigned int shape; /* fragments of a geometry no egress derives, or past
+                       * msgMax; or that do not parse -- k + m past 256, an
+                       * index past k + m, a shard size or a shard past the
+                       * datagram -- which end their datagram */
   unsigned int dup;   /* duplicate fragments */
   unsigned int late;  /* fragments after their message was delivered: its
                        * stragglers and their copies, not asked */
@@ -216,7 +219,8 @@ struct rsecFrmIgrCtrs {
                             * is asked again */
   unsigned int msg;   /* messages delivered */
   unsigned int dcd;   /* of those, by Reed-Solomon decode */
-  unsigned int evict; /* incomplete messages evicted: a loss each */
+  unsigned int evict; /* incomplete messages evicted, or whose decode the
+                       * context's memory refused: a loss each */
   unsigned int evictFull; /* of those, by a new tag on a full table */
   unsigned int unmarked;  /* refusals left without a mark: none made, the
                            * table full of trains in flight or delivered with
@@ -237,11 +241,12 @@ struct rsecFrmIgr {
   void *tagOkCtx;
   /* 0, or asked once a train, of the first of its fragments past the
    * gate and its geometry with no train under its tag here, its tag and
-   * that fragment's index; 0 refuses it before any entry or decode, the
-   * caller's say that its message would move nothing, and the train's
-   * other fragments with it, unasked, whatever the caller would say of
-   * them by then, in whatever order they come: one answer a train,
-   * while its mark stands (unmarked) */
+   * that fragment's index; 0 refuses it before any reassembly or
+   * decode, the caller's say that its message would move nothing, and
+   * the train's other fragments with it, unasked, whatever the caller
+   * would say of them by then, in whatever order they come, a re-send
+   * under its tag among them (below): one answer a train, while its
+   * mark stands (unmarked) */
   int (*tagOk)(void *tagOkCtx, const unsigned char *tag, unsigned int si);
   void *opaque;       /* private: Init sets it, Fini clears it */
   unsigned int dgramMax;
@@ -254,9 +259,16 @@ struct rsecFrmIgr {
    * delivered entry stays to eat its train's stragglers, and a mark to
    * refuse them, until k + m distinct fragments of the train have
    * come, a copy counting toward nothing; the next fragment under its
-   * tag is a new train, so a re-send under the same tag is asked and
-   * delivered again.  A new tag on a full table evicts first an entry
-   * whose train's fragments have all come, delivered or refused, which
+   * tag is a new train.  So a re-send under the same tag is asked and
+   * delivered again only once the first train's fragments have all
+   * come: until then its fragments are that train's, eaten as its
+   * stragglers or refused by its mark though k of them are there, and
+   * those past the fragment that ends it are a new train, whose entry
+   * lacks what went before: at m = 0 it waits for an eviction.  A
+   * tag's fragments are one train's whatever their bytes: different
+   * bytes under a tag whose train is unspent here are mixed into that
+   * train, or eaten with it.  A new tag on a full table evicts first an
+   * entry whose train's fragments have all come, delivered or refused, which
    * holds nothing, then the mark least recently fed, then the entry
    * least recently fed, a delivered one first, which costs nothing,
    * then one in flight; a fragment whose k, m, shard size or padding

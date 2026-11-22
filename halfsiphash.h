@@ -28,6 +28,11 @@
  * inlen:  input data length in bytes
  * *k:     pointer to the key data (read-only), must be HALFSIPHASH_KEY_SZ bytes
  * *out:   pointer to output data (write-only), must be HALFSIPHASH_HSH_SZ bytes
+ *
+ * Before returning it zeroes, with volatile stores, the key's words, the
+ * state under them and the message's words it declares; it promises
+ * nothing about the copies a compiler makes in registers, spill slots or
+ * temporaries.
  */
 int halfsiphash(const unsigned char *in, unsigned int inlen, const unsigned char *k, unsigned char *out);
 

@@ -192,9 +192,10 @@ rsecFrmEgrPut(
     return (-1);
   /* the same address and tag still in the table: that message is still
    * going, and a second train under its tag would feed the one
-   * reassembly at the ingress */
+   * reassembly at the ingress.  The address's length first, so an entry
+   * is compared within its own bytes */
   for (i = 0; i < x->tableSize; ++i)
-    if (e->tab[i].work && !memcmp(e->tab[i].work, b, prefix)) {
+    if (e->tab[i].work && e->tab[i].work[0] == b[0] && !memcmp(e->tab[i].work, b, prefix)) {
       ++x->c.again;
       return (2);
     }
@@ -575,12 +576,12 @@ rsecFrmIgrPut(
     m = buf[pos + tagSize + 1];
     si = buf[pos + tagSize + 2];
     if (k + m > 256 || si >= k + m)
-      break;
+      goto unparsed;
     padding = buf[pos + tagSize + 3];
     vo = pos + tagSize + 4;
     if (buf[vo] & 0x80) {
       if (vo + 2 > n)
-        break;
+        goto unparsed;
       sz = (((buf[vo] & 0x7f) << 7) | (buf[vo + 1] & 0x7f)) + 1;
       vlqLen = 2;
     } else {
@@ -589,17 +590,17 @@ rsecFrmIgrPut(
     }
     hl = tagSize + 4 + vlqLen;
     if ((fragEnd = pos + hl + sz) > n)
-      break;
+      goto unparsed;
     /* the geometry egress derives from a message's length and nothing
      * else: what a decode and an entry cost is the message's, never a
-     * fragment's to choose */
+     * fragment's to choose.  Padding under k makes the shard size the
+     * message's own, ceil(ml / k) */
     {
       unsigned long ml;
 
       ml = (unsigned long)k * sz;
       if (padding >= k || padding > ml
        || ((ml -= padding) ? (ml + g->maxShard - 1) / g->maxShard : 1) != k
-       || sz != (ml + k - 1) / k
        || (x->msgMax && ml > x->msgMax)) {
         ++x->c.shape;
         pos = fragEnd;
@@ -863,14 +864,19 @@ evicted:
     ent->blob = 0;
     continue;
 
+    /* the decode refused, this context's memory: a loss, as an eviction
+     * is, noticed and counted */
 drop:
-    if (x->tagOwner)
-      --g->held[ent->tag[x->tagOwner - 1]];
-    x->free(ent->blob);
-    x->free(ent);
-    if (slot < --g->used)
-      memmove(g->tab + slot, g->tab + slot + 1, (g->used - slot) * sizeof (*g->tab));
-    continue;
+    i = slot;
+    full = 0;
+    back = 3;
+    goto evict;
+
+    /* a gate-passed fragment that does not parse ends its datagram,
+     * counted */
+unparsed:
+    ++x->c.shape;
+    break;
 
     /* a refused train's mark at slot, its first fragment's index held */
 mark:
@@ -902,7 +908,8 @@ mark:
 
     /* the entry at i evicted, a loss when not yet delivered, unmarked
      * when a mark with fragments to come; slot is the new entry's place
-     * once it is gone */
+     * once it is gone.  back: 0 the mismatch's, 1 a new tag's, 2 a mark's,
+     * 3 the refused decode's, whose fragment is spent */
 evict:
     ent = g->tab[i];
     if (ent->blob) {
@@ -925,6 +932,8 @@ evict:
       goto mismatched;
     if (back == 2)
       goto mark;
+    if (back == 3)
+      continue;
     goto evicted;
   }
   return (1);

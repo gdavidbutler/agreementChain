@@ -82,23 +82,33 @@
                                      * slot, over the value under the successor's key: to seat 0 */
 #define AC_FAULT_SLOTZERO 15        /* the payload's apex signed at slot 0 too, the rotation's: to seat
                                      * 0 in the payload's shape, its (initial, v) kept from seat 0 */
+#define AC_FAULT_BOOK    16         /* a second rotation of the first context, under another successor,
+                                     * in the first payload's place, presented once */
+#define AC_FAULT_AGAIN   17         /* the first context's rotation presented again, the same successor
+                                     * at slot 0, in the first payload's place */
+#define AC_FAULT_EMPTY   18         /* its first payload's message let go and the payload dispersed all
+                                     * the same: the empty message, which an honest seat says as a noop */
 /* the five signing faults, dealt to seat 0 alone */
 #define AC_FAULT_SIGNING(f) ((f) == AC_FAULT_TWOFACE || (f) == AC_FAULT_SPLIT || (f) == AC_FAULT_TWOSLOT \
                           || (f) == AC_FAULT_TWOKEY || (f) == AC_FAULT_SLOTZERO)
 /* the two that spend slot 0 on the payload's apex and never rotate */
 #define AC_FAULT_SLOT0(f) ((f) == AC_FAULT_TWOFACE || (f) == AC_FAULT_SLOTZERO)
-/* the two whose second apex is counted to the dealer past its signature */
-#define AC_FAULT_OWNAPEX(f) ((f) == AC_FAULT_POOLS || (f) == AC_FAULT_TWOKEY)
+/* the three whose second apex is counted to the dealer past its signature */
+#define AC_FAULT_OWNAPEX(f) ((f) == AC_FAULT_POOLS || (f) == AC_FAULT_TWOKEY || (f) == AC_FAULT_BOOK)
 /* the two spent-slot faults: every unit the dealer deals is good, one
  * payload is signed at a slot its subsets already took */
 #define AC_FAULT_SPENT(f) ((f) == AC_FAULT_REUSE || (f) == AC_FAULT_BELOW)
 
-/* the paths this seat's memory refusing takes, once the seat has gone,
- * each its sites numbered in source order (TESTCALL, ac.c): an
- * allocation, or a library's call this seat takes the failure of as its
- * memory's, whatever refused below.  Under memOnce the test build fails
- * each site the first time it is reached, as the call failing would,
- * and each path's recovery runs */
+/* the paths this seat's memory refusing takes, each its sites numbered
+ * in source order (TESTCALL, ac.c): an allocation, or a library's call
+ * this seat takes the failure of as its memory's, whatever refused
+ * below.  Under memOnce the test build fails each site not yet marked
+ * in memDone the first time it is reached, as the call failing would,
+ * and each path's recovery runs; a site marked before is never refused,
+ * so marking all but one refuses that one alone, and memAgain refuses
+ * that one again at its next memAgain reaches.  The last two are the
+ * seat's making (acTestInit: 0, nothing kept) and its go (acGo: -1, the
+ * seat as the call found it, to go again) */
 #define AC_MEM_COPY    0                /* a position's reply budget: the reply lost, asked again */
 #define AC_MEM_Q       1                /* the hand-back queue: what the seat says itself */
 #define AC_MEM_UNIT    2                /* a unit's part held or checked: refused, re-sent */
@@ -110,7 +120,11 @@
 #define AC_MEM_AHEAD   8                /* a row held ahead of its name */
 #define AC_MEM_OWN     9                /* this seat's own legs, its record, its value alone */
 #define AC_MEM_ASM     10               /* a member's search: owed, tried again */
-#define AC_MEM_PATHS   11
+#define AC_MEM_PUT     11               /* the egress framer's room: the send in hand
+                                         * dropped, counted, the sweep's to bring again */
+#define AC_MEM_MAKE    12               /* the seat's tables, identity and actions */
+#define AC_MEM_GO      13               /* the two framers */
+#define AC_MEM_PATHS   14
 
 /* the parameters by name, S the struct acPar in hand, as ac.c and the
  * harness both read them */
@@ -179,7 +193,14 @@ struct acTest {
    * (s's own when x is s), 4 s's description held */
   void (*seen)(void *, const unsigned char *name, unsigned int s, unsigned int x, unsigned int what);
   long shardDelayUs;
-  unsigned long memDone[AC_MEM_PATHS];  /* -O m: the sites refused, a bit a site, by path */
+  unsigned long memDone[AC_MEM_PATHS];  /* -O m: the sites refused or never to be, a bit a site, by path */
+  unsigned long ringEnd;                /* -M :ek: 0, or 1 + k: this seat's first record
+                                         * placed to end k bytes before the retention's
+                                         * end, the ring left to wrap past it alone */
+  unsigned long ringStart;              /* -M :start: 0, or the offset this seat's first
+                                         * record is placed at, the retention wrapping
+                                         * right after it, as a record too long for the
+                                         * room past a shorter one leaves it */
   int parity;
   unsigned int tickMs;
   unsigned int patience;
@@ -191,6 +212,8 @@ struct acTest {
   unsigned int refuse;                  /* 1 + the member whose search this seat's memory refuses
                                          * until its position's end keeps it, or 0 */
   unsigned int refuseAt;                /* where: 0 the search's buffers, 1 the pool's */
+  int refuseEver;                       /* and past the keeping too: the member kept
+                                         * here unreported to the seat's stop */
   int tagAudit;                         /* -l: the framer refuses nothing, and each
                                          * arrival is held to what it would have refused */
   int tagPredict;                       /* this arrival would have been */
@@ -198,20 +221,62 @@ struct acTest {
   unsigned int tagPred;                 /* -l: arrivals it would have refused */
   unsigned int tagBad;                  /* of those, ones proved or replied to here */
   unsigned int memOnce;                 /* -O m: each memory site refused at its first reach */
+  unsigned int memAgain;                /* -O m:p:k:r: the reaches left of r more refusals of site
+                                         * k of path p, past its first */
+  unsigned int memAgainP;               /* that path */
+  unsigned int memAgainK;               /* and site */
+  unsigned int tableSize;               /* -L :n: 0, or the ingress framer's table, n entries */
+  unsigned int qCap;                    /* -O q:n: 0, or the hand-back queue's first room, n entries */
+  unsigned int keptFirst;               /* -O k:n: 0, or the kept table's first room, n entries */
+  unsigned int hufShort;                /* -O h:k: 0, or k: every distribution's stream past its
+                                         * first room, and the k-th proposal's given none */
+  unsigned int hufAsked;                /* -O h:k: the proposals checked */
   unsigned int left;                    /* positions whose machines this seat let go,
                                          * each to its record, in order */
   unsigned int holdKept;                /* -8: the framer full while the send in hand is
                                          * a kept assembly's, its record the retention's
                                          * oldest, and another is kept */
+  unsigned int holdIdle;                /* -O H: -8's hold taken between passes too,
+                                         * the kept assembly's send in hand whether or
+                                         * not it has more recipients, and no pass
+                                         * while it holds, the ticks counted */
+  unsigned int holdLast;                /* -O H:l: that hold taken only once the send in
+                                         * hand has no recipient left, its last message
+                                         * held alone; with nothing live and the oldest
+                                         * record's kept position beside another kept,
+                                         * no pass at that seat until holdOff */
   unsigned int holdOff;                 /* -8: the harness's end of the hold */
   unsigned int tickHeld;                /* while set, no tick: no sweep, no count; the egress and arrivals go on */
+  unsigned int replyHeld;               /* -O G: the leg replies held, until a
+                                         * leg is freed for its re-make owing
+                                         * a ready */
+  unsigned int replyGo;                 /* -O G: the hold's end */
+  unsigned int replyFreed;              /* -O G: replies owed, a seat a leg, by legs
+                                         * so freed */
+  unsigned int replyReady;              /* -O G: of those, a ready among them */
+  unsigned int letGoHeld;               /* -O L: while set, no agreement at its count is
+                                         * let go where another seat's recover leg has a
+                                         * machine: arrivals meet it past its count and before its
+                                         * let-go, as one landing between a pass's last
+                                         * sweep and the work after it does */
+  unsigned int letGoWaits;              /* -O L: let-gos so deferred, one a work entry */
   unsigned int holding;                 /* -8: the framer held so now */
   unsigned int heldGone;                /* -8: sends in hand dropped, their record let go */
-  unsigned int dealtAt;                 /* -f 11, 12, 15: the instance it was dealt at */
-  unsigned int dealt;                   /* -f 7, 8, 10, 11, 12, 13, 14, 15: the fault's
+  unsigned int keptInHand;              /* -O H: a kept position its send in hand alone
+                                         * kept from being let go, between passes */
+  unsigned int keptInHeld;              /* -O H:l: of those, its held message alone, no
+                                         * send in hand */
+  unsigned int dealtAt;                 /* -f 11, 12, 13, 15, 16: the instance it was dealt at */
+  unsigned int dealt;                   /* -f 7, 8, 10, 11, 12, 13, 14, 15, 16: the fault's
                                          * second signature was made and dealt */
   unsigned int slotKind;                /* -f 15: sign parts refused as a kind its slot
                                          * is not, slot 0 the rotation's and no other's */
+  unsigned int descAt;                  /* -b 64: descriptions refused, and counted, a
+                                         * bit a check: 1 bits past n, 2 the length,
+                                         * 4 another subset, 8 a member's value */
+  unsigned int sigShape;                /* sign parts refused, and counted, for their
+                                         * signature's structure, before any value
+                                         * is computed */
   unsigned int unprovedAt;              /* the re-sends met unproved where a proved one
                                          * would move the leg, a bit a site: 1 a recover
                                          * leg's INITIAL, 2 its unit's part, 4 its
@@ -226,12 +291,44 @@ struct acTest {
                                          * agreement not let go */
   unsigned int rcvAgainLate;            /* of those, at a position folded with its
                                          * agreement let go: the count final */
+  unsigned int rcvAgainHeld;            /* of those, at a position folded with its
+                                         * agreement at its count and not let go */
+  unsigned int rowsHeld;                /* -O D: while set, an instance owing agreement
+                                         * rows alone is passed over in the pick of what
+                                         * is owed until its agreement abandons (the
+                                         * sweeps' re-sends and the replies go on) */
+  unsigned int stoppedOwn;              /* of the rows counted stopped at a position
+                                         * unfolded, this seat's own */
+  unsigned int recDataNone;             /* data parts asked of a record that holds their
+                                         * member as a noop or rotation, with none */
+  unsigned int legUnderOther;           /* a unit's copy at a recover leg fed its INITIAL
+                                         * under another value, the description held */
+  unsigned int recValOther;             /* recover legs' INITIALs refused at a record
+                                         * holding another value for their X */
   unsigned int valOther;                /* -f 14: verified sign parts refused as not
                                          * the value accepted for their signer */
+  unsigned int booked;                  /* -f 16: verified rotations refused from the
+                                         * book: a context whose successor it installed */
+  unsigned int descHeld;                /* -0: past this many said, a description
+                                         * alone waits, owed, until a record is let go
+                                         * under one */
+  unsigned int descGone;                /* descriptions owed whose record was let go */
   unsigned int legReplaced;             /* sign parts on a leg under its (initial, v)
                                          * that replaced one held under another apex */
+  unsigned int searchOther[2];          /* the fold's (0) and the reports' (1) searches
+                                         * of the exchange store passing a sign part
+                                         * under another apex */
+  unsigned int stoppedUnfolded;         /* value broadcast rows counted stopped: at a
+                                         * position let go at its count, unfolded */
   unsigned int heldOther;               /* -f 13: units held under the value accepted
                                          * for their signer, another (initial, v) held */
+  unsigned int ringPlaced;              /* -M :start: the first record placed there */
+  unsigned int poolWhole;               /* -f 13:w: the second value's data part after its sign
+                                         * part to seat t, its unit whole there */
+  unsigned int walkWrap;                /* the seat's first copy's room walk stepping to
+                                         * the retention's start where the step decides:
+                                         * the wrap met inside the room, or the room
+                                         * going on from the start */
   unsigned char rcvAgainFrom[AC_SEATS / 8]; /* rcvAgain's initiators, a bit a seat */
 };
 

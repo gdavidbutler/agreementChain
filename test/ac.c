@@ -45,7 +45,12 @@
  *                    drop
  *     -D drop        packet drop percent 0..99; with parity to use, the
  *                    judge expects some decode to have used it
- *     -L delayms     max random send delay (ms), uniform 0..delayms
+ *     -L delayms     max random send delay (ms), uniform 0..delayms;
+ *                    delayms:n every seat's ingress framer table n
+ *                    entries (2..256), so the others' churn evicts a
+ *                    train in flight: the judge expects a loss
+ *                    notification, a unit's among them, each charged to
+ *                    its sender
  *     -B burstms     mean burst duration (ms), Gilbert-Elliott loss:
  *                    the declared loss shaped into bursts that take
  *                    whole trains, which BPR pays for across ticks and
@@ -99,7 +104,10 @@
  *                    carry it into
  *     -e step        seat i calls the end at its (n + i x step)-th fold
  *                    instead, proposing a message for every position
- *                    before it: every seat calls at a different link
+ *                    before it: every seat calls at a different link;
+ *                    step:p and seat N-1 calls it inside its first ask
+ *                    instead, then gives a message: the judge expects
+ *                    that message let go, never agreed
  *     -E k           seats 0..k-1 alone call the end: at most t of them,
  *                    no end comes, and the harness stops each seat at
  *                    the positions its reports are kept for
@@ -235,7 +243,19 @@
  *                    and T > 1 asks a second, which only seat 1 can say;
  *                    seat 1's first is cut at seat 2, so seat 2 asks
  *                    again and seat 1's record says it again
- *     -5             a dealer past a position, its unit late at a seat whose
+ *     -4 ticks:e     and every one of seat 1's to seat 2 cut until
+ *                    seat 1's trace says its last link left its live
+ *                    window (with -e): the description owed past it
+ *     -4 ticks:a     as -4, seat 0 the seat that asks in place of seat 2,
+ *                    so seat 2's recover legs alone reach it: the asker
+ *                    the first member of the subset seat 1's description
+ *                    names
+ *     -0 count       with -4: past this many said, seat 1's descriptions
+ *                    alone wait, owed, until a record is let go under one
+ *                    (a small -M, a large -u): the owed description goes
+ *                    with it, so once the wait lifts seat 1 says none
+ *                    more, none read from a freed record
+ *     -5 1           a dealer past a position, its unit late at a seat whose
  *                    machines of it are gone.  Seat 0 is dealt nothing by
  *                    seat N-1 until it is back, and under the first position
  *                    with a data part has seat N-1's only from seats 2 and
@@ -250,6 +270,10 @@
  *                    re-send is all of its unit that can reach seat 0, and
  *                    only that unit, carried on, brings seat 1 to T.  The
  *                    member needs its echoes without the two, and T = 2: 6 1
+ *     -5 2           as -5 1, seat 0 dealt seat N-1's INITIAL and sign
+ *                    part and none of its data part until it is back:
+ *                    its record holds the member without its shard, and
+ *                    the late one finds the record lacking it
  *     -N ticks       with -f 4, parts a faulty dealer never deals: under
  *                    the first position carrying one, seat 0 gets seat
  *                    N-1's data part from it never and from the others
@@ -283,20 +307,138 @@
  *                    it lacks is the description, which the exchange
  *                    never carried: the others' recover legs must still
  *                    run toward it, and the judge expects it to DISCOVER
- *     -O m           seat N-1's memory refuses each allocation of its own,
+ *     -O m           seat N-1's (or -O w's seat's) memory refuses each allocation of its own,
  *                    and each library call it takes the failure of as its
  *                    memory's (the libraries allocate only through the
- *                    suite's allocator it supplies them), once the seat
+ *                    suite's allocator it supplies them, the framer
+ *                    through its realloc, its Put refused), once the seat
  *                    has gone, the first time it is reached (AC_MEM_*,
  *                    acTest.h): each path's recovery runs, its
- *                    counters are seat N-1's alone, and the chain and every
+ *                    counters are that seat's alone, and the chain and every
  *                    message are judged as at the others
+ *     -O m:p:k       as -O m at site k of path p alone (AC_MEM_*): every
+ *                    other site is never refused, so a site behind
+ *                    another in one test is reached; m:p:k:r, and
+ *                    refused again at its next r reaches
+ *     -O w:s         -O m's refusals at seat s, not N-1: below N-1 a
+ *                    correct seat's memory beside -f's dealer
+ *     -O b:s         with -2, the Byzantine seat is s, below N-1, not
+ *                    N-2: at s 0 its parts lie at the lowest leaf of
+ *                    every other member's exchange store; not with -o,
+ *                    -5, -4, -0, -8, -6 or -S, which act on seats of
+ *                    their own; with -b 65536, s 0 alone, and with its
+ *                    scenes its judge expects the reports' search past
+ *                    the noop, at the lowest leaf (with scenes and no
+ *                    -O b, the fold's search)
+ *     -O H           with -8: its hold taken between passes too, the
+ *                    kept assembly's send whether or not it has more
+ *                    recipients, and no pass while it holds; H:l only
+ *                    once that send has no recipient left, its last
+ *                    message held alone, and at seat 0, while nothing
+ *                    is live and the oldest record's kept position
+ *                    stands beside another kept, no pass until the
+ *                    hold ends, so what that position says comes
+ *                    between passes; the hold ended once that
+ *                    message alone has kept its position: the judge
+ *                    expects one such
+ *     -O L           seat N-1's agreements at their count held from
+ *                    their let-go until a recover leg's INITIAL meets
+ *                    its machine of the leg at its count, at a position
+ *                    folded there whose agreement is so held: the order
+ *                    of an arrival between a pass's last sweep and the
+ *                    work after it, the let-go's; the judge expects one
+ *     -O D           with -I :s: seat N-1's egress passes over a
+ *                    position whose owed sends are agreement rows
+ *                    alone until its agreement abandons (the sweeps'
+ *                    re-sends and the replies go on): its own first
+ *                    rows to itself then land at its agreement
+ *                    abandoned, the position unfolded; the judge
+ *                    expects one counted there
+ *     -O G[:s]       seat s's (N-1's) leg replies, its echoes and
+ *                    readies, held until a leg of its is freed for
+ *                    its re-make owing a ready, which the fresh
+ *                    machine cannot hold (an echo it can), then let
+ *                    go; the judge expects one so freed
+ *     -O E:F:T:C:K:V:X:P:[S,]e[m][@s[/q]][:p[m]]
+ *                    a scene: every datagram seat F sends seat T that
+ *                    carries a fragment of class C (a ACS, d DIST, l
+ *                    LEG, r RCV), kind K (i, e, r, b BESIDE), part V
+ *                    (s sign, d data, n description; with b alone) of
+ *                    member X at position P (by the sender's names, 0
+ *                    any), - for any in F, C, K, V and X, is held whole
+ *                    at the sender, as the network holds what it
+ *                    chooses, until T's own trace says e at P (seat s's
+ *                    at q, @s/q: what T must not hear cannot release
+ *                    itself), then fed to T as it reads its socket, the
+ *                    bytes as framed: u X under threshold at the
+ *                    window's end, d X's description held, a X's value
+ *                    accepted, r X's message reported, D a DISCOVER, f
+ *                    a fold, k an assembly kept, l a position leaving
+ *                    the window, c its record copied again into a newer
+ *                    copy, o a leg of X's initiated by X opened here, x
+ *                    a sign part replacing one under another apex, R a
+ *                    row of m's naming a retained position here, M a
+ *                    record's machines let go, z a description asked
+ *                    past the end's abandon (the test build's line
+ *                    alone); a number m after the letter names its
+ *                    member, if not X.  With S, the start, said as e is:
+ *                    nothing is held before its line, and its release
+ *                    armed only past it, so a scene opens past an event.
+ *                    A hold, not a drop: what BPR sends once arrives all
+ *                    the same.  Every scene that takes a datagram holds
+ *                    it, so scenes to one receiver whose messages share a
+ *                    datagram wait for each other; and fed, it meets no
+ *                    declared network again, but a cut: fed while one
+ *                    holds, it is cut, and a cut's end drains the socket
+ *                    alone.  Not with -R.  Up to eight.
+ *                    The judge expects some held (with S, the start
+ *                    said and a window that may pass empty), the
+ *                    release, some of what it held fed, and with p, p
+ *                    said after it at the
+ *                    position e named, before that position leaves the
+ *                    window (after an l, at all)
+ *     -O c:s         the seats' clock (the caller's microseconds) wraps
+ *                    s seconds after the start, as ac.h allows
+ *     -O q:n         every seat's hand-back queue starts at n entries,
+ *                    not 64 N, so its growth runs
+ *     -O k:n         every seat's kept table first grows to n entries,
+ *                    not 8, so its later growth runs
+ *     -O h:k         seat N-1's huffman streams given too little room,
+ *                    as huf.h's contract allows: every distribution's
+ *                    first room a byte, so the encode is made again in
+ *                    the room it asks; its k-th proposal's none, so
+ *                    that message is refused as too long and asked
+ *                    again: the judge expects one refused and its
+ *                    messages agreed
+ *     -O Q           seat N-1 quiets itself (acQuiet) inside its trace
+ *                    callback, at a leg of its own (X = S = N-1: its
+ *                    value broadcast's, or a recover leg it leads)
+ *                    abandoned at its count, so the pass goes on quiet
+ *     -O Q:e         as -O Q, the quiet left to its egress hook, taken
+ *                    inside the next send, so the put after it meets it
+ *     -O Q:k         seat N-1 quiets itself inside its k-th ask (propose),
+ *                    and answers it: with -O m:6:0 the launch's
+ *                    distribution is refused after, so the launch taken
+ *                    again meets the quiet.  Each Q form: the judge
+ *                    requires the quiet taken while the seat runs, and
+ *                    excuses its reports from the first position it had
+ *                    not reported then; what the quiet reaches in the
+ *                    library is coverage's to read, not the judge's
+ *     -O i           each of the seat's making refused (AC_MEM_MAKE), one
+ *                    at a time, before the run: acTestInit returns no
+ *                    seat at each, then one with none refused; and seat
+ *                    N-1's go refused at each framer (AC_MEM_GO), the
+ *                    seat going on the third call, the run judged as any
  *     -O at:m        seat N-1's memory refuses its search of member m's
  *                    message, at = s at the search's buffers or p at
  *                    the pool's, until the position's end keeps m with
  *                    the record: the search owed past the end, the
  *                    next launch held on it, and m's message reported
- *                    here as at every other seat
+ *                    here as at every other seat; S at the search's
+ *                    buffers past the keeping too: the seat holds m
+ *                    kept and unreported, launches nothing past it, and
+ *                    is capped at the stop, expected (stranded), its
+ *                    counters there saying so (keptNow)
  *     -S k:m         seats 0..k-1 receive no READY of seat N-1's value
  *                    for m ticks from the go, longer than patience, and
  *                    that value's BA rows do not cross between seats
@@ -307,15 +449,20 @@
  *                    alone decide: 2:6 at 4 1 stops every seat at the
  *                    ceiling in every run at -P 1, in three runs of
  *                    eight at -P 2 (the 2-2 coin tie, 6 of 16), and in
- *                    none at the default; the judge expects some seat's
- *                    decision in some agreement past round 3, the first
- *                    phase in doubt
- *     -C             seat 0 sends seat N-1 no (initial, v) of its own
+ *                    none at the default; where each group is short of
+ *                    the N - t a decision needs (t < k < N - t), the
+ *                    judge expects some seat's decision in some
+ *                    agreement past round 3, the first phase in doubt
+ *     -C 1           seat 0 sends seat N-1 no (initial, v) of its own
  *                    and no unit, ever, and runs as a correct seat
  *                    otherwise.  Seat N-1 is carried to the accept by
  *                    the others' readies and holds seat 0's unit only
  *                    from their legs, which re-send it until it says it
  *                    holds it: with -U it holds it when the cut heals
+ *     -C 2           as -C 1, and seat 2 sends seat N-1 no exchange part
+ *                    of seat 0's unit: seat N-1 holds one, below T = 2,
+ *                    keeps the member, and seat 0's recover leg of its
+ *                    own value brings the unit to the record's copy
  *     -6 positions   seats 0..t-1 send no INITIAL of their own under
  *                    positions 1..this, on every class but the
  *                    agreement's rows, until each has
@@ -329,7 +476,11 @@
  *                    requires of every fault but -f 3's: by the hold,
  *                    not by the order the seats' INITIALs land in
  *     -y tick       the cut (-x, -X, -U) begins at this tick instead
- *                    of the go, and runs its length from there
+ *                    of the go, and runs its length from there; e for
+ *                    the tick at which the framer holds seat N-1's own
+ *                    value of the ending link for every other seat: a
+ *                    state, where a tick is a count each host's load
+ *                    stretches
  *     -T links       the Internet's directed links over time, N <= 10:
  *                    phases split by '/', each ms=pairs, the ms since
  *                    each seat's own go the phase begins at and the
@@ -420,14 +571,40 @@
  *                    of the positions behind its live window, the
  *                    newest over the oldest, at least the longest a
  *                    position can leave (recMax, printed); declared,
- *                    the judge expects some record let go
- *     -u bytes       each seat's blob (default 200; 0 is a message)
+ *                    the judge expects some record let go.
+ *                    bytes:start places seat N-1's first record at
+ *                    start, the retention wrapping right after it, as a
+ *                    record too long for the room past a shorter one
+ *                    leaves it, so its next record is the retention's
+ *                    start; the judge expects its first copy's room
+ *                    walk to step to the start where the step decides,
+ *                    once (not with -R); bytes:ek places it to end k
+ *                    bytes short of the retention's end and leaves the
+ *                    ring to wrap past it as it would: with k under a
+ *                    record's header no wrap marker fits there, and
+ *                    the head, the tail and the floor's walk each step
+ *                    past that end to the start
+ *     -u bytes       each seat's blob (default 200; 0 is a message);
+ *                    bytes:k seat N-1's k-th message asked answered one
+ *                    byte past the bound, the caller's error: the judge
+ *                    expects it refused there once, the noop in its place
  *     -F bytes       the datagram (default 1232, IPv6's least MTU less
- *                    its headers)
+ *                    its headers; 508 where a long is 32 bits)
  *     -H hash        the sign role: rmd128 (default), sha256 or sha3256;
  *                    sha3512 is refused, its signature past a message
  *     -k hash        the kdf and message-MAC role: rmd160 (default),
  *                    rmd128, sha256, sha3256 or sha3512
+ *     -f 13:h        as -f 13, and the dealer sends seat t nothing of
+ *                    that position past the second value's sign part:
+ *                    seat t holds that part at its own leaf to its
+ *                    record and reports, never replaced (6 1 or more:
+ *                    the first value's echoes then reach its READY)
+ *     -f 13:i        as -f 13, the first value's INITIALs to seat t
+ *                    dropped four ticks: its unit lands as a second apex with
+ *                    no (initial, v) held, refused at once
+ *     -f 13:w        as -f 13:h, the second value's data part after its
+ *                    sign part: its unit whole at seat t, which then
+ *                    takes the first value from the others
  *     -f fault       seat N-1 commits a fault in every payload it deals
  *                    and otherwise runs as a correct seat: 1 a shard
  *                    flipped before the tree (a non-codeword), 2 a
@@ -534,11 +711,28 @@
  *                    part, seat 0 meets the copy at the slot rule, slot 0
  *                    the rotation's and no payload's, before any root is
  *                    tried, and the message comes from the legs as
- *                    under 7.
+ *                    under 7; 16 a second rotation: its rotation folded
+ *                    everywhere, in its first payload's place it signs
+ *                    slot 0 again over another successor, presented
+ *                    once; every seat refuses it at the slot rule, so
+ *                    its value broadcast's sweeps go on until its
+ *                    agreement is let go, and a copy that reaches a seat
+ *                    past the fold of the dealer's next payload meets
+ *                    no slot rule there (its high water stands at the
+ *                    later position): the book refuses it, the
+ *                    successor installed another; needs an abandon past
+ *                    the two positions' agreements (-A 64); 17 the same
+ *                    rotation presented again: in its first payload's
+ *                    place it signs slot 0 again over the successor the
+ *                    book installed, the value the seats folded, so the
+ *                    high water accepts it as that value presented
+ *                    again, and every seat folds it as the dealer's
+ *                    member at the high water: one signing agreed twice,
+ *                    the dealer's word, the same at every correct seat.
  *                    Instance 1 is every seat's rotation: -n 2 is the
  *                    first run that deals a fault 1..6, 9 or 13, 7 is dealt at
- *                    instance 1, 8, 11 and 14 at instance 3, 12 at instance 4
- *     -b mask        seat N-1 (N-2 under -2) is a Byzantine row sender,
+ *                    instance 1, 16 and 17 at instance 2, 8, 11 and 14 at instance 3, 12 at instance 4
+ *     -b mask        seat N-1 (N-2 or -O b's under -2) is a Byzantine row sender,
  *                    its tags, and under bits 8..32 its exchange parts,
  *                    rewritten at its egress before they are
  *                    authenticated as its own word, and it runs
@@ -578,17 +772,24 @@
  *                    and 32 are hostile bytes from an authenticated
  *                    sender, cryptoMule's hostile arm at the exchange: one
  *                    byte of every exchange sign part it forwards
- *                    flipped, in turn any byte and the first of its
- *                    signature, the count its structure is read from
- *                    (8), one byte of every exchange data part (16),
- *                    every exchange unit's part a byte short (32);
+ *                    flipped, in turn any byte, the first of its
+ *                    signature, the count its structure is read from,
+ *                    and its first level past the offset's width, its
+ *                    size as before, and every other one carrying the
+ *                    end its last byte, the end's mark (8), every exchange data part in
+ *                    turn whole, a byte flipped and a byte short, so a
+ *                    seat holding it meets another (16), every
+ *                    exchange unit's part a byte short, its data parts
+ *                    in turn a byte short, of no bytes and, where T is
+ *                    16 or more, past ShardMax (32);
  *                    the judge expects some part so sent refused at a
  *                    gate, every refusal counted to it, no honest seat's part
  *                    refused, and every message delivered from the
  *                    other legs.  Bit 64: the description beside every
  *                    recover leg it initiates rewritten, in turn a byte
  *                    flipped, the bitmap's bits past N set, a member's
- *                    bit flipped, and a member left out with its hash
+ *                    bit flipped, a member left out with its hash, and
+ *                    past every bit and value by a byte
  *                    where more than N - t are in, whole but naming
  *                    another subset: a lie about the subset or a
  *                    member's value; the judge expects
@@ -617,80 +818,120 @@
  *                    held at the live value broadcast, the leg, the
  *                    record and a kept record's machines; the judge
  *                    expects the count in its row and its value in no
- *                    subset after the first.  Bit 1024: every fourth
- *                    ECHO it sends of an agreement, and every ECHO of a
- *                    value broadcast, a row of a broadcast of its
- *                    receiver's own that the receiver may not have
- *                    begun: the agreement's at the round ceiling, which
- *                    no seat makes without its own begun; in turn the
- *                    exchange leg of this seat's value from the
- *                    receiver, which under 512 no seat opens, and the
- *                    receiver's own value broadcast, which a laggard
- *                    (-z) holds; the judge expects rows with no
- *                    instance counted to it.  Bit 2048: of each row it
- *                    sends a seat -- its name, class, kind, agreement,
- *                    round and initiator, whatever it carries -- the
- *                    first copy under its own proof and every later one
- *                    under a proof that fails: a copy is refused wherever
- *                    it would move what the first opened or held, a row
+ *                    subset after the first; with scenes (-O E) and -q,
+ *                    a unit's copy at a recover leg fed its INITIAL
+ *                    under a value a bit off, and with scenes and no -q,
+ *                    such an INITIAL of a recover leg refused at a
+ *                    record that holds another value for its X.  Bit
+ *                    1024: every fourth ECHO it sends of an agreement,
+ *                    and every ECHO of a value broadcast, a row of a
+ *                    broadcast of its receiver's own that the receiver
+ *                    may not have begun: the agreement's at the round
+ *                    ceiling, which no seat makes without its own begun;
+ *                    in turn the exchange leg of this seat's value from
+ *                    the receiver, which under 512 no seat opens, and
+ *                    the receiver's own value broadcast, which a laggard
+ *                    (-z) holds; the judge expects rows with no instance
+ *                    counted to it.  Bit 2048: of each row it sends a
+ *                    seat -- its name, class, kind, agreement, round and
+ *                    initiator, whatever it carries -- the first copy
+ *                    under its own proof and every later one under a
+ *                    proof that fails: a copy is refused wherever it
+ *                    would move what the first opened or held, a row
  *                    held ahead given an annotation, a part completing a
  *                    unit, while one that only says again what is held
  *                    passes unproved.  Bit 4096: every data part and
  *                    description of its recover legs under a proof that
  *                    fails, its sign parts, its rows and all else under
- *                    its own, so it keeps its pace and holds records when
- *                    a returner asks: a part refused
- *                    where it would complete what the rest began, a
- *                    shard past its held sign part, a description that
- *                    checks against the receiver's state.  For each the
- *                    judge expects some refused; neither runs with 128.
- *                    Bit 8192: every other sign part of a noop or a
- *                    rotation it forwards, a unit with no data part,
- *                    sent as a data part of one byte or two in turn:
- *                    refused as a shard beside a noop or a rotation
- *                    where the sign part is held, and where it is held
- *                    ahead of the sign part, when that lands, and a
- *                    second ahead of it refused as another; the judge
- *                    expects some refused, as for 8, 16 and 32.  Bit
- *                    16384: every sixteenth message it sends a seat, in
- *                    turn under the receiver's own index as its sender,
- *                    under a sender past N, and as one byte of its
- *                    payload with no HMAC: refused at the gate from the
- *                    sender it names before a key is read, and, passed
- *                    by the gate, refused as shorter than its proof
- *                    before any sender is read; the judge expects both
- *                    in the seat-wide counts, which name no sender.
- *                    Bit 32768, with 2048: its recover legs to a seat
- *                    at a position on a schedule read from what that
- *                    seat holds of them: the first leg's description
- *                    held back until every other leg there is whole,
- *                    its INITIAL fed and its BESIDE waiting on the
- *                    description, then sent proved; each other leg's
- *                    copies held back until the seat holds it, then
- *                    sent unproved: its INITIAL, its unit and its
+ *                    its own, so it keeps its pace and holds records
+ *                    when a returner asks: a part refused where it would
+ *                    complete what the rest began, a shard past its held
+ *                    sign part, a description that checks against the
+ *                    receiver's state.  For each the judge expects some
+ *                    refused; neither runs with 128. Bit 8192: every
+ *                    other sign part of a noop or a rotation it
+ *                    forwards, a unit with no data part, sent as a data
+ *                    part of one byte or two in turn: refused as a shard
+ *                    beside a noop or a rotation where the sign part is
+ *                    held, and where it is held ahead of the sign part,
+ *                    when that lands, and a second ahead of it refused
+ *                    as another; the judge expects some refused, as for
+ *                    8, 16 and 32.  Bit 16384: every sixteenth message it
+ *                    sends a seat, in turn under the receiver's own
+ *                    index as its sender, under a sender past N, and as
+ *                    one byte of its payload with no HMAC: refused at
+ *                    the gate from the sender it names before a key is
+ *                    read, and, passed by the gate, refused as shorter
+ *                    than its proof before any sender is read; the judge
+ *                    expects both in the seat-wide counts, which name no
+ *                    sender. Bit 32768, with 2048: its recover legs to a
+ *                    seat at a position on a schedule read from what
+ *                    that seat holds of them: the first leg's
+ *                    description held back until every other leg there
+ *                    is whole, its INITIAL fed and its BESIDE waiting on
+ *                    the description, then sent proved; each other leg's
+ *                    copies held back until the seat holds it, then sent
+ *                    unproved: its INITIAL, its unit and its
  *                    description, each refused where a proved one would
  *                    feed BESIDE, and the judge expects all three.  A
  *                    duplicate INITIAL reaches its leg on the row's one
  *                    reply a tick alone, which a copy landing ahead of
- *                    the description would spend.  While a copy waits
- *                    on the seat, and from its chain's end until a
- *                    recover leg starts, the Byzantine seat takes no
- *                    tick, its egress and arrivals going on, so its
- *                    legs' counts wait on the seat; the seat, from
- *                    holding the description until those copies have
- *                    met it, takes none either, so its legs' counts
- *                    wait on them.  Bit 65536 (with -2, -x, -7 and
- *                    -n 1): a noop of X's from position 2 as its legs
- *                    carry it, signed under X's first context, sent on
- *                    its recover leg of X to seat N-1 at position 1 in
- *                    the place of the leg's sign part, where seat N-1
- *                    has no high water yet and nothing judges it, so it
- *                    is held; the leg's INITIAL once seat N-1 holds it,
- *                    the rest once the INITIAL is fed, and seat N-1's
- *                    descriptions of position 1 dropped until then, so
- *                    nothing gives it X's value first: the leg's part
- *                    under its (initial, v) replaces the one held, the
- *                    count X's, the signer's, and the judge expects it
+ *                    the description would spend.  While a copy waits on
+ *                    the seat, and from its chain's end until a recover
+ *                    leg starts, the Byzantine seat takes no tick, its
+ *                    egress and arrivals going on, so its legs' counts
+ *                    wait on the seat; the seat, from holding the
+ *                    description until those copies have met it, takes
+ *                    none either, so its legs' counts wait on them.  Bit
+ *                    65536 (with -2, -x, -7 and -n 1): a noop of X's
+ *                    from position 2 as its legs carry it, signed under
+ *                    X's first context, sent on its recover leg of X to
+ *                    seat N-1 at position 1 in the place of the leg's
+ *                    sign part, where seat N-1 has no high water yet and
+ *                    nothing judges it, so it is held; the leg's INITIAL
+ *                    once seat N-1 holds it, the rest once the INITIAL
+ *                    is fed, and seat N-1's descriptions of position 1
+ *                    dropped until then, so nothing gives it X's value
+ *                    first: the leg's part under its (initial, v)
+ *                    replaces the one held, the count X's, the signer's,
+ *                    and the judge expects it; X the member -O E's
+ *                    scenes name, where they name one. Bit 262144: every
+ *                    other data part of its own value broadcast in turn
+ *                    a byte short and a byte flipped, and every other it
+ *                    forwards on its exchange legs a byte short, so a
+ *                    re-send lands where its unit is held already. Bit
+ *                    524288: the first sign part of each X's it sends
+ *                    past position 1 kept, X's on its exchange leg, its
+ *                    own on its value broadcast, and two positions on, X
+ *                    a member of the position before, every other
+ *                    INITIAL of each to a seat not X sent as that part,
+ *                    the first once that seat is at the position (the
+ *                    harness sees it) and those before withheld, its
+ *                    offset below X's high water at a seat that has
+ *                    folded the position before, and nothing there yet
+ *                    for it to be under; with -f 7 or 15, whose dealer
+ *                    never rotates, no successor's root to try it under:
+ *                    refused at the high water, the count X's, and the
+ *                    judge expects one.  With -2, at N-2 beside that
+ *                    dealer: its exchange legs alone, every member's,
+ *                    each replayed as the INITIAL it sent beside that
+ *                    part and then the part, its own parts of the leg
+ *                    withheld, so a seat that has not yet accepted the
+ *                    dealer's value (the network holds it from that
+ *                    seat: -O E) opens the dealer's leg under the old
+ *                    one and refuses the part at the high water as an
+ *                    exchange unit; an honest member's, which rotates,
+ *                    is refused before it. Bit 1048576 (not with
+ *                    262144): every other sign part of its own value
+ *                    broadcast's noop or rotation sent as a data part of
+ *                    a byte or two in turn: held by the network past a
+ *                    seat's record of the position (-O E), it meets a
+ *                    record that holds its member as a unit with no data
+ *                    part, a copy counted and nothing lacking; the judge
+ *                    expects one there. Bit 131072: every fourth echo
+ *                    padded to two shards, a row's train a receiver's
+ *                    framer can lose as a unit's (-L :n), refused as
+ *                    malformed where it lands
  *     -J copies      the network's copies: every datagram a seat sends
  *                    goes this many times more, outside the bandwidth,
  *                    as a recording played back.  A copy costs a seat
@@ -713,10 +954,15 @@
  *                    messages said,
  *                    and recover legs started no more than sets a pair
  *                    at the few positions a seat stopped at
+ *     -I copies:s    and with -C and -U, -A below the cut: seat N-1
+ *                    alone lacks a member's sign part at its count, so it
+ *                    alone lets a position go unfolded, and the others'
+ *                    rows played back to it there are counted stopped:
+ *                    the judge expects some at seat N-1, none elsewhere
  *     -h             -I's recording holds only the datagrams carrying a
  *                    recover leg's INITIAL: what no tag can refuse, played
  *                    back until a returner holds no position for it
- *     -2             the Byzantine seat of -b is N-2, not N-1, so that
+ *     -2             the Byzantine seat of -b is N-2 (or -O b's), not N-1, so that
  *                    seat N-1's cut (-x) and it make two faulty seats:
  *                    needs t >= 2; or with -o, whose seat N-1 is a
  *                    correct seat, the one
@@ -757,6 +1003,9 @@
 #include "acTest.h"
 
 #define USEC(ts)      ((unsigned long)(ts).tv_sec * 1000000UL + (ts).tv_nsec / 1000)
+/* the seats' clock: the monotonic one, shifted under -O c so it wraps
+ * mid-run, as ac.h lets the caller's clock do */
+#define MONO(ts)      (USEC(ts) + ClockOff)
 #define WAIT_MAX      1000
 #define BIT_TST(mask, p) ((mask)[(p) >> 3] & (1 << ((p) & 7)))
 /* the operator's deal, main's: the pair (i, k) of N x N */
@@ -771,11 +1020,23 @@
 static unsigned int        BasePort     = 42000;
 static unsigned int        TickCap;
 static unsigned int        BlobLen      = 200;
+static unsigned int        HufShort;            /* -O h:k: seat N-1's streams given too little room */
+static int                 QuietLeg;            /* -O Q: seat N-1 quiet in its trace callback at its own leg's abandon,
+                                                 * 2 (-O Q:e) its egress hook's to take */
+static unsigned int        QuietAsk;            /* -O Q:k: seat N-1 quiet inside its k-th ask */
+static int                 QuietTaken;          /* -O Q: taken, at seat N-1's thread (FoldMu) */
+static unsigned int        QuietAt;             /* -O Q: the first position seat N-1 had not reported
+                                                 * when it went quiet, 1-based (FoldMu) */
+static int                 Quieted;             /* -O Q: seat N-1 capped so, expected */
+static unsigned int        LongAt;              /* -u :k: seat N-1's k-th message asked answered
+                                                 * one byte past the bound, the caller's error */
 static unsigned int        Count        = 1;    /* -n: instances, one message a seat each */
 static unsigned int        Step;                /* -e: seat i calls acEnd at its (Count
                                                  * + i * Step)-th fold, proposing a
                                                  * message for every position before it */
 static unsigned int        Callers = AC_SEATS;      /* -E: seats 0..Callers-1 alone call acEnd */
+static int                 EndInAsk;            /* -e :p: seat N-1 calls acEnd inside its first ask,
+                                                 * then gives a message */
 static unsigned int        Slots;               /* the positions a seat's reports are kept for: the
                                                  * last call's, then room for the end */
 static unsigned int        StopAt;              /* -E: no end to wait for: a seat's end is reported
@@ -800,6 +1061,7 @@ static unsigned int        Copies;              /* -J: datagrams sent this many 
 static int                 TagAudit;            /* -l: the framer's question asked, not obeyed */
 static unsigned int        Older;               /* -I: older datagrams played back per send */
 static int                 OlderRcv;            /* -h: and only those carrying a recover leg's INITIAL */
+static int                 OlderStopped;        /* -I :s: seat N-1 alone counts them stopped */
 #define OLDER_KEPT 1024                         /* a seat's recording, a random sample */
 static unsigned int        Byz;                 /* -b: seat BzSeat rewrites its tags at its
                                                  * egress: bit 1 no annotations, 2 random names
@@ -807,11 +1069,16 @@ static unsigned int        Byz;                 /* -b: seat BzSeat rewrites its 
                                                  * under the genesis; and its exchange parts: 8
                                                  * a sign part byte, 16 a data part byte, 32 a
                                                  * byte short, 64 a description byte */
-static unsigned int        BzSeat;              /* the Byzantine seat: N-1, or N-2 under -2 */
+static unsigned int        BzSeat;              /* the Byzantine seat: N-1, or under -2 N-2 or -O b's */
+static unsigned int        BzPick;              /* -O b:s: under -2, the Byzantine seat s, + 1 */
 static int                 Accomplice;          /* -a: seat N-2, the dealer's accomplice, sends its
                                                  * exchange parts to seat 0 alone */
 static int                 RetainSet;           /* -M: the retention declared,
                                                  * one the arm means to wrap */
+static unsigned long       RingStart;           /* -M :start: seat N-1's first record at
+                                                 * start, the retention wrapping after it */
+static unsigned long       RingEnd;             /* -M :ek: 1 + k, seat N-1's first record
+                                                 * ending k bytes before the retention's end */
 static int                 Partitioned;         /* -x past the others' retention: seat
                                                  * N-1 is beyond recovery, read from
                                                  * the reports, and expected capped */
@@ -827,14 +1094,64 @@ static int                 CutPast;             /* -7: the -x cut holds past its
 static int                 HoldKept;            /* -8: seat 0's framer held under a kept
                                                  * assembly's send, the -x cut holding until
                                                  * seat 0 keeps one */
+static int                 HoldIdle;            /* -O H: -8's hold between passes too */
+static int                 RowsHeld;            /* -O D: seat N-1's owed agreement rows held until its agreement abandons */
+static int                 ReplyHeld;           /* -O G: seat ReplySeat's leg replies held until a leg is freed owing a ready */
+static unsigned int        ReplySeat = AC_SEATS; /* -O G:s; AC_SEATS for N-1 */
+static int                 LetGo;               /* -O L: seat N-1's agreements at their count held
+                                                 * from their let-go until a recover leg's INITIAL
+                                                 * meets one there, at a position folded */
 static int                 KeptOn;              /* -8: seat 0 keeps an assembly, FoldMu */
 static int                 HoldOn;              /* -8: seat 0's framer has been held, FoldMu */
+static unsigned int        KeptInHand;          /* -O H: seat 0's kept positions its send in hand kept */
+static int                 HoldLast;            /* -O H:l: the hold only once that send's last message is held */
+static unsigned int        KeptInHeld;          /* -O H:l: of those, its held message alone kept */
+/* -O E: a scene, a message's datagrams held at its sender for its release */
+#define SCENES 8                        /* a scene a bit of struct dq's scenes */
+static struct scene {
+  unsigned int  from;                   /* the sender, AC_SEATS for any */
+  unsigned int  to;                     /* the receiver */
+  unsigned int  by;                     /* the seat whose trace releases them, the receiver's
+                                         * own but where the receiver must not hear */
+  unsigned int  evAt;                   /* the position the release line is at, 0 for any */
+  unsigned int  stBy;                   /* with a start: the seat whose trace says it, */
+  unsigned int  stAt;                   /* the position its line is at, 0 for any */
+  unsigned int  evM;                    /* the members the release, proof and start lines name */
+  unsigned int  pfM;
+  unsigned int  stM;
+  unsigned int  x;                      /* the member (the tag's BA), AC_SEATS for any */
+  unsigned int  pos;                    /* the position, by the sender's names, 0 for any */
+  unsigned int  at;                     /* FoldMu: the position the release line named */
+  unsigned int  held;                   /* FoldMu: datagrams held, fed to the receiver, */
+  unsigned int  fed;
+  unsigned int  over;                   /* and not held for want of memory: lost */
+  int           cls;                    /* the class, kind and part, -1 for any */
+  int           kind;
+  int           val;
+  int           go;                     /* FoldMu: released */
+  int           started;                /* FoldMu: its start said, or none given */
+  int           proved;                 /* FoldMu: 1 the proof said, 2 the position left first */
+  char          ev[64];                 /* the release: the receiver's trace line saying it */
+  char          proof[64];              /* a line of it after, at that position before it
+                                         * leaves the live window, "" for none */
+  char          st[64];                 /* the start: nothing held before its line, "" for none */
+} Scenes[SCENES];
+static unsigned int        NScenes;
+static struct dq          *ScQ;                 /* FoldMu: the datagrams held, in order */
+static struct dq         **ScQt;
+static unsigned int        ScOver;              /* FoldMu: datagrams not held for want of memory: lost */
+static unsigned int        ScLeft;              /* datagrams held at the stop, never fed */
+static unsigned int        ScTagOver;           /* FoldMu: trains not recorded for want of memory */
 static unsigned int        HeldGone;            /* -8: seat 0's sends dropped mid-send, their
                                                  * record let go, FoldMu */
 static int                 LateDist;            /* -j: the judge expects a member's own re-send
                                                  * past its position's end at some seat */
 static unsigned int        OwnOnly;             /* -3: seat N-1 hears only its own broadcasts' rows
                                                  * before this tick */
+static unsigned int        DescWait;            /* -0: seat 1's descriptions alone said before they wait */
+static unsigned int        NoDescAsk = 2;       /* -4: the seat that asks, 2, or 0 under :a */
+static int                 NoDescEnd;           /* -4 :e: seat 1's descriptions to seat 2 dropped until
+                                                 * its last link leaves its live window */
 static unsigned int        NoDesc;              /* -4: under one position seat 1 holds no unit, and
                                                  * seat 2 hears no agreement before this tick */
 static int                 LatePast;            /* -5: a dealer past a position re-sends its unit to
@@ -856,9 +1173,23 @@ static int                 CutData;             /* -V: with -U, the dealt units'
 static unsigned int        Refuse;              /* -O: 1 + the member seat N-1's
                                                  * memory refuses the search of */
 static unsigned int        RefuseAt;            /* -O: 0 the search's buffers, 1 the pool's */
-static int                 MemOnce;             /* -O m: seat N-1's memory refuses each site of
+static int                 RefuseEver;          /* -O S: and never lifted: seat N-1 stranded on
+                                                 * its own memory, capped at the stop */
+static int                 Stranded;            /* -O S: seat N-1 capped so, expected */
+static int                 MemOnce;             /* -O m: seat N-1's (-O w's) memory refuses each site of
                                                  * a seat gone the first time it is reached */
+static unsigned int        MemPath;             /* -O m:p:k: the path of the one site refused */
+static unsigned int        MemSite;             /* -O m:p:k: 1 + that site, or 0 for every site */
+static unsigned int        MemAgain;            /* -O m:p:k:r: that site refused r more times */
+static unsigned long       ClockOff;            /* -O c:s: added to the seats' clock, so it wraps s
+                                                 * seconds after the start */
+static unsigned int        MemSeat;             /* -O w:s: the seat -O m refuses, N-1 unset */
+static int                 MemSeatSet;          /* -O w:s given */
+static int                 MemMake;             /* -O i: the making refused site by site, and
+                                                 * seat N-1's go at each framer */
 static unsigned int        CutFrom;             /* -y: the tick the cut begins at */
+static int                 CutAtEnd;            /* -y e: CutFrom set once seat N-1's value of the
+                                                 * ending link is out */
 static unsigned int        NLinks;              /* -T: the phases */
 static unsigned long       LinkAt[32];          /* -T: each phase's ms since the go */
 static unsigned char       LinkOk[32][100];     /* -T: [phase][a * 10 + b]
@@ -894,8 +1225,13 @@ static unsigned int        DescLeftTick;        /* -1: and when it next let a po
 static unsigned int        Freeze;              /* -Q: seat N-1 frozen from -y until the others
                                                  * have let go of this many positions past it */
 static pthread_mutex_t     FoldMu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t      FreedCv = PTHREAD_COND_INITIALIZER;
+static unsigned int        Freed;               /* the seats whose thread has freed its seat
+                                                 * (acFree) and ended, FoldMu, FreedCv */
 static unsigned int        Folded[AC_SEATS];      /* -Q: each seat's positions folded, FoldMu */
 static int                 Ended[AC_SEATS];      /* -Q: each seat's end reported, FoldMu */
+static unsigned int        SentAt[AC_SEATS];     /* -b 524288: each seat's newest position it has
+                                                  * sent under, FoldMu */
 static unsigned int        Left[AC_SEATS];       /* -Q, -7: each seat's positions whose machines
                                                  * it let go, to their records, FoldMu */
 /* -b 32768: what a seat holds of the Byzantine seat's recover legs at a
@@ -909,12 +1245,68 @@ struct seenAt {
 };
 static struct seenAt      *Seen;
 static unsigned int        Seens;
+/* -b 256: the tags the Byzantine seat rewrote, each [receiver][counter,
+ * 1 notInitiator, 0 malformed][payload length, two bytes][tag], FoldMu:
+ * no correct seat sends one at that length */
+#define BYZTAG_SZ          (4 + AC_TAG_SIZE(AC_HASH_MAX))
+static unsigned char      *ByzTag;
+static unsigned int        ByzTags;
+/* -b 256: the shapes past the eleven in hEgress, one a gate term each
+ * (ac.c's arrival gates and tagDecide): the class, kind, value and
+ * annotation; the member, the initiator and the round, each a code --
+ * 0 the sender, 1 the destination, 2 and 3 two other seats, 4 N, 5 a
+ * round past the ceiling, 6 a round of 1, 7 0; the payload, 0 none, 1
+ * HashSz - 1 bytes, 2 HashSz; and 1 where the refusal is that the
+ * sender does not initiate it */
+static const unsigned char ByzShapes[][9] = {
+  {AC_CLS_ACS, BRACHA87_READY, 0, 0, 1, 1, 5, 0, 0},    /* a round past the ceiling */
+  {AC_CLS_ACS, BRACHA87_READY, 0, 0, 1, 4, 6, 0, 0},    /* an initiator past N */
+  {AC_CLS_ACS, BRACHA87_READY, 0, 0, 1, 0, 6, 2, 0},    /* a payload */
+  {AC_CLS_ACS, BRACHA87_BESIDE, 0, 0, 1, 0, 6, 0, 0},   /* a part beside */
+  {AC_CLS_DIST, BRACHA87_READY, 0, 0, 0, 1, 7, 2, 0},   /* an initiator not the member */
+  {AC_CLS_DIST, BRACHA87_READY, 2, 0, 0, 0, 7, 2, 0},   /* value bit 2 */
+  {AC_CLS_DIST, BRACHA87_ECHO, 1, 0, 0, 0, 7, 2, 0},    /* a value on an ECHO */
+  {AC_CLS_DIST, BRACHA87_ECHO, 0, 0, 0, 0, 7, 1, 0},    /* a value a byte short */
+  {AC_CLS_DIST, BRACHA87_ECHO, 0, 0, 2, 2, 7, 1, 0},    /* another's, a byte short */
+  {AC_CLS_DIST, BRACHA87_INITIAL, 0, 0, 0, 0, 7, 1, 0}, /* its own INITIAL a byte short */
+  {AC_CLS_DIST, BRACHA87_BESIDE, 0, 0, 1, 1, 7, 2, 1},  /* a part from a seat not its dealer */
+  {AC_CLS_DIST, BRACHA87_BESIDE, 0, 1, 0, 0, 7, 2, 0},  /* an annotation on a part */
+  {AC_CLS_LEG, BRACHA87_READY, 0, 0, 2, 4, 7, 2, 0},    /* an initiator past N */
+  {AC_CLS_LEG, BRACHA87_BESIDE, 2, 0, 2, 0, 7, 2, 0},   /* a part past the data part */
+  {AC_CLS_LEG, BRACHA87_READY, 2, 0, 2, 0, 7, 2, 0},    /* value bit 2 */
+  {AC_CLS_LEG, BRACHA87_ECHO, 1, 0, 2, 0, 7, 2, 0},     /* a value on an ECHO */
+  {AC_CLS_LEG, BRACHA87_ECHO, 0, 0, 2, 0, 7, 1, 0},     /* a value a byte short */
+  {AC_CLS_LEG, BRACHA87_BESIDE, 1, 0, 1, 0, 7, 2, 0},   /* the receiver's own unit carried back */
+  {AC_CLS_LEG, BRACHA87_BESIDE, 1, 0, 2, 3, 7, 2, 1},   /* a part from a seat not its initiator */
+  {AC_CLS_LEG, BRACHA87_READY, 0, 0, 2, 0, 6, 2, 0},    /* a round */
+  {AC_CLS_RCV, BRACHA87_READY, 0, 0, 2, 4, 1, 2, 0},    /* an initiator past N */
+  {AC_CLS_RCV, BRACHA87_READY, 0, 0, 2, 1, 1, 2, 0},    /* the initiator its returner */
+  {AC_CLS_RCV, BRACHA87_READY, 0, 0, 3, 2, 1, 2, 0},    /* from neither */
+  {AC_CLS_RCV, BRACHA87_READY, 0, 0, 3, 0, 2, 2, 0},    /* to neither */
+  {AC_CLS_RCV, BRACHA87_READY, 0, 0, 1, 0, 1, 2, 0},    /* the member its returner */
+  {AC_CLS_RCV, BRACHA87_BESIDE, 3, 0, 2, 0, 1, 2, 0},   /* a part past the description */
+  {AC_CLS_RCV, BRACHA87_READY, 2, 0, 2, 0, 1, 2, 0},    /* value bit 2 */
+  {AC_CLS_RCV, BRACHA87_ECHO, 1, 0, 2, 0, 1, 2, 0},     /* a value on an ECHO */
+  {AC_CLS_RCV, BRACHA87_ECHO, 0, 0, 2, 0, 1, 1, 0},     /* a value a byte short */
+  {AC_CLS_RCV, BRACHA87_BESIDE, AC_PART_DESC, 0, 2, 0, 1, 0, 0},  /* a description short of its bitmap */
+  {AC_CLS_RCV, BRACHA87_BESIDE, 0, 0, 2, 1, 0, 2, 1}    /* a part from the returner */
+};
+/* -f 13: the second value, as the dealer's INITIAL to a seat below t
+ * carried it, and its position, FoldMu */
+static unsigned char       PoolV[AC_HASH_MAX];
+static unsigned int        PoolAt;
+static int                 PoolInit;            /* -f 13:i: the first value's INITIALs to seat t
+                                                 * dropped four ticks, so its unit lands without one */
+static int                 PoolHold;            /* -f 13:h (1): the dealer sends seat t nothing of the
+                                                 * second value's position past its sign part;
+                                                 * -f 13:w (2): past its sign and data parts */
 static int                 RetHold;             /* -b 32768: seat N-1 holds the description it waits on */
 /* -b 65536: the Byzantine seat's noops of a later position, by X, and
  * the X whose leg to seat N-1 at position 1 carried one, + 1 */
 static unsigned char      *RelPart;
 static unsigned int       *RelLen;
 static unsigned int        RelX;
+static unsigned int        RelWant;             /* the member its scenes name, + 1; 0 any */
 /* -b 32768: the Byzantine seat's recover legs to a seat at a position */
 struct bzLeg {
   unsigned int  dest;
@@ -922,8 +1314,10 @@ struct bzLeg {
   unsigned char sent[BITS(AC_SEATS)]; /* by X: its INITIAL sent */
   unsigned char name[AC_HASH_MAX];
 };
-static unsigned int        ApiLate;             /* a deal taken after the go, or acAvailable not -1
-                                                 * at the chain's last link, any seat: FoldMu */
+static unsigned int        ApiLate;             /* a deal taken after the go, acAvailable not -1
+                                                 * at the chain's last link or not 1 inside an
+                                                 * ask, or the counters read inside a report
+                                                 * not the seat's, any seat: FoldMu */
 struct hwAt {
   unsigned int  gen;
   unsigned int  off;
@@ -957,6 +1351,7 @@ static int                 Dead;                /* -x and -X at or past the cap:
 /* the declared network, applied at each seat's sendto */
 static unsigned int        DropPct;             /* -D: steady loss */
 static unsigned int        DelayMs;             /* -L: a datagram's delay, uniform 0..DelayMs */
+static unsigned int        IgrTable;            /* -L :n: every seat's ingress framer table, n entries */
 static unsigned int        BurstLen;            /* -B: Gilbert-Elliott, the mean burst in ms */
 static unsigned int        BurstDrop    = 90;   /* -K: loss in a burst */
 static int                 Trace;
@@ -1185,6 +1580,8 @@ struct instRes {
  */
 struct wire {
   unsigned long memDone[AC_MEM_PATHS];  /* -O m: the sites refused, a bit a site, by path */
+  unsigned int goRefused;               /* -O i: seat N-1's acGo calls refused */
+  unsigned int memAgainLeft;            /* -O m:p:k:r: its r refusals again not taken */
   unsigned long rcvBytes[3][4];       /* -1: recover legs' message bytes said, before the
                                        * lift, after it under the held position's name,
                                        * after it under another, by kind: toward seat
@@ -1195,6 +1592,8 @@ struct wire {
   unsigned int rcvAgain;              /* acTest.h's three, at a live position */
   unsigned int rcvAgainLive;
   unsigned int rcvAgainLate;
+  unsigned int rcvAgainHeld;          /* -O L: and of those, the agreement at its count, held */
+  unsigned int letGoWaits;            /* -O L: the let-gos it deferred */
   unsigned int sent;
   unsigned int recv;
   unsigned int unread;
@@ -1205,23 +1604,50 @@ struct wire {
   unsigned int pushSame;              /* the send after one: the datagram pushed back, again */
   unsigned int pushOther;             /* or another: the datagram did not stay due */
   unsigned int dqDrop;                /* -L could not hold a datagram */
+  unsigned int dqLeft;                /* -L: datagrams still held at the stop, never sent */
   unsigned int cut;                   /* -x, -X, -U, -S: messages dropped at the cut */
   unsigned int cutUnit;               /* of those, unit parts */
   unsigned int censored;              /* -C: INITIALs with their units the dealer withheld */
   unsigned int held;                  /* -6: INITIALs of its own a seat held to its fold */
   unsigned int tagPred;               /* -l: arrivals the framer's question would have refused */
   unsigned int tagBad;                /* -l: of those, ones proved or replied to */
-  unsigned int faultDealt;            /* -f 7, -f 8, -f 10, -f 11, -f 12, -f 13, -f 14, -f 15:
+  unsigned int faultDealt;            /* -f 7, -f 8, -f 10, -f 11, -f 12, -f 13, -f 14, -f 15, -f 16:
                                        * the second signature was made and dealt */
   unsigned int slotKind;              /* -f 15: sign parts refused as a kind their slot is not */
+  unsigned int sigShape;              /* sign parts refused by their signature's structure */
+  unsigned int descAt;                /* -b 64: descriptions refused, a bit a check (acTest.h) */
   unsigned int unprovedAt;            /* the re-send sites met unproved, a bit a site (acTest.h) */
   unsigned int legReplaced;           /* -b 65536: sign parts on a leg under its (initial, v)
                                        * that replaced one held under another apex */
+  unsigned int searchOther[2];        /* -b 65536: the fold's and the reports' searches past a part
+                                       * under another apex (acTest.h) */
+  unsigned int stoppedUnfolded;       /* -I :s: value broadcast rows counted stopped at a
+                                       * position let go at its count, unfolded */
+  unsigned int stoppedOwn;            /* -O D: of those, the seat's own */
+  unsigned int replyFreed;            /* -O G: a seat a leg freed for its re-make, a reply owed */
+  unsigned int replyReady;            /* -O G: of those, a ready among them */
+  unsigned int recDataNone;           /* -b 1048576: data parts at a record holding their member with none */
+  unsigned int legUnderOther;         /* -b 512 with -O E: a unit's copy at a leg under another value */
+  unsigned int recValOther;           /* -b 512 with -O E: a recover leg's INITIAL at a record holding X's other value */
   unsigned int valOther;              /* -f 14: verified sign parts refused as not the
                                        * value accepted for their signer */
+  unsigned int booked;                /* -f 16: verified rotations refused from the book */
+  unsigned int descGone;              /* -0: descriptions owed whose record was let go */
   unsigned int heldOther;             /* -f 13: units held under the value accepted for
                                        * their signer, another (initial, v) held */
+  unsigned int ringPlaced;            /* -M :start: the first record placed at start */
+  unsigned int walkWrap;              /* -M :start: the first copy's room walk stepping to
+                                       * the retention's start where the step decides */
   unsigned int byz;                   /* -b: tags rewritten at the egress */
+  unsigned int byzOld;                /* -b 524288: INITIALs sent as an older sign part */
+  unsigned int byzMal;                /* -b 256: those taken by the library here, for */
+  unsigned int poolEcho;              /* -f 13: its ECHOs, READYs and leg INITIALs under the
+                                       * second value */
+  unsigned int bzDesc;                /* -b 4096: descriptions of BzSeat's held */
+  unsigned int poolHeld;              /* -f 13:h: the dealer's rows to seat t it dropped */
+  unsigned int poolLeg;               /* -f 13: its exchange leg's INITIALs of X there, the
+                                       * first value's */
+  unsigned int byzNotInit;            /* malformed, and for not their initiator's */
   unsigned int withheld;              /* -a: exchange parts withheld at the egress */
   unsigned int agreed;                /* this seat's blobs agreed */
   unsigned int notGiven;              /* this seat's payloads agreed whose bytes are not the
@@ -1234,16 +1660,44 @@ struct wire {
   unsigned int hwMoved;               /* a non-member's high water moved since the last fold */
   unsigned int hwSplit;               /* unlike another seat's at its fold of the position */
   unsigned int hwStale;               /* a member that left its signer's high water where
-                                       * it was: folded at or below it */
+                                       * it was: folded at or below it, not the value there */
+  unsigned int hwAgain;               /* a member that is its signer's value at the high
+                                       * water presented again (-f 17) */
   unsigned int skipped;               /* -z: blobs a subset left out let go, the next given */
+  unsigned int endInAsk;              /* -e :p: asks that called the end, then gave a message */
 };
 
-/* a datagram held to its -L deadline */
+/* a datagram held to its -L deadline, or by -O E to its release */
 struct dq {
   struct dq    *next;
   unsigned long due;
   unsigned int  len;
-  unsigned char b[1];                 /* [addrlen][addr][wire] */
+  unsigned char to;                   /* -O E: its receiver */
+  unsigned char scenes;               /* -O E: the scenes holding it, a bit each:
+                                       * it goes when every one is released */
+  unsigned char b[1];                 /* -L: [addrlen][addr][wire]; -O E: [wire] */
+};
+
+/* -O E's releases and proofs: a letter, and the words of the trace line
+ * that says it, %u the scene's member or the one the letter names */
+static const struct scEv {
+  const char *s;
+  char        c;
+} ScEvs[] = {
+  { "leaving the live window with %u under threshold", 'u' },
+  { "description of %u held", 'd' },
+  { "accepted %u's value", 'a' },
+  { "report: %u's message", 'r' },
+  { "DISCOVER: SUBSET", 'D' },
+  { "folded: link", 'f' },
+  { "its assembly kept with its record", 'k' },
+  { "leaves the live window", 'l' },
+  { "a part of its distribution past its record: a newer copy", 'c' },
+  { "leg (X=%u S=%u) opened here", 'o' },
+  { "replaces one under another apex", 'x' },
+  { "a row of %u names this retained position", 'R' },
+  { "its record's machines let go", 'M' },
+  { "past the end's abandon", 'z' }
 };
 
 /*
@@ -1405,6 +1859,15 @@ struct hseat {
   unsigned char      *geBad;
   unsigned char      *byzRow;         /* -b 2048: the rows it sent, by seat: an open table */
   struct bzLeg       *bzLeg;          /* -b 32768: its recover legs to a seat at a position */
+  unsigned char      *scTag[SCENES];  /* -O E: the trains a scene's held datagram carried a fragment of */
+  unsigned char      *byzOldPart;     /* -b 524288: [X] the first sign part of X's it sent past position 1 */
+  unsigned int       *byzOldLen;      /* [X] its length, 0 for none yet */
+  unsigned int       *byzOldPos;      /* [X] and its position */
+  unsigned int       *byzOldAt;       /* [X][seat] the position it last went to that seat at */
+  unsigned int       *byzOldN;        /* [X][seat] and the INITIALs there since, in turn */
+  unsigned char      *byzOldIni;      /* -b 524288 at N-2: [X] the INITIAL of X's leg it sent there */
+  unsigned int       *byzOldIniLen;   /* [X] its length */
+  unsigned int       *byzOldIniPos;   /* [X] and its position */
   struct instRes     *res;            /* [position], Slots */
   struct acCb         cb;
   struct acTest       test;
@@ -1415,6 +1878,8 @@ struct hseat {
   unsigned long       slowDebt;       /* -w: the sleep owed, us */
   unsigned long       byzRows;        /* -b 2048: the table's slots */
   unsigned long       byzRowsIn;      /* and the rows in it */
+  unsigned int        scTags[SCENES]; /* -O E: those, and the room for them */
+  unsigned int        scTagCap[SCENES];
   unsigned int        bzLegs;
   unsigned int        bzWaitLeg;      /* -b 32768: the one its last hold waits on */
   int                 bzWait;         /* and what of it: 1 every other leg there whole, 2 the description held */
@@ -1423,6 +1888,7 @@ struct hseat {
   unsigned int        self;
   unsigned int        proposed;       /* blobs agreed or let go: the next one's ordinal, less one */
   unsigned int        given;          /* the ordinal last given when asked, 0 for none */
+  unsigned int        asks;           /* -u :k, -O Q:k: messages asked of seat N-1 */
   unsigned int        chains;         /* chain reports out, positions 1..Slots */
   unsigned int        endPos;         /* the position the chain ended at here, 0 for none yet */
   unsigned int        top;            /* the highest position folded here, past Slots too */
@@ -1439,6 +1905,7 @@ struct hseat {
                                        * seat said again it has a blob */
   int                 thawed;         /* -Q, -5: the freeze is over */
   int                 cutHeld;        /* -x: seat N-1's cut holds until the loop ends it */
+  unsigned int        cutEnd;         /* -O L: the tick it ended, 0 before */
   int                 descLift;       /* -1: seat N-1's recover descriptions pass;
                                        * at the others, the lift seen */
   unsigned int        leftAtLift;     /* -1: seat N-1's positions let go at the lift */
@@ -1447,11 +1914,27 @@ struct hseat {
   unsigned int        lateFrz;        /* -5: the tick seat N-1 freezes, and one more */
   unsigned int        byzSent;        /* -b 256: messages it sent, every fourth rewritten */
   unsigned int        byzShape;       /* -b 256: the shapes rewritten, in turn */
+  unsigned int        byzShort;       /* -b 32: data parts cut, in turn a byte, to none, past ShardMax */
+  int                 quietDue;       /* the stop's quiet owed, the egress hook's to take */
+  int                 scene;          /* -O E: a scene's receiver */
+  int                 sceneBy;        /* -O E: the seat whose trace releases one */
+  int                 quietLegDue;    /* -O Q:e: the quiet owed, the egress hook's to take */
+  int                 poolAlt;        /* -f 13:h, :w: the second value's parts sent seat t */
+  unsigned int        poolInit;       /* -f 13:i: 1 + the tick its INITIALs began to be dropped */
+  int                 lastOut;        /* -4 :e: seat 1's trace said its last link left the window */
+  unsigned int        byzData;        /* -b 16: data parts, in turn whole, a byte flipped, a byte short */
   unsigned int        byzEcho;        /* -b 1024: its echoes, every fourth rewritten */
   unsigned int        byzSign;        /* -b 8: its sign parts, the rewrite in turn */
+  unsigned int        byzEnd;         /* -b 8: its sign parts carrying the end, every other's mark flipped */
   unsigned int        byzDesc;        /* -b 64: its descriptions, the rewrite in turn */
   unsigned int        byzNoop;        /* -b 8192: its noops' and rotations' sign parts */
+  unsigned int        byzNoopOwn;     /* -b 1048576: those of its own value broadcast */
   unsigned int        byzFrame;       /* -b 16384: its messages, every sixteenth rewritten */
+  unsigned int        byzPad;         /* -b 131072: its echoes, every fourth padded past a shard */
+  unsigned int        byzOwn;         /* -b 262144: its own value's data parts, in turn */
+  unsigned int        byzLegData;     /* -b 262144: its exchange legs' data parts, in turn */
+  unsigned int        sentAt;         /* -b 524288: its newest position sent under, SentAt's */
+  unsigned int        endOut;         /* -y e: the seats its value of the ending link is out to */
   int                 frozeOut;       /* -Q: the others ended while it was frozen */
   unsigned long       thawUs;         /* -Q: when */
   unsigned long       goUs;           /* -T: the go */
@@ -1459,10 +1942,11 @@ struct hseat {
   unsigned char       genesis[AC_HASH_MAX]; /* position 1's name: -b names a record by it */
   unsigned char       lapseName[AC_HASH_MAX]; /* -o: the position of the part cut */
   unsigned char       lapseSet;
-  unsigned char       descCut;        /* -4: seat 1's first description alone, cut at seat 2 */
+  unsigned char       descCut;        /* -4: seat 1's first description alone, cut at the asker */
   unsigned char       holdName[AC_HASH_MAX]; /* -8: the position of seat 2's data parts cut */
   unsigned char       holdSet;        /* -8: names of seat 2's data parts seen, to 3 */
   unsigned char       holdPass;       /* -8: the hold is on: they pass */
+  unsigned char       endSent[AC_SEATS]; /* -y e: to each seat, 1 that value's INITIAL, 2 its sign part */
 };
 
 /* -T: the phase in force at this seat, by its own clock from its go,
@@ -1482,7 +1966,7 @@ linkAt(
 
   S = &P;
   clock_gettime(CLOCK_MONOTONIC, &now);
-  ms = (USEC(now) - h->goUs) / 1000;
+  ms = (MONO(now) - h->goUs) / 1000;
   *pos = 0;
   if (!memcmp(name, h->genesis, HashSz))
     *pos = 1;
@@ -1532,10 +2016,43 @@ hPropose(
 
   h = ctx;
   S = &P;
+  /* inside the ask the position launching is in hand: a proposal now
+   * is the next one's, nothing done (ac.h) */
+  if (acAvailable(h->seat) != 1) {
+    pthread_mutex_lock(&FoldMu);
+    ++ApiLate;
+    pthread_mutex_unlock(&FoldMu);
+  }
   if (h->proposed >= QUOTA(h->self) || (Idle && h->self == N - 1) || BlobLen > max
    || (PauseLen && h->self != N - 1 && acTicks(h->seat) >= PauseFrom && acTicks(h->seat) - PauseFrom < PauseLen)) {
     h->given = 0;
     return (0);
+  }
+  /* -O Q:k: the caller's stop from inside the ask, which is answered;
+   * never at a seat already capped */
+  if (QuietAsk && h->self == N - 1 && !h->ended && ++h->asks == QuietAsk) {
+    pthread_mutex_lock(&FoldMu);
+    QuietTaken = 1;
+    QuietAt = h->chains + 1;
+    pthread_mutex_unlock(&FoldMu);
+    acQuiet(h->seat);
+  }
+  /* -u :k: the caller's error, a length past the bound, nothing written:
+   * the seat proposes the noop in its place, and the blob is asked
+   * again at the next launch */
+  if (LongAt && h->self == N - 1 && ++h->asks == LongAt) {
+    h->given = 0;
+    return (max + 1);
+  }
+  /* -e :p: the end called inside the ask, then a message given: the seat
+   * lets it go and proposes the noop carrying the end in its place, so
+   * nothing it signs from the call is unmarked */
+  if (EndInAsk && h->self == N - 1 && !h->w.endInAsk) {
+    ++h->w.endInAsk;
+    acEnd(h->seat);
+    h->given = 0;
+    blobFill(h->self, h->proposed + 1, msg);
+    return (BlobLen);
   }
   if (Lag && h->self == N - 1 && h->given == h->proposed + 1 && !(h->given & 1) && h->proposed + 1 < QUOTA(h->self)) {
     ++h->proposed;
@@ -1638,7 +2155,12 @@ hChain(
     if (!BIT_TST(rc->subset, j)
      && (now.set != a->set || now.gen != a->gen || now.off != a->off || memcmp(now.apex, a->apex, HashSz)))
       ++h->w.hwMoved;
-    if (BIT_TST(rc->subset, j) && a->set
+    /* a member raises its signer's high water, or is the value at it
+     * presented again, the same offset under the same apex: the
+     * signer's one signing agreed again (-f 17) */
+    if (BIT_TST(rc->subset, j) && a->set && now.gen == a->gen && now.off == a->off && !memcmp(now.apex, a->apex, HashSz))
+      ++h->w.hwAgain;
+    else if (BIT_TST(rc->subset, j) && a->set
      && !(now.gen > a->gen || (now.gen == a->gen && now.off > a->off)))
       ++h->w.hwStale;
     *a = now;
@@ -1665,7 +2187,10 @@ hChain(
       hHash(b, BlobLen, g);
       free(b);
     }
-    if (!h->given || memcmp(g, rc->hash + h->self * HashSz, HashSz))
+    /* -f 18: its fault's payload, the empty message in the place of the
+     * one given, is the fault's, at the position it was dealt */
+    if ((!h->given || memcmp(g, rc->hash + h->self * HashSz, HashSz))
+     && !(h->test.fault == AC_FAULT_EMPTY && h->test.dealt && rc->position == h->test.dealtAt))
       ++h->w.notGiven;
     ++h->w.agreed;
     ++h->proposed;
@@ -1757,6 +2282,17 @@ hMessage(
 
   h = ctx;
   S = &P;
+  /* the counters read inside a report, as the application may */
+  {
+    struct acCounters c;
+
+    acCounters(h->seat, &c);
+    if (c.ticks != acTicks(h->seat)) {
+      pthread_mutex_lock(&FoldMu);
+      ++ApiLate;
+      pthread_mutex_unlock(&FoldMu);
+    }
+  }
   if (rm->position > Slots)
     return;
   ++h->members;
@@ -1821,8 +2357,61 @@ hTrace(
  ,const char *line
 ){
   char out[64 + 16 * AC_SEATS + 2];
+  struct hseat *h;
+  const struct acPar *S;
 
-  (void)ctx;
+  h = ctx;
+  S = &P;
+  /* -O Q: the caller's stop from inside a callback, as ac.h lets it, at
+   * a leg of its own (X = S = this seat: its value broadcast's, or a
+   * recover leg it leads) abandoned at its count; never at a seat
+   * already capped.  Q:e leaves it to the egress hook */
+  if (QuietLeg && h->self == N - 1 && !QuietTaken && !h->quietLegDue && !h->ended) {
+    sprintf(out, "leg (X=%u S=%u) abandoned at its count", N - 1, N - 1);
+    if (strstr(line, out)) {
+      if (QuietLeg == 2)
+        h->quietLegDue = 1;
+      else {
+        pthread_mutex_lock(&FoldMu);
+        QuietTaken = 1;
+        QuietAt = h->chains + 1;
+        pthread_mutex_unlock(&FoldMu);
+        acQuiet(h->seat);
+      }
+    }
+  }
+  /* -O E: the receiver's line releasing what its senders hold for it,
+   * at the position the line names; then, at that position, the proof
+   * before the position leaves the live window */
+  if (h->sceneBy) {
+    struct scene *sc;
+    const char *ip;
+    unsigned int at;
+
+    at = (ip = strstr(line, " i=")) ? strtoul(ip + 3, 0, 10) : 0;
+    pthread_mutex_lock(&FoldMu);
+    for (sc = Scenes; sc < Scenes + NScenes; ++sc) {
+      if (!sc->started && sc->stBy == h->self && (!sc->stAt || at == sc->stAt) && strstr(line, sc->st))
+        sc->started = 1;
+      if (sc->by != h->self)
+        continue;
+      if (sc->started && !sc->go && (!sc->evAt || at == sc->evAt) && strstr(line, sc->ev)) {
+        sc->go = 1;
+        sc->at = at;
+      } else if (sc->go && !sc->proved && *sc->proof && at == sc->at) {
+        if (strstr(line, sc->proof))
+          sc->proved = 1;
+        else if (strstr(line, "leaves the live window"))
+          sc->proved = 2;
+      }
+    }
+    pthread_mutex_unlock(&FoldMu);
+  }
+  /* -4 :e: seat 1's last link out of its live window, by its trace */
+  if (NoDescEnd && h->self == 1 && !h->lastOut && strstr(line, "the last link gone from the live window"))
+    h->lastOut = 1;
+  if (!Trace)
+    return;
   sprintf(out, "%s\n", line);
   fputs(out, stdout);                 /* one write, so the threads' lines do not interleave */
 }
@@ -1849,6 +2438,90 @@ hEgress(
   S = &P;
   ticks = acTicks(h->seat);
   h->test.noMac = 0;
+  /* -b 524288: what the adversary sees of where each seat is */
+  if ((Byz & 524288) && inst > h->sentAt) {
+    h->sentAt = inst;
+    pthread_mutex_lock(&FoldMu);
+    SentAt[h->self] = inst;
+    pthread_mutex_unlock(&FoldMu);
+  }
+  /* -f 13:h: at the second value's position, the dealer's first row to
+   * seat t is that value's sign part (the fault deals it so); every
+   * row of the position to seat t after it dropped, so seat t holds
+   * that part at its own leaf, never replaced, and takes the first
+   * value from the others */
+  if (PoolHold && h->self == N - 1 && dest == MaxByz && h->test.dealt && inst == h->test.dealtAt
+   && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && tag[AC_TAG_BA] == N - 1) {
+    if (h->poolAlt < PoolHold && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE)
+      ++h->poolAlt;
+    else {
+      ++h->w.poolHeld;
+      ++h->w.cut;
+      if (AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE)
+        ++h->w.cutUnit;
+      return (-1);
+    }
+  }
+  /* -f 13:i: past the second value's sign part, the dealer's INITIALs
+   * to seat t at that position dropped for four ticks from the next:
+   * the first value's unit, sent beside the first of them, lands where
+   * seat t holds the second's part and no (initial, v), a second apex
+   * refused at once */
+  if (PoolInit && h->self == N - 1 && dest == MaxByz && h->test.dealt && inst == h->test.dealtAt
+   && (!h->poolInit || ticks - (h->poolInit - 1) < 4)
+   && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && tag[AC_TAG_BA] == N - 1 && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL) {
+    if (!h->poolInit)
+      h->poolInit = ticks + 1;
+    ++h->w.cut;
+    return (-1);
+  }
+  /* -4: seat 1's first description alone to the asker, dropped at its
+   * own egress, so the seat holds nothing in hand for it, the asker
+   * asks again and the record says it again */
+  if (NoDesc && h->self == 1 && dest == NoDescAsk && (!h->descCut || (NoDescEnd && !h->lastOut)) && h->lapseSet
+   && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
+   && AC_TAG_CLASS(tag[0]) == AC_CLS_RCV && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DESC) {
+    h->descCut = 1;
+    ++h->w.cut;
+    return (-1);
+  }
+  /* the stop's quiet, inside the send: the message in hand still goes */
+  if (h->quietDue) {
+    h->quietDue = 0;
+    acQuiet(h->seat);
+  }
+  /* -O Q:e: seat N-1's, the same way, before the stop */
+  if (h->quietLegDue) {
+    h->quietLegDue = 0;
+    if (!h->ended) {
+      pthread_mutex_lock(&FoldMu);
+      QuietTaken = 1;
+      QuietAt = h->chains + 1;
+      pthread_mutex_unlock(&FoldMu);
+      acQuiet(h->seat);
+    }
+  }
+  /* -f 13: what the seats say of the dealer's value broadcast at the
+   * position of its second value, before any cut */
+  if (Fault == AC_FAULT_POOLS && dest < N && tag[AC_TAG_BA] == N - 1) {
+    pthread_mutex_lock(&FoldMu);
+    if (h->self == N - 1 && !PoolAt && h->test.dealt && inst == h->test.dealtAt && dest < MaxByz
+     && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && len >= HashSz) {
+      memcpy(PoolV, payload, HashSz);
+      PoolAt = inst;
+    } else if (h->self < N - 1 && PoolAt && inst == PoolAt) {
+      if (AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && (AC_TAG_KIND(tag[0]) == BRACHA87_ECHO || AC_TAG_KIND(tag[0]) == BRACHA87_READY)
+       && len >= HashSz && !memcmp(payload, PoolV, HashSz))
+        ++h->w.poolEcho;
+      if (AC_TAG_CLASS(tag[0]) == AC_CLS_LEG && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && tag[AC_TAG_INIT] == h->self) {
+        if (len >= HashSz && !memcmp(payload, PoolV, HashSz))
+          ++h->w.poolEcho;              /* an exchange of the second value */
+        else
+          ++h->w.poolLeg;
+      }
+    }
+    pthread_mutex_unlock(&FoldMu);
+  }
   /* -T: the link to dest, as the phase in force carries it; what the
    * seat put, carried or dropped, counted by the phase */
   if (NLinks && dest < N) {
@@ -1917,7 +2590,8 @@ hEgress(
         RelLen[x] = len;
       }
       if (RelPart && AC_TAG_CLASS(tag[0]) == AC_CLS_RCV && dest == N - 1 && x < N && x != BzSeat
-       && !memcmp(tag + AC_TAG_NAME, h->genesis, HashSz) && (RelX ? RelX == x + 1 : RelLen[x] != 0)) {
+       && !memcmp(tag + AC_TAG_NAME, h->genesis, HashSz)
+       && (RelX ? RelX == x + 1 : RelLen[x] != 0 && (!RelWant || RelWant == x + 1))) {
         pthread_mutex_lock(&FoldMu);
         if (!RelX && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN) {
           RelX = x + 1;
@@ -1934,6 +2608,98 @@ hEgress(
         if (!unit || (!open && AC_TAG_KIND(tag[0]) != BRACHA87_INITIAL)) {
           ++h->w.byz;
           return (-1);
+        }
+      }
+    }
+    /* bit 524288: the first sign part of X's it sends past position 1
+     * kept, X's on its exchange leg, its own on its value broadcast; two
+     * positions on and after, X a member of the position before, every
+     * other INITIAL of that leg or broadcast to a seat not X goes as that
+     * part, the first among them once that seat has sent under the
+     * position (the harness's view of it: the adversary's) and the ones
+     * before withheld, where a seat that has folded the
+     * position before holds X's high water past its offset and, with
+     * nothing yet for it to be under, refuses it there.  At N-2 (-2),
+     * beside the dealer that never rotates, its exchange legs alone: the
+     * INITIAL it sent beside that part kept too, and in turn that
+     * INITIAL, under the position's name, then the part, its own parts
+     * of that leg withheld, so a seat that has not yet accepted X's
+     * value opens the leg under the old one, the part is under it, and
+     * the high water refuses it */
+    if ((Byz & 524288) && dest < N && (AC_TAG_CLASS(tag[0]) == AC_CLS_LEG || AC_TAG_CLASS(tag[0]) == AC_CLS_DIST)) {
+      unsigned int x;
+      unsigned int k;
+      unsigned int pos;
+      unsigned int at;
+      unsigned int turn;
+
+      x = tag[AC_TAG_BA];
+      pthread_mutex_lock(&FoldMu);
+      at = SentAt[dest];                /* the receiver live at the position: the adversary sees it */
+      pthread_mutex_unlock(&FoldMu);
+      for (pos = 0, k = 0; k < Slots && h->res[k].stepped; ++k)
+        if (!memcmp(tag + AC_TAG_NAME, h->res[k].link, HashSz)) {
+          pos = k + 2;
+          break;
+        }
+      if (!h->byzOldPart && (!(h->byzOldPart = malloc(N * PartMax)) || !(h->byzOldLen = calloc(N, sizeof (*h->byzOldLen)))
+                             || !(h->byzOldPos = calloc(N, sizeof (*h->byzOldPos)))
+                             || !(h->byzOldAt = calloc(N * N, sizeof (*h->byzOldAt)))
+                             || !(h->byzOldN = calloc(N * N, sizeof (*h->byzOldN)))
+                             || !(h->byzOldIni = malloc(N * PartMax))
+                             || !(h->byzOldIniLen = calloc(N, sizeof (*h->byzOldIniLen)))
+                             || !(h->byzOldIniPos = calloc(N, sizeof (*h->byzOldIniPos))))) {
+        free(h->byzOldPart);
+        free(h->byzOldLen);
+        free(h->byzOldPos);
+        free(h->byzOldAt);
+        free(h->byzOldN);
+        free(h->byzOldIni);
+        free(h->byzOldIniLen);
+        free(h->byzOldIniPos);
+        h->byzOldPart = h->byzOldIni = 0;
+        h->byzOldLen = h->byzOldPos = h->byzOldAt = h->byzOldN = h->byzOldIniLen = h->byzOldIniPos = 0;
+      }
+      if (h->byzOldPart && pos && x < N && (AC_TAG_CLASS(tag[0]) == AC_CLS_DIST) == (x == BzSeat)
+       && (BzSeat == N - 1 || x != BzSeat)) {
+        if (!h->byzOldLen[x]) {
+          if (BzSeat != N - 1 && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && len && len <= PartMax) {
+            memcpy(h->byzOldIni + x * PartMax, payload, len);
+            h->byzOldIniLen[x] = len;
+            h->byzOldIniPos[x] = pos;
+          } else if (AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN && len && len <= PartMax
+                  && (BzSeat == N - 1 || h->byzOldIniPos[x] == pos)) {
+            memcpy(h->byzOldPart + x * PartMax, payload, len);
+            h->byzOldLen[x] = len;
+            h->byzOldPos[x] = pos;
+          }
+        } else if (BzSeat != N - 1 && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && dest != x && pos >= h->byzOldPos[x] + 2
+                && (h->res[pos - 2].subset[x >> 3] >> (x & 7) & 1)) {
+          ++h->w.byz;                   /* its own parts of that leg withheld: the replay alone goes */
+          return (-1);
+        } else if (AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && dest != x && pos >= h->byzOldPos[x] + 2
+                && (h->res[pos - 2].subset[x >> 3] >> (x & 7) & 1)) {
+          if (at < pos) {
+            ++h->w.byz;                 /* withheld until that seat is there */
+            return (-1);
+          }
+          if (h->byzOldAt[x * N + dest] != pos) {
+            h->byzOldAt[x * N + dest] = pos;
+            h->byzOldN[x * N + dest] = 0;
+          }
+          turn = h->byzOldN[x * N + dest]++ & 1;
+          if (BzSeat != N - 1 && !turn) {
+            memcpy(payload, h->byzOldIni + x * PartMax, h->byzOldIniLen[x]);
+            ++h->w.byz;
+            return (h->byzOldIniLen[x]);
+          }
+          if (BzSeat != N - 1 || !turn) {
+            tag[0] = AC_TAG_BYTE(AC_TAG_CLASS(tag[0]), BRACHA87_BESIDE, AC_PART_SIGN);
+            memcpy(payload, h->byzOldPart + x * PartMax, h->byzOldLen[x]);
+            ++h->w.byz;
+            ++h->w.byzOld;
+            return (h->byzOldLen[x]);
+          }
         }
       }
     }
@@ -1961,6 +2727,16 @@ hEgress(
       memcpy(tag + AC_TAG_NAME, h->genesis, HashSz);
       ++h->w.byz;
     }
+    /* bit 1048576: on its own value broadcast, every other sign part of
+     * its noop or rotation sent as a data part of a byte or two in turn,
+     * so where a seat holds the position's record, a data part of a
+     * member the record holds as one with none lands there */
+    if ((Byz & 1048576) && dest < N && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE
+     && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN && len && len != UnitFixed && h->byzNoopOwn++ & 1) {
+      tag[0] = (tag[0] & ~0x0c) | AC_PART_DATA << 2;
+      len = 1 + (h->byzNoopOwn >> 1 & 1);
+      ++h->w.byz;
+    }
     /* bits 8, 16, 32: hostile bytes in the exchange parts it forwards,
      * on its legs and its recover legs, under its own key: a byte of
      * the sign part -- in turn any byte and the first of its signature,
@@ -1978,19 +2754,51 @@ hEgress(
         tag[0] = (tag[0] & ~0x0c) | AC_PART_DATA << 2;
         len = 1 + (h->byzNoop >> 1 & 1);
         ++h->w.byz;
+      } else if ((Byz & 8) && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN
+              && (len == SigLen + 1 || len == HashSz + SigLen + 1) && !(h->byzEnd++ & 1)) {
+        payload[len - 1] ^= 1;          /* the end's shape, its mark not the end's */
+        ++h->w.byz;
       } else if ((Byz & 8) && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN) {
-        if (h->byzSign++ & 1)
-          payload[len == UnitFixed ? 3 * HashSz : len >= HashSz + SigLen ? HashSz : 0] ^= 1;
-        else
+        unsigned char *g;
+
+        g = payload + (len == UnitFixed ? 3 * HashSz : len >= HashSz + SigLen ? HashSz : 0);
+        switch (h->byzSign++ % 3) {
+        case 1:
+          g[0] ^= 1;
+          break;
+        case 2:
+          if (g[0]) {                   /* a level past the offset's width: the size
+                                         * as before, no offset */
+            g[1] = 0xff;
+            break;
+          }
+          /* FALLTHROUGH */
+        default:
           payload[arc4random_uniform(len)] ^= 1;
+          break;
+        }
         ++h->w.byz;
       }
-      if ((Byz & 16) && AC_TAG_VALUE(tag[0]) == AC_PART_DATA) {
-        payload[arc4random_uniform(len)] ^= 1;
+      if ((Byz & 16) && AC_TAG_VALUE(tag[0]) == AC_PART_DATA && h->byzData++ % 3) {
+        if (h->byzData % 3 == 2 || len < 2)
+          payload[arc4random_uniform(len)] ^= 1;
+        else
+          --len;
         ++h->w.byz;
       }
       if ((Byz & 32) && AC_TAG_VALUE(tag[0]) != AC_PART_DESC && len > 1) {
-        --len;
+        if (AC_TAG_VALUE(tag[0]) != AC_PART_DATA || !(h->byzShort++ % 3))
+          --len;
+        else if (h->byzShort % 3 == 2)
+          len = 0;
+        else if (UnitFixed > ShardMax) {
+          /* past the most a shard is, where a sign part is longer and
+           * so the framer carries it (T 16 or more): elsewhere the
+           * framer refuses it as past any message, before the seat */
+          memset(payload + len, 0, ShardMax + 1 - len);
+          len = ShardMax + 1;
+        } else
+          --len;
         ++h->w.byz;
       }
       if ((Byz & 64) && AC_TAG_VALUE(tag[0]) == AC_PART_DESC) {
@@ -2000,7 +2808,13 @@ hEgress(
         for (c = m = 0; m < N; ++m)
           if (payload[m >> 3] & 1 << (m & 7))
             ++c;
-        switch (h->byzDesc++ & 3) {
+        switch (h->byzDesc++ % 5) {
+        case 4:
+          /* past the most a description holds: every bit and every
+           * value, and a byte more (the message's room, ac.c) */
+          memset(payload + len, 0, BITS(N) + N * HashSz + 1 - len);
+          len = BITS(N) + N * HashSz + 1;
+          break;
         case 1:
           if (N & 7) {
             payload[BITS(N) - 1] |= 0xff << (N & 7) & 0xff;
@@ -2074,10 +2888,29 @@ hEgress(
       unsigned char c;
       unsigned int shape;
 
+      const unsigned char *row;
+      unsigned int code[8];
+
       c = AC_TAG_CLASS(tag[0]);
-      shape = h->byzShape % 11;
-      if (shape == 6 || shape == 8 || shape == 10 ? len >= HashSz && c != AC_CLS_ACS : 1) {
-        switch (shape) {
+      shape = h->byzShape % (11 + sizeof (ByzShapes) / sizeof (ByzShapes[0]));
+      row = shape >= 11 ? ByzShapes[shape - 11] : 0;
+      /* a table row's seats: two others than the sender and the
+       * destination, so N of 4 or more; a round past the ceiling, so a
+       * ceiling under 255 */
+      code[0] = h->self;
+      code[1] = dest;
+      for (code[2] = 0; code[2] == h->self || code[2] == dest; ++code[2])
+        ;
+      for (code[3] = code[2] + 1; code[3] == h->self || code[3] == dest; ++code[3])
+        ;
+      code[4] = N;
+      code[5] = Rounds + 1;
+      code[6] = 1;
+      code[7] = 0;
+      if (row && (code[3] >= N || (row[6] == 5 && Rounds >= 255)))
+        ++h->byzShape;                  /* not for this run: the next */
+      else if (row ? !row[7] || len >= HashSz : shape == 6 || shape == 8 || shape == 10 ? len >= HashSz && c != AC_CLS_ACS : 1) {
+        switch (row ? 11 : shape) {
         case 0:
           tag[AC_TAG_BA] = N;
           break;
@@ -2123,23 +2956,71 @@ hEgress(
           tag[0] = (tag[0] & 0xcf) | AC_CLS_RCV << 4;
           tag[AC_TAG_ROUND] = N;
           break;
-        default:
+        case 10:
           tag[0] = AC_TAG_BYTE(AC_CLS_RCV, BRACHA87_INITIAL, 0);
           tag[AC_TAG_ROUND] = h->self;
           tag[AC_TAG_INIT] = tag[AC_TAG_BA] = dest;
           len = HashSz;
           break;
+        default:
+          tag[0] = AC_TAG_BYTE(row[0], row[1], row[2]) | row[3] << AC_TAG_ANN_SHIFT;
+          tag[AC_TAG_BA] = code[row[4]];
+          tag[AC_TAG_INIT] = code[row[5]];
+          tag[AC_TAG_ROUND] = code[row[6]];
+          len = !row[7] ? 0 : row[7] == 1 ? HashSz - 1 : HashSz;
+          break;
         }
         ++h->byzShape;
         ++h->w.byz;
+        {
+          unsigned char *bt;
+          unsigned char *grown;
+
+          pthread_mutex_lock(&FoldMu);
+          for (bt = ByzTag; bt < ByzTag + ByzTags * BYZTAG_SZ
+               && (bt[0] != dest || bt[2] != (len >> 8 & 0xff) || bt[3] != (len & 0xff)
+                || memcmp(bt + 4, tag, AC_TAG_SIZE(HashSz))); bt += BYZTAG_SZ)
+            ;
+          if (bt == ByzTag + ByzTags * BYZTAG_SZ && (grown = realloc(ByzTag, (ByzTags + 1) * BYZTAG_SZ))) {
+            ByzTag = grown;
+            bt = ByzTag + ByzTags++ * BYZTAG_SZ;
+            bt[0] = dest;
+            bt[1] = row ? row[8] : shape == 4 || shape == 6 || shape == 8 || shape == 10;
+            bt[2] = len >> 8 & 0xff;
+            bt[3] = len & 0xff;
+            memcpy(bt + 4, tag, AC_TAG_SIZE(HashSz));
+          }
+          pthread_mutex_unlock(&FoldMu);
+        }
       }
+    }
+    /* bit 262144: every other data part of its own value broadcast a
+     * byte short, in turn a byte flipped, and every other one it
+     * forwards on its exchange legs a byte short, so a re-send lands
+     * where the seat holds the unit already, under another shard */
+    if ((Byz & 262144) && dest < N && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DATA && len > 1
+     && (AC_TAG_CLASS(tag[0]) == AC_CLS_DIST ? h->byzOwn++ & 1 : AC_TAG_CLASS(tag[0]) == AC_CLS_LEG && h->byzLegData++ & 1)) {
+      if (AC_TAG_CLASS(tag[0]) == AC_CLS_LEG || h->byzOwn & 2)
+        --len;
+      else
+        payload[arc4random_uniform(len)] ^= 1;
+      ++h->w.byz;
+    }
+    /* bit 131072: every fourth echo it sends padded to two shards, so a
+     * train of a row, refused as malformed where it lands, can be lost
+     * as a unit's can (-L :n) */
+    if ((Byz & 131072) && dest < N && AC_TAG_KIND(tag[0]) == BRACHA87_ECHO && 2 * Shard <= PartMax
+     && !(h->byzPad++ & 3)) {
+      memset(payload + len, 0, 2 * Shard - len);
+      len = 2 * Shard;
+      ++h->w.byz;
     }
     /* bit 16384: every sixteenth message it sends a seat goes, in turn,
      * under the receiver's own index as its sender, under a sender past
-     * N, and, where it has a payload, as its first byte with no HMAC:
-     * datagrams the gate refuses from the sender it names, before a key
-     * is read, and a message the gate passes that is shorter than its
-     * own proof */
+     * N, and, where it has a payload, as its first byte, or as none,
+     * with no HMAC: datagrams the gate refuses from the sender it names,
+     * before a key is read, and a message the gate passes that is
+     * shorter than its own proof */
     if ((Byz & 16384) && dest < N && !(h->byzFrame++ & 15)) {
       switch (h->byzFrame >> 4 & 3) {
       case 1:
@@ -2154,7 +3035,7 @@ hEgress(
       default:
         if (len) {
           h->test.noMac = 1;
-          len = 1;
+          len = h->byzFrame >> 6 & 1;   /* in turn a byte or none, never a loss notice's */
         } else
           tag[AC_TAG_SENDER] = dest;
         break;
@@ -2176,6 +3057,25 @@ hEgress(
     if (AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE)
       ++h->w.cutUnit;
     return (-1);
+  }
+  /* -y e: seat N-1's cut begins once the framer holds its own value of
+   * the ending link, the INITIAL and the sign part, for every other
+   * seat, so the others may hold it in that link's subset while seat
+   * N-1 hears nothing of its agreement.  The link is past the end's
+   * call, a noop, its unit the one sign part */
+  if (CutAtEnd && h->self == N - 1 && CutFrom == ~0u && dest < N && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST
+   && tag[AC_TAG_BA] == h->self
+   && (AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL || AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE)) {
+    unsigned int pos;
+    int bit;
+
+    linkAt(h, tag + AC_TAG_NAME, &pos);
+    if (!pos)
+      pos = h->top + 1;
+    bit = AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL ? 1 : 2;
+    if (pos == QUOTA(h->self) + 1 && !(h->endSent[dest] & bit)
+     && (h->endSent[dest] |= bit) == 3 && ++h->endOut == N - 1)
+      CutFrom = ticks;
   }
   /* -6: seats 0..t-1 hold the INITIAL of their own value, on every
    * class that carries it but the agreement's rows, under positions 1..HoldTo until they fold
@@ -2213,6 +3113,16 @@ hEgress(
      * legs alone bring it the unit */
     if (AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL)
       ++h->w.censored;
+    return (-1);
+  }
+  /* -C 2: and seat 2 sends seat N-1 no exchange part of seat 0's unit,
+   * so seat N-1 holds one part of it, below T = 2: the member kept
+   * under threshold, its record without it, and seat 0's recover leg
+   * of its own value brings the unit to the record's copy */
+  if (Censor == 2 && h->self == 2 && dest == N - 1 && AC_TAG_CLASS(tag[0]) == AC_CLS_LEG
+   && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && !tag[AC_TAG_BA]) {
+    ++h->w.cut;
+    ++h->w.cutUnit;
     return (-1);
   }
   /* -b 2048: of each row the Byzantine seat sends a seat, the first copy
@@ -2399,6 +3309,8 @@ hSeen(
 
   h = ctx;
   S = &P;
+  if ((Byz & 4096) && s == BzSeat && (what & 4))
+    ++h->w.bzDesc;
   if (!(Byz & (32768 | 65536)) || s != BzSeat || h->self == BzSeat)
     return;
   pthread_mutex_lock(&FoldMu);
@@ -2566,25 +3478,17 @@ hIngress(
     return (0);
   }
   /* -4: under the first position seat 1 is dealt no unit and is no
-   * member, so it folds with nothing to carry; seat 2 hears no agreement
-   * before the tick and nothing of seat 3's recover legs, so its second
-   * description can only be seat 1's */
+   * member, so it folds with nothing to carry; the asker, seat 2 (0
+   * under :a), hears no agreement before the tick and nothing of seat
+   * 3's recover legs, so its second description can only be seat 1's */
   if (NoDesc && !h->lapseSet) {
     h->lapseSet = 1;
     memcpy(h->lapseName, tag + AC_TAG_NAME, HashSz);
   }
-  /* and seat 1's first description alone, so seat 2 asks again and the
-   * record says it again */
-  if (NoDesc && h->self == 2 && !h->descCut && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
-   && cls == AC_CLS_RCV && kind == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DESC && tag[AC_TAG_SENDER] == 1) {
-    h->descCut = 1;
-    ++h->w.cut;
-    return (0);
-  }
   if (NoDesc && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
    && (h->self == 1 ? cls == AC_CLS_DIST && kind == BRACHA87_BESIDE
                     : (cls == AC_CLS_DIST && tag[AC_TAG_BA] == 1)
-                   || (h->self == 2 && ((ticks < NoDesc && cls == AC_CLS_ACS) || (cls == AC_CLS_RCV && tag[AC_TAG_SENDER] == 3))))) {
+                   || (h->self == NoDescAsk && ((ticks < NoDesc && cls == AC_CLS_ACS) || (cls == AC_CLS_RCV && tag[AC_TAG_SENDER] == 3))))) {
     ++h->w.cut;
     if (h->self == 1)
       ++h->w.cutUnit;
@@ -2607,7 +3511,8 @@ hIngress(
     if (h->self == N - 1
      ? cls == AC_CLS_DIST && !tag[AC_TAG_SENDER]
      : h->self < 2 && kind == BRACHA87_BESIDE
-       && ((!h->self && cls == AC_CLS_DIST && !back)
+       && ((!h->self && cls == AC_CLS_DIST && !back
+            && (LatePast == 1 || AC_TAG_VALUE(tag[0]) == AC_PART_DATA))
         || (AC_TAG_VALUE(tag[0]) == AC_PART_DATA && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
          && tag[AC_TAG_SENDER] != 2 && tag[AC_TAG_SENDER] != (h->self ? 0 : 3)
          && (h->self || tag[AC_TAG_SENDER] != N - 1)))) {
@@ -2666,6 +3571,21 @@ hIngress(
     ++h->w.cut;
     return (0);
   }
+  /* -b 256: a rewritten tag the library takes here, by the counter it
+   * is for; each is a row, a train of one fragment, so never a loss
+   * notice, which only a train left short makes */
+  if ((Byz & 256) && tag[AC_TAG_SENDER] == BzSeat && h->self != BzSeat) {
+    const unsigned char *bt;
+
+    pthread_mutex_lock(&FoldMu);
+    for (bt = ByzTag; bt < ByzTag + ByzTags * BYZTAG_SZ
+         && (bt[0] != h->self || bt[2] != (len >> 8 & 0xff) || bt[3] != (len & 0xff)
+          || memcmp(bt + 4, tag, AC_TAG_SIZE(HashSz))); bt += BYZTAG_SZ)
+      ;
+    if (bt < ByzTag + ByzTags * BYZTAG_SZ)
+      ++*(bt[1] ? &h->w.byzNotInit : &h->w.byzMal);
+    pthread_mutex_unlock(&FoldMu);
+  }
   return (1);
 }
 
@@ -2698,6 +3618,116 @@ hSend(
     else
       ++h->w.pushOther;
   }
+  /* -O E: a datagram to a scene's receiver carrying its message, a
+   * fragment of it, held whole until the receiver's line releases it,
+   * as a network holds what it chooses: the bytes as framed, so what
+   * the receiver is fed is this seat's own word.  Every scene that
+   * takes it holds it, so scenes sharing a receiver are coupled where a
+   * datagram carries both their messages: it waits for every one of
+   * their releases.  Fed, it passes no declared network again: the
+   * bucket, -L and the copies saw it no more than a cut does */
+  if (NScenes) {
+    struct scene *sc;
+    const unsigned char *t;
+    unsigned int cp;
+    unsigned int fl;
+    unsigned int k;
+    unsigned int si;
+    unsigned int mask;
+    int take;
+    int go;
+
+    for (mask = 0, sc = Scenes; sc < Scenes + NScenes; ++sc) {
+      if (dest != sc->to || (sc->from != AC_SEATS && h->self != sc->from))
+        continue;
+      si = sc - Scenes;
+      pthread_mutex_lock(&FoldMu);
+      go = sc->go || !sc->started;          /* released, or not yet holding */
+      pthread_mutex_unlock(&FoldMu);
+      for (take = 0, cp = 0; !go && !take && cp + AC_TAG_SIZE(HashSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
+        t = dg + cp;
+        take = (sc->cls < 0 || AC_TAG_CLASS(t[0]) == sc->cls) && (sc->kind < 0 || AC_TAG_KIND(t[0]) == sc->kind)
+            && (sc->val < 0 || (AC_TAG_KIND(t[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(t[0]) == sc->val))
+            && (sc->x == AC_SEATS || t[AC_TAG_BA] == sc->x);
+        if (take && sc->pos == 1)
+          take = !memcmp(t + AC_TAG_NAME, h->genesis, HashSz);
+        else if (take && sc->pos) {
+          for (k = 0; k < Slots && h->res[k].stepped && memcmp(t + AC_TAG_NAME, h->res[k].link, HashSz); ++k)
+            ;
+          take = k < Slots && h->res[k].stepped && k + 2 == sc->pos;
+        }
+        /* or a fragment of a train one held carried: the train and its
+         * re-sends go as one, so the receiver's framer never meets half
+         * of one beside another */
+        for (k = 0; !take && k < h->scTags[si]; ++k)
+          take = !memcmp(t, h->scTag[si] + k * AC_TAG_SIZE(HashSz), AC_TAG_SIZE(HashSz));
+        fl = dg[cp + AC_TAG_SIZE(HashSz) + 4];
+        cp += AC_TAG_SIZE(HashSz) + 5;
+        if (fl & 0x80)
+          fl = (((fl & 0x7f) << 7) | (dg[cp++] & 0x7f)) + 1;
+        cp += fl;
+      }
+      if (!take)
+        continue;
+      mask |= 1u << si;
+      /* each train of more than one fragment it carries, held from here */
+      for (cp = 0; cp + AC_TAG_SIZE(HashSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
+        t = dg + cp;
+        fl = dg[cp + AC_TAG_SIZE(HashSz)] || dg[cp + AC_TAG_SIZE(HashSz) + 1];  /* k - 1 or m: fragments more */
+        for (k = 0; fl && k < h->scTags[si] && memcmp(t, h->scTag[si] + k * AC_TAG_SIZE(HashSz), AC_TAG_SIZE(HashSz)); ++k)
+          ;
+        if (fl && k == h->scTags[si]) {
+          if (h->scTags[si] == h->scTagCap[si]) {
+            unsigned char *g;
+
+            if ((g = realloc(h->scTag[si], (h->scTagCap[si] ? 2 * h->scTagCap[si] : 16) * AC_TAG_SIZE(HashSz)))) {
+              h->scTag[si] = g;
+              h->scTagCap[si] = h->scTagCap[si] ? 2 * h->scTagCap[si] : 16;
+            }
+          }
+          if (h->scTags[si] < h->scTagCap[si])
+            memcpy(h->scTag[si] + h->scTags[si]++ * AC_TAG_SIZE(HashSz), t, AC_TAG_SIZE(HashSz));
+          else {
+            pthread_mutex_lock(&FoldMu);
+            ++ScTagOver;
+            pthread_mutex_unlock(&FoldMu);
+          }
+        }
+        fl = dg[cp + AC_TAG_SIZE(HashSz) + 4];
+        cp += AC_TAG_SIZE(HashSz) + 5;
+        if (fl & 0x80)
+          fl = (((fl & 0x7f) << 7) | (dg[cp++] & 0x7f)) + 1;
+        cp += fl;
+      }
+    }
+    /* held for every scene that took it, until each is released */
+    if (mask) {
+      struct dq *q;
+
+      ++h->w.sent;                      /* to the network, which holds it */
+      pthread_mutex_lock(&FoldMu);
+      if ((q = malloc(sizeof (*q) + dgl))) {
+        q->next = 0;
+        q->len = dgl;
+        q->to = dest;
+        q->scenes = mask;
+        memcpy(q->b, dg, dgl);
+        *ScQt = q;
+        ScQt = &q->next;
+      }
+      for (si = 0; si < NScenes; ++si)
+        if (mask >> si & 1) {
+          if (q)
+            ++Scenes[si].held;
+          else
+            ++Scenes[si].over;
+        }
+      if (!q)
+        ++ScOver;
+      pthread_mutex_unlock(&FoldMu);
+      return (1);
+    }
+  }
   if (h->sendBlocked || h->noBufs)
     goto pushed;
   if (PushEvery && h->self == N - 1 && !(++h->pushNum % PushEvery)) {
@@ -2705,7 +3735,7 @@ hSend(
     goto pushed;
   }
   clock_gettime(CLOCK_MONOTONIC, &now);
-  us = USEC(now);
+  us = MONO(now);
   lose = 0;
   if (BurstLen && dest < N) {
     if (h->geBad[dest] && us - h->geEnd[dest] <= ~0UL / 2) {
@@ -2879,20 +3909,48 @@ processT(
   h->cb.send = hSend;
   h->cb.random = hRandom;
   h->cb.propose = hPropose;
-  h->cb.trace = Trace ? hTrace : 0;
+  for (e = 0; e < NScenes; ++e) {
+    if (Scenes[e].to == h->self)
+      h->scene = 1;
+    if (Scenes[e].by == h->self || (*Scenes[e].st && Scenes[e].stBy == h->self))
+      h->sceneBy = 1;
+  }
+  h->cb.trace = Trace || (QuietLeg && h->self == N - 1) || (NoDescEnd && h->self == 1) || h->sceneBy ? hTrace : 0;
   h->test = Knobs;
   h->test.ctx = h;
   h->test.egress = hEgress;
   h->test.ingress = hIngress;
   h->test.seen = hSeen;
   h->test.fault = h->self == N - 1 ? Fault : 0;
+  h->test.poolWhole = h->self == N - 1 && PoolHold == 2;
   h->test.badMac = (Byz & 128) && h->self == BzSeat;
   h->test.tagAudit = TagAudit;
   h->test.lag = h->self == N - 1 ? Lag : 0;
+  h->test.descHeld = h->self == 1 ? DescWait : 0;
   h->test.refuse = h->self == N - 1 ? Refuse : 0;
-  h->test.memOnce = h->self == N - 1 && MemOnce;
+  h->test.memOnce = h->self == MemSeat && (MemOnce || MemMake);
+  /* the making and the go are refused by -O i alone, the making
+   * before the run; -O m:p:k marks every site but its one */
+  h->test.memDone[AC_MEM_MAKE] = h->test.memDone[AC_MEM_GO] = ~0UL;
+  if (h->test.memOnce && (MemSite || MemMake)) {
+    for (e = 0; e < AC_MEM_PATHS; ++e)
+      h->test.memDone[e] = ~0UL;
+    if (MemSite)
+      h->test.memDone[MemPath] &= ~(1UL << (MemSite - 1));
+    else
+      h->test.memDone[AC_MEM_GO] = 0;
+  }
+  h->test.tableSize = IgrTable;
+  h->test.ringStart = h->self == N - 1 ? RingStart : 0;
+  h->test.ringEnd = h->self == N - 1 ? RingEnd : 0;
+  h->test.hufShort = h->self == N - 1 ? HufShort : 0;
   h->test.holdKept = !h->self && HoldKept;
+  h->test.holdIdle = HoldIdle;
+  h->test.holdLast = HoldLast;
+  h->test.rowsHeld = RowsHeld && h->self == N - 1;
+  h->test.replyHeld = ReplyHeld && h->self == ReplySeat;
   h->test.refuseAt = RefuseAt;
+  h->test.refuseEver = h->self == N - 1 && RefuseEver;
   p = P;                                /* the deal is shared; self is this thread's */
   p.self = h->self;
   if (!(h->seat = acTestInit(&p, &h->cb, &h->test)))
@@ -2956,7 +4014,7 @@ processT(
    || fcntl(h->op, F_SETFL, fcntl(h->op, F_GETFL) | O_NONBLOCK) < 0)
     goto bootFail;
   clock_gettime(CLOCK_MONOTONIC, &now);
-  us = USEC(now);
+  us = MONO(now);
   for (e = 0; e < N; ++e)
     h->geLast[e] = us;
   h->bwLast = us;
@@ -2964,16 +4022,18 @@ processT(
   h->goUs = us;
   clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
   h->cpuMark = USEC(now);
-  if (acGo(h->seat, genesis, us))
-    goto bootFail;
+  /* -O i: the go refused at each framer leaves the seat to go again */
+  while (acGo(h->seat, genesis, us))
+    if (!MemMake || h->self != N - 1 || ++h->w.goRefused > 2)
+      goto bootFail;
   booted = 1;
   h->cutHeld = Cut && !CutAll && h->self == N - 1;
   {
     unsigned char z[AC_PSK + AC_HASH_MAX];
 
-    /* a deal after the go is refused */
+    /* a deal and a second go after the go are refused */
     memset(z, 0, sizeof (z));
-    if (acDeal(h->seat, (h->self + 1) % N, z, z + AC_PSK) != -1) {
+    if (acDeal(h->seat, (h->self + 1) % N, z, z + AC_PSK) != -1 || acGo(h->seat, genesis, us) != -1) {
       pthread_mutex_lock(&FoldMu);
       ++ApiLate;
       pthread_mutex_unlock(&FoldMu);
@@ -3044,8 +4104,9 @@ loop:
      * after the last this seat folded, or all have ended: what a
      * Byzantine seat keeps is its own.  What its socket
      * holds then the cut drops: on the loopback a datagram is queued at
-     * its send, so no row said while a position was live comes after */
-    if (h->cutHeld && acTicks(h->seat) >= CutFrom + Cut) {
+     * its send, so no row said while a position was live comes after,
+     * but what -O E's network holds for its release */
+    if (h->cutHeld && acTicks(h->seat) >= CutFrom && acTicks(h->seat) - CutFrom >= Cut) {
       pthread_mutex_lock(&FoldMu);
       for (e = 0; e < N - 1 && (!CutPast || Left[e] > h->chains || Ended[e] || (Byz && e == BzSeat))
                   && (!HoldKept || KeptOn || Ended[e]); ++e)
@@ -3054,6 +4115,7 @@ loop:
         while (recv(h->fd, h->ibuf, DgramMax + 1, 0) >= 0)
           ++h->w.cut;
         h->cutHeld = 0;
+        h->cutEnd = acTicks(h->seat);
         clock_gettime(CLOCK_MONOTONIC, &now);
         BackMs = (unsigned long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
       }
@@ -3073,7 +4135,7 @@ loop:
       h->cpuMark = USEC(now);
     }
     clock_gettime(CLOCK_MONOTONIC, &now);
-    us = USEC(now);
+    us = MONO(now);
     h->noBufs = 0;
     goto flush;
 flushDone:
@@ -3085,7 +4147,8 @@ flushDone:
     }
     /* -8: seat 0 says when it keeps an assembly, under the position whose
      * data parts of seat 2's it is cut, and when its framer is held; the
-     * hold ends once a send of it is dropped, or every other seat has
+     * hold ends once a send of it is dropped (-O H:l: once its held
+     * message alone has kept its position), or every other seat has
      * ended.  Seat 2, a few ticks past folding that position, is frozen
      * until the hold, its re-send toward seat 0 standing as it was */
     if (HoldKept && !h->self) {
@@ -3095,14 +4158,17 @@ flushDone:
       if (h->test.holding)
         HoldOn = 1;
       HeldGone = h->test.heldGone;
+      KeptInHand = h->test.keptInHand;
+      KeptInHeld = h->test.keptInHeld;
       for (e = 1; e < N && Ended[e]; ++e)
         ;
       pthread_mutex_unlock(&FoldMu);
-      if (h->test.heldGone || e == N)
+      if (h->test.heldGone || (HoldLast && h->test.keptInHeld) || e == N)
         h->test.holdOff = 1;
     }
     if (HoldKept && h->self == 2 && !h->thawed && h->chains >= 4) {
       struct timespec fz;
+      unsigned long waits;
       int on;
 
       if (!h->lateFrz)
@@ -3110,14 +4176,19 @@ flushDone:
       if (acTicks(h->seat) >= h->lateFrz) {
         fz.tv_sec = 0;
         fz.tv_nsec = 100000000L;
-        for (;;) {
+        /* -O H:l: its hold comes once a message of the oldest record's
+         * kept position, its send's last, meets the framer between
+         * passes, which seat 0's work brings while no pass begins there;
+         * the thaw waits an abandon's seconds for it, so a run without
+         * one ends unrun */
+        for (waits = 0;; ++waits) {
           nanosleep(&fz, 0);
           pthread_mutex_lock(&FoldMu);
           on = HoldOn;
           for (e = 0; e < N && (e == 2 || Ended[e]); ++e)
             ;
           pthread_mutex_unlock(&FoldMu);
-          if (on || e == N)
+          if (on || e == N || (HoldLast && waits >= 10UL * Abandon))
             break;
         }
         h->thawed = 1;
@@ -3222,6 +4293,13 @@ flushDone:
       h->test.tickHeld = RetHold && !Ended[BzSeat] && (h->test.unprovedAt & 7) != 7;
       pthread_mutex_unlock(&FoldMu);
     }
+    /* -O L: seat N-1's let-go held, where another seat's recover leg has a
+     * machine here, until a recover leg's INITIAL has met a machine of it
+     * at its count, at a position folded, its agreement at its count and
+     * so held; or six abandons past the cut's end, so a position a leg's
+     * initiator stopped re-sending to holds the window no longer */
+    if (LetGo && h->self == N - 1)
+      h->test.letGoHeld = !h->test.rcvAgainHeld && (h->cutHeld || !h->cutEnd || acTicks(h->seat) - h->cutEnd < 6UL * Abandon);
     /* -Q: frozen, as a stopped process, from its -y tick on: nothing of
      * the seat runs and the socket's queue fills, the others going on
      * without it */
@@ -3262,7 +4340,7 @@ flushDone:
       BackMs = (unsigned long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
       pthread_mutex_unlock(&FoldMu);
       h->thawed = 1;
-      h->thawUs = USEC(now);
+      h->thawUs = MONO(now);
       continue;
     }
     /* -Q: back within one position of every other seat, how long after
@@ -3296,6 +4374,37 @@ flushDone:
     /* the operator's word: the stop */
     if (recv(h->op, word, sizeof (word), 0) == 1 && word[0] == 'Q')
       goto stopping;
+    /* -O E: at its receiver, once released, what its senders held, a
+     * datagram a turn as the socket's, before the socket */
+    if (h->scene) {
+      struct dq *q;
+
+      struct dq **qp;
+
+      pthread_mutex_lock(&FoldMu);
+      for (e = 0; e < NScenes && (Scenes[e].to != h->self || !Scenes[e].go); ++e)
+        ;
+      for (qp = &ScQ, q = 0; e < NScenes && (q = *qp); qp = &q->next) {
+        for (e = 0; q->to == h->self && e < NScenes && (!(q->scenes >> e & 1) || Scenes[e].go); ++e)
+          ;
+        if (e == NScenes)
+          break;
+      }
+      if (q) {
+        if (!(*qp = q->next))
+          ScQt = qp;
+        for (e = 0; e < NScenes; ++e)
+          if (q->scenes >> e & 1)
+            ++Scenes[e].fed;
+      }
+      pthread_mutex_unlock(&FoldMu);
+      if (q) {
+        ++h->w.recv;
+        acInput(h->seat, q->b, q->len, us);
+        free(q);
+        continue;
+      }
+    }
     fl = sizeof (from);
     if ((n = recvfrom(h->fd, h->ibuf, DgramMax + 1, 0, (struct sockaddr *)&from, &fl)) >= 0) {
       ++h->w.recv;
@@ -3362,15 +4471,23 @@ capCheck:
    * socket, or is the kernel's loss.
    */
 stopping:
-  acQuiet(h->seat);
+  /* the quiet from inside the seat's own call, as ac.h lets a callback
+   * call it: the egress hook takes it at the next send of the first
+   * pass here; a seat with nothing to send is quieted after that pass */
+  h->quietDue = 1;
   booted = 2;
   for (;;) {
     clock_gettime(CLOCK_MONOTONIC, &now);
-    us = USEC(now);
+    us = MONO(now);
     h->noBufs = 0;
     goto flush;
 flushDone2:
     waitUs = acWork(h->seat, us);
+    if (h->quietDue) {
+      h->quietDue = 0;
+      acQuiet(h->seat);
+      waitUs = acWork(h->seat, us);
+    }
     if (waitUs < 0 && !h->dq)
       break;
     waitMs = h->noBufs ? 1 : waitUs < 0 ? WAIT_MAX : (waitUs + 999) / 1000;
@@ -3399,16 +4516,40 @@ flushDone2:
       acSeatCounters(h->seat, e, &rp->sc[e]);
     acTestCounters(h->seat, &rp->ec, &rp->ic);
     rp->w = h->w;
+    {
+      struct dq *q;
+
+      for (q = h->dq; q; q = q->next)
+        ++rp->w.dqLeft;
+    }
     memcpy(rp->w.memDone, h->test.memDone, sizeof (rp->w.memDone));
+    rp->w.memAgainLeft = h->test.memAgain;
     rp->w.faultDealt = h->test.dealt;
     rp->w.valOther = h->test.valOther;
+    rp->w.booked = h->test.booked;
+    rp->w.descGone = h->test.descGone;
     rp->w.legReplaced = h->test.legReplaced;
+    rp->w.searchOther[0] = h->test.searchOther[0];
+    rp->w.searchOther[1] = h->test.searchOther[1];
+    rp->w.stoppedUnfolded = h->test.stoppedUnfolded;
+    rp->w.stoppedOwn = h->test.stoppedOwn;
+    rp->w.replyFreed = h->test.replyFreed;
+    rp->w.replyReady = h->test.replyReady;
+    rp->w.recDataNone = h->test.recDataNone;
+    rp->w.legUnderOther = h->test.legUnderOther;
+    rp->w.recValOther = h->test.recValOther;
     rp->w.slotKind = h->test.slotKind;
+    rp->w.sigShape = h->test.sigShape;
+    rp->w.descAt = h->test.descAt;
     rp->w.unprovedAt = h->test.unprovedAt;
     rp->w.rcvAgain = h->test.rcvAgain;
     rp->w.rcvAgainLive = h->test.rcvAgainLive;
     rp->w.rcvAgainLate = h->test.rcvAgainLate;
+    rp->w.rcvAgainHeld = h->test.rcvAgainHeld;
+    rp->w.letGoWaits = h->test.letGoWaits;
     rp->w.heldOther = h->test.heldOther;
+    rp->w.ringPlaced = h->test.ringPlaced;
+    rp->w.walkWrap = h->test.walkWrap;
     rp->w.tagPred = h->test.tagPred;
     rp->w.tagBad = h->test.tagBad;
     if (!opSend(h->op, &rp, sizeof (rp)))
@@ -3427,15 +4568,29 @@ exit:
   }
   free(h->ibuf);
   free(h->old);
+  for (e = 0; e < SCENES; ++e)
+    free(h->scTag[e]);
   free(h->res);
   free(h->hwPrev);
   free(h->addr);
   free(h->byzRow);
   free(h->bzLeg);
+  free(h->byzOldPart);
+  free(h->byzOldLen);
+  free(h->byzOldPos);
+  free(h->byzOldAt);
+  free(h->byzOldN);
+  free(h->byzOldIni);
+  free(h->byzOldIniLen);
+  free(h->byzOldIniPos);
   if (h->fd >= 0)
     close(h->fd);
   close(h->op);
   free(h);
+  pthread_mutex_lock(&FoldMu);
+  ++Freed;
+  pthread_cond_signal(&FreedCv);
+  pthread_mutex_unlock(&FoldMu);
   return (0);
 }
 
@@ -3520,18 +4675,26 @@ main(
   Kdf = &Suites[1];
   Abandon = 0;                          /* the harness's own declaration, after the patience */
   MlsS = 2;
-  DgramMax = 1232;
+  /* the library's default, where a long holds its datagram's pace */
+  DgramMax = (unsigned long)-1 / 1260 >= 8000000 ? 1232 : 508;
   Knobs.parity = -1;
   Knobs.shardDelayUs = -1;
   reboot = rebooted = wasDead = 0;
   memset(next, 0, sizeof (next));
-  while ((opt = getopt(argc, argv, "D:L:B:K:W:m:d:p:r:g:c:u:f:F:H:k:n:s:z:w:v:x:X:U:S:y:T:Z:A:M:P:b:Q:G:O:e:E:J:I:q:o:N:3:4:56:2789:1:aCRYitVljh")) != -1) {
+  while ((opt = getopt(argc, argv, "D:L:B:K:W:m:d:p:r:g:c:u:f:F:H:k:n:s:z:w:v:x:X:U:S:y:T:Z:A:M:P:b:Q:G:O:e:E:J:I:q:o:N:3:4:0:5:6:2789:1:aC:RYitVljh")) != -1) {
     switch (opt) {
     case 'D':
       DropPct = atoi(optarg);
       break;
     case 'L':
-      DelayMs = atoi(optarg);
+      {
+        char *c;
+
+        /* ms, or ms:n with every seat's ingress table n entries */
+        DelayMs = strtoul(optarg, &c, 10);
+        if (*c && (*c != ':' || (IgrTable = strtoul(c + 1, &c, 10)) < 2 || IgrTable > 256 || *c))
+          goto usage;
+      }
       break;
     case 'B':
       BurstLen = atoi(optarg);
@@ -3565,14 +4728,23 @@ main(
       TickCap = atoi(optarg);
       break;
     case 'u':
-      BlobLen = atoi(optarg);
-      /* 0 is a message: the huffman stream of nothing is not nothing */
+      {
+        char *c;
+
+        /* 0 is a message: the huffman stream of nothing is not nothing */
+        BlobLen = strtoul(optarg, &c, 10);
+        if (*c && (*c != ':' || !(LongAt = strtoul(c + 1, &c, 10)) || *c))
+          goto usage;
+      }
       break;
     case 'f':
       Fault = atoi(optarg);
-      if (Fault < AC_FAULT_SHARD || Fault > AC_FAULT_SLOTZERO) {
+      PoolHold = Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:h") ? 1 : Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:w") ? 2 : 0;
+      PoolInit = Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:i");
+      if (Fault < AC_FAULT_SHARD || Fault > AC_FAULT_EMPTY) {
         fprintf(stderr, "-f needs 1 (shard), 2 (share), 3 (geometry), 4 (ciphertext), 5 (salted shares), 6 (padding), 7 (two-faced), 8 (split), 9 (a shard and a share), 10 (one apex at two slots), 11 (the second payload at the first's slot), ");
-        fprintf(stderr, "12 (the third payload at the first's slot), 13 (two values for one position), 14 (one header under both keys) or 15 (the payload at slot 0)\n");
+        fprintf(stderr, "12 (the third payload at the first's slot), 13 (two values for one position), 14 (one header under both keys), 15 (the payload at slot 0), 16 (a second rotation of the first context), 17 (its rotation presented again)\n");
+        fprintf(stderr, "or 18 (a payload of the empty message)\n");
         return (1);
       }
       break;
@@ -3645,7 +4817,14 @@ main(
       CutData = 1;
       break;
     case 'e':
-      Step = atoi(optarg);
+      {
+        char *c;
+
+        Step = strtoul(optarg, &c, 10);
+        if (*c && (*c != ':' || c[1] != 'p' || c[2]))
+          goto usage;
+        EndInAsk = *c == ':';
+      }
       break;
     case 'E':
       Callers = atoi(optarg);
@@ -3655,13 +4834,224 @@ main(
         MemOnce = 1;
         break;
       }
-      if ((optarg[0] != 's' && optarg[0] != 'p') || optarg[1] != ':')
+      if (optarg[0] == 'm' && optarg[1] == ':') {
+        char *e;
+
+        MemOnce = 1;
+        MemPath = strtoul(optarg + 2, &e, 10);
+        if (*e != ':' || MemPath >= AC_MEM_MAKE)
+          goto usage;
+        MemSite = strtoul(e + 1, &e, 10) + 1;
+        if ((*e && *e != ':') || MemSite > 8 * sizeof (Knobs.memDone[0]))
+          goto usage;
+        if (*e) {
+          if (e[1] < '0' || e[1] > '9' || !(Knobs.memAgain = strtoul(e + 1, &e, 10)) || *e)
+            goto usage;
+          Knobs.memAgainP = MemPath;
+          Knobs.memAgainK = MemSite - 1;
+          MemAgain = Knobs.memAgain;
+        }
+        break;
+      }
+      if (optarg[0] == 'b' && optarg[1] == ':') {
+        unsigned long ul;
+        char *e;
+
+        if (optarg[2] < '0' || optarg[2] > '9' || (ul = strtoul(optarg + 2, &e, 10)) >= AC_SEATS || *e)
+          goto usage;
+        BzPick = ul + 1;
+        break;
+      }
+      if (optarg[0] == 'w' && optarg[1] == ':') {
+        unsigned long ul;
+        char *e;
+
+        if (optarg[2] < '0' || optarg[2] > '9' || (ul = strtoul(optarg + 2, &e, 10)) >= AC_SEATS || *e)
+          goto usage;
+        MemSeat = ul;
+        MemSeatSet = 1;
+        break;
+      }
+      if (optarg[0] == 'c' && optarg[1] == ':') {
+        struct timespec t0;
+
+        if (optarg[2] < '0' || optarg[2] > '9')
+          goto usage;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        ClockOff = 0UL - USEC(t0) - strtoul(optarg + 2, 0, 10) * 1000000UL;
+        break;
+      }
+      if (optarg[0] == 'i' && !optarg[1]) {
+        MemMake = 1;
+        break;
+      }
+      if (optarg[0] == 'H' && (!optarg[1] || (optarg[1] == ':' && optarg[2] == 'l' && !optarg[3]))) {
+        HoldIdle = 1;
+        HoldLast = optarg[1] != 0;
+        break;
+      }
+      if (optarg[0] == 'L' && !optarg[1]) {
+        LetGo = 1;
+        break;
+      }
+      if (optarg[0] == 'D' && !optarg[1]) {
+        RowsHeld = 1;
+        break;
+      }
+      if (optarg[0] == 'G' && !optarg[1]) {
+        ReplyHeld = 1;
+        break;
+      }
+      if (optarg[0] == 'G' && optarg[1] == ':') {
+        unsigned long ul;
+        char *e;
+
+        if (optarg[2] < '0' || optarg[2] > '9' || (ul = strtoul(optarg + 2, &e, 10)) >= AC_SEATS || *e)
+          goto usage;
+        ReplyHeld = 1;
+        ReplySeat = ul;
+        break;
+      }
+      if (optarg[0] == 'E' && optarg[1] == ':') {
+        /* F:T:C:K:V:X:P:[S,]e[m][@s[/q]][:p[m]], - for any in F, C, K, V and X */
+        static const char cl[] = "adlr";
+        static const char kd[] = "ierb";
+        static const char pt[] = "sdn";
+        unsigned long ul;
+        const char *s;
+        char *f[10];
+        char *e;
+        struct scene *sc;
+        char *sp[3];
+        unsigned int nf;
+        unsigned int q;
+        unsigned int k;
+        unsigned int m;
+
+        for (nf = 0, e = optarg + 2; nf < sizeof (f) / sizeof (f[0]); ) {
+          f[nf++] = e;
+          if (!(e = strchr(e, ':')))
+            break;
+          *e++ = 0;
+        }
+        if (nf < 8 || nf > 9 || NScenes == SCENES)
+          goto usage;
+        sc = Scenes + NScenes;
+        for (q = 0; q < 4; ++q) {
+          s = f[q == 0 ? 0 : q == 1 ? 1 : q == 2 ? 5 : 6];
+          if (s[0] == '-' && !s[1] && (q == 0 || q == 2))
+            ul = AC_SEATS;
+          else if (s[0] < '0' || s[0] > '9' || (ul = strtoul(s, &e, 10)) >= (q == 3 ? 0x10000UL : AC_SEATS) || *e)
+            goto usage;
+          switch (q) {
+          case 0:  sc->from = ul; break;
+          case 1:  sc->to = ul; break;
+          case 2:  sc->x = ul; break;
+          default: sc->pos = ul; break;
+          }
+        }
+        sc->cls = f[2][0] == '-' ? -1 : f[2][0] && strchr(cl, f[2][0]) ? strchr(cl, f[2][0]) - cl : -2;
+        sc->kind = f[3][0] == '-' ? -1 : f[3][0] && strchr(kd, f[3][0]) ? strchr(kd, f[3][0]) - kd : -2;
+        sc->val = f[4][0] == '-' ? -1 : f[4][0] && strchr(pt, f[4][0]) ? strchr(pt, f[4][0]) - pt : -2;
+        if (sc->cls < -1 || sc->kind < -1 || sc->val < -1 || f[2][1] || f[3][1] || f[4][1]
+         || (sc->val >= 0 && sc->kind != BRACHA87_BESIDE))
+          goto usage;
+        /* the start, where a comma splits the field, the release and the
+         * proof: each a letter and its member if not the scene's; the
+         * start and the release the seat whose trace says it if not the
+         * receiver, and the position its line is at if not the scene's */
+        sc->by = sc->stBy = sc->to;
+        sc->evAt = sc->stAt = sc->pos;
+        sp[0] = (e = strchr(f[7], ',')) ? f[7] : 0;
+        if (e)
+          *e++ = 0;
+        sp[1] = e ? e : f[7];
+        sp[2] = nf == 9 ? f[8] : 0;
+        sc->started = !sp[0];
+        for (k = 0; k < 3; ++k) {
+          if (!sp[k])
+            continue;
+          for (q = 0; q < sizeof (ScEvs) / sizeof (ScEvs[0]) && ScEvs[q].c != sp[k][0]; ++q)
+            ;
+          if (q == sizeof (ScEvs) / sizeof (ScEvs[0]))
+            goto usage;
+          ul = sc->x;
+          e = sp[k] + 1;
+          if (*e >= '0' && *e <= '9' && (!strchr(ScEvs[q].s, '%') || (ul = strtoul(e, &e, 10)) >= AC_SEATS))
+            goto usage;
+          if (ul == AC_SEATS && strchr(ScEvs[q].s, '%'))
+            goto usage;
+          m = ul;
+          if (k < 2 && *e == '@') {
+            unsigned long by;
+
+            if (e[1] < '0' || e[1] > '9' || (by = strtoul(e + 1, &e, 10)) >= AC_SEATS)
+              goto usage;
+            if (k)
+              sc->by = by;
+            else
+              sc->stBy = by;
+            if (*e == '/') {
+              if (e[1] < '0' || e[1] > '9' || (by = strtoul(e + 1, &e, 10)) >= 0x10000UL)
+                goto usage;
+              if (k)
+                sc->evAt = by;
+              else
+                sc->stAt = by;
+            }
+          }
+          if (*e)
+            goto usage;
+          switch (k) {
+          case 0:  sc->stM = m; sprintf(sc->st, ScEvs[q].s, m, m); break;
+          case 1:  sc->evM = m; sprintf(sc->ev, ScEvs[q].s, m, m); break;
+          default: sc->pfM = m; sprintf(sc->proof, ScEvs[q].s, m, m); break;
+          }
+        }
+        ScQt = &ScQ;
+        ++NScenes;
+        break;
+      }
+      if (optarg[0] == 'q' && optarg[1] == ':') {
+        if (!(Knobs.qCap = atoi(optarg + 2)))
+          goto usage;
+        break;
+      }
+      if (optarg[0] == 'h' && optarg[1] == ':') {
+        if (!(HufShort = atoi(optarg + 2)))
+          goto usage;
+        break;
+      }
+      if (optarg[0] == 'Q' && !optarg[1]) {
+        QuietLeg = 1;
+        break;
+      }
+      if (optarg[0] == 'Q' && optarg[1] == ':' && optarg[2] == 'e' && !optarg[3]) {
+        QuietLeg = 2;
+        break;
+      }
+      if (optarg[0] == 'Q' && optarg[1] == ':') {
+        if (!(QuietAsk = atoi(optarg + 2)))
+          goto usage;
+        break;
+      }
+      if (optarg[0] == 'k' && optarg[1] == ':') {
+        if (!(Knobs.keptFirst = atoi(optarg + 2)))
+          goto usage;
+        break;
+      }
+      if ((optarg[0] != 's' && optarg[0] != 'S' && optarg[0] != 'p') || optarg[1] != ':')
         goto usage;
+      RefuseEver = optarg[0] == 'S';
       RefuseAt = optarg[0] == 'p';
       Refuse = atoi(optarg + 2) + 1;
       break;
     case 'y':
-      CutFrom = atoi(optarg);
+      if (*optarg == 'e' && !optarg[1]) {
+        CutAtEnd = 1;
+        CutFrom = ~0u;
+      } else
+        CutFrom = atoi(optarg);
       break;
     case 'T':
       {
@@ -3710,7 +5100,10 @@ main(
       }
       break;
     case 'C':
-      Censor = 1;
+      if ((Censor = atoi(optarg)) < 1 || Censor > 2) {
+        fprintf(stderr, "-C is 1 (seat 0 sends seat N-1 nothing of its own) or 2 (and seat 2 no exchange part of seat 0's)\n");
+        return (1);
+      }
       break;
     case 'S':
       if (sscanf(optarg, "%u:%u", &SplitK, &SplitM) != 2 || !SplitK || !SplitM) {
@@ -3722,7 +5115,24 @@ main(
       Abandon = atoi(optarg);
       break;
     case 'M':
-      Retention = strtoul(optarg, 0, 10);
+      {
+        char *e;
+
+        RingStart = RingEnd = 0;
+        Retention = strtoul(optarg, &e, 10);
+        if (*e == ':' && e[1] == 'e') {
+          RingEnd = strtoul(e + 2, &e, 10) + 1;
+          if (*e || e[-1] < '0' || e[-1] > '9' || RingEnd > Retention) {
+            fprintf(stderr, "-M bytes:ek needs k below bytes\n");
+            return (1);
+          }
+        } else if (*optarg < '0' || *optarg > '9'
+         || (*e && (*e != ':' || e[1] < '0' || e[1] > '9'
+                    || !(RingStart = strtoul(e + 1, &e, 10)) || *e || RingStart >= Retention))) {
+          fprintf(stderr, "-M needs bytes, or bytes:start with start above 0 and below bytes, or bytes:ek\n");
+          return (1);
+        }
+      }
       RetainSet = 1;
       break;
     case 'i':
@@ -3730,10 +5140,15 @@ main(
       break;
     case 'b':
       Byz = atoi(optarg);
-      if (!Byz || Byz > 131071 || ((Byz & 128) && (Byz & 6144)) || ((Byz & 32768) && !(Byz & 2048))) {
-        fprintf(stderr, "-b needs a mask 1..131071: 1 no annotations, 2 random names on the agreement rows, 4 the own INITIAL under the genesis, 8 a sign part byte, 16 a data part byte, 32 a unit's part a byte short, 64 a description rewritten,\n");
+      if (!Byz || Byz > 2097151 || ((Byz & 128) && (Byz & 6144)) || ((Byz & 32768) && !(Byz & 2048))
+       || ((Byz & 1048576) && (Byz & 262144))) {
+        fprintf(stderr, "-b needs a mask 1..2097151: 1 no annotations, 2 random names on the agreement rows, 4 the own INITIAL under the genesis, 8 a sign part byte, 16 a data part byte, 32 a unit's part a byte short, 64 a description rewritten,\n");
         fprintf(stderr, "  128 a proof that fails, 256 tags of shapes no correct seat sends, 512 its rows of classes 1-3 under a value a bit off, 1024 echoes of broadcasts their receivers have not begun, 2048 a proof that fails on a row's later copies, 4096 one that fails on its recover legs' data parts and descriptions, neither with 128, 8192 a noop's or rotation's sign part as a data part, 16384 frames under no sender or shorter than their proof,\n");
-        fprintf(stderr, "  32768 with 2048 its recover legs to a seat on a schedule from what that seat holds of them, 65536 another position's noop first on a recover leg\n");
+        fprintf(stderr, "  32768 with 2048 its recover legs to a seat on a schedule from what that seat holds of them, 65536 another position's noop first on a recover leg,\n");
+        fprintf(stderr, "  131072 every fourth echo padded to two shards, 262144 its own value's data parts in turn a byte off and its legs' a byte short,\n");
+        fprintf(stderr, "  524288 every other INITIAL to a seat of an exchange leg of X's, or of its own value, as its first sign part of X's two positions back or more, once the seat is there;\n");
+        fprintf(stderr, "    with -f 7 or 15 and -2, at N-2 beside the dealer, its exchange legs alone, each replayed: the old INITIAL, then the part\n");
+        fprintf(stderr, "  1048576 every other noop or rotation sign part of its own value broadcast as a data part, not with 262144\n");
         return (1);
       }
       break;
@@ -3741,7 +5156,14 @@ main(
       Copies = atoi(optarg);
       break;
     case 'I':
-      Older = atoi(optarg);
+      {
+        char *c;
+
+        Older = strtoul(optarg, &c, 10);
+        if (*c && (*c != ':' || strcmp(c + 1, "s")))
+          goto usage;
+        OlderStopped = *c == ':';
+      }
       break;
     case 'h':
       OlderRcv = 1;
@@ -3753,16 +5175,33 @@ main(
       OwnOnly = atoi(optarg);
       break;
     case '4':
-      NoDesc = atoi(optarg);
+      {
+        char *c;
+
+        NoDesc = strtoul(optarg, &c, 10);
+        if (*c && strcmp(c, ":e") && strcmp(c, ":a"))
+          goto usage;
+        NoDescEnd = *c && c[1] == 'e';
+        NoDescAsk = *c && c[1] == 'a' ? 0 : 2;
+      }
+      break;
+    case '0':
+      if (!(DescWait = atoi(optarg))) {
+        fprintf(stderr, "-0 needs a count of descriptions said before they wait\n");
+        return (1);
+      }
       break;
     case '5':
-      LatePast = 1;
+      if ((LatePast = atoi(optarg)) < 1 || LatePast > 2) {
+        fprintf(stderr, "-5 is 1 (dealt nothing until back) or 2 (dealt no data part until back)\n");
+        return (1);
+      }
       break;
     case '6':
       HoldTo = atoi(optarg);
       break;
     case '2':
-      BzSeat = 2;                       /* N - 2, once N is known */
+      BzSeat = 2;                       /* N - 2 or -O b's, once N is known */
       break;
     case 'a':
       Accomplice = 1;
@@ -3833,6 +5272,14 @@ main(
     fprintf(stderr, "-f %d needs -s 2 or more and -n 3 or more: the dealer's second payload, its rotation folded everywhere\n", Fault);
     return (1);
   }
+  if (DescWait && !NoDesc) {
+    fprintf(stderr, "-0 needs -4: the descriptions alone it holds are -4's\n");
+    return (1);
+  }
+  if (Fault == AC_FAULT_BOOK && Count < 3) {
+    fprintf(stderr, "-f 16 needs -n 3 or more: the dealer's next payload folded past its second rotation\n");
+    return (1);
+  }
   Threshold = MaxByz > 1 ? MaxByz + 1 : 2;      /* T > t and T > 1 */
   if (AC_FAULT_SIGNING(Fault) && N - 1 == Threshold) {
     /* seat 0's own leaf is refused and the legs carry R - 1: at T = R
@@ -3849,6 +5296,10 @@ main(
   }
   if (Censor && Fault) {
     fprintf(stderr, "-C with -f makes seats 0 and N-1 both faulty\n");
+    return (1);
+  }
+  if (OlderStopped && (!Older || !Censor || !CutUnit)) {
+    fprintf(stderr, "-I :s needs copies, -C and -U: seat N-1 alone short of a member's sign part, past its abandon under -A below the cut\n");
     return (1);
   }
   if (HoldTo && (!MaxByz || Censor)) {
@@ -3873,9 +5324,25 @@ main(
     fprintf(stderr, "-2 needs -b, and t >= 2 for two faulty seats or -o, whose seat N-1 is a correct seat\n");
     return (1);
   }
-  BzSeat = BzSeat ? N - 2 : N - 1;
-  if ((Byz & 65536) && (BzSeat != N - 2 || !Cut || !CutPast || Count != 1 || (Byz & (2048 | 32768)))) {
-    fprintf(stderr, "-b 65536 needs -2, -x with -7 and -n 1, and neither 2048 nor 32768: seat N-1 at position 1 with no high water, position 2 every seat's noop\n");
+  if (BzPick && (!BzSeat || BzPick >= N)) {
+    fprintf(stderr, "-O b:s needs -2 and s below N-1: the Byzantine seat s in place of N-2\n");
+    return (1);
+  }
+  if (BzPick && (LapseAt || LatePast || NoDesc || DescWait || HoldKept || HoldTo || SplitK)) {
+    fprintf(stderr, "-O b:s is alone of -o, -5, -4, -0, -8, -6 and -S, which act on seats of their own below N-2\n");
+    return (1);
+  }
+  BzSeat = BzPick ? BzPick - 1 : BzSeat ? N - 2 : N - 1;
+  if ((Byz & 65536) && (BzSeat == N - 1 || (BzPick && BzSeat) || !Cut || !CutPast || Count != 1 || (Byz & (2048 | 32768)))) {
+    fprintf(stderr, "-b 65536 needs -2 (with -O b:s, s 0), -x with -7 and -n 1, and neither 2048 nor 32768: seat N-1 at position 1 with no high water, position 2 every seat's noop\n");
+    return (1);
+  }
+  /* -b 65536 with scenes naming a member: its noop of theirs */
+  for (i = 0; (Byz & 65536) && i < NScenes && !RelWant; ++i)
+    if (Scenes[i].x != AC_SEATS)
+      RelWant = Scenes[i].x + 1;
+  if (RelWant && (RelWant - 1 == BzSeat || RelWant == N)) {
+    fprintf(stderr, "-b 65536's scenes name a member its noop cannot be: neither the Byzantine seat nor N-1\n");
     return (1);
   }
   if (Accomplice && (!Fault || AC_FAULT_SIGNING(Fault) || AC_FAULT_SPENT(Fault) || Fault == AC_FAULT_POOLS || MaxByz < 2 || Byz || Censor)) {
@@ -3886,12 +5353,26 @@ main(
     fprintf(stderr, "-O names a member other than seat N-1, 0..N-2, and seat N-1 is a correct seat: neither -f nor -b at it\n");
     return (1);
   }
-  if (MemOnce && (Fault || (Byz && BzSeat == N - 1))) {
-    fprintf(stderr, "-O m refuses seat N-1's memory, and seat N-1 is a correct seat: neither -f nor -b at it\n");
+  if ((QuietLeg || QuietAsk) && ((QuietLeg && QuietAsk) || Fault || Byz || Censor || Accomplice || LapseAt || reboot
+                              || LongAt || Refuse || Freeze)) {
+    fprintf(stderr, "-O Q takes one form, seat N-1 a correct seat quiet as the one of t: not with -f, -b, -C, -a, -o, -R, -u :k, -O at or -Q\n");
     return (1);
   }
-  if (Byz && (Censor || Fault)) {
-    fprintf(stderr, "-b with -C makes seats 0 and N-1 both faulty; with -f the dealer's expectations are another arm's\n");
+  if (!MemSeatSet)
+    MemSeat = N - 1;
+  if (MemSeatSet && (!MemOnce || MemMake || MemSeat >= N)) {
+    fprintf(stderr, "-O w:s needs -O m, not -O i, and s below n\n");
+    return (1);
+  }
+  if ((MemOnce || MemMake) && ((Fault && MemSeat == N - 1) || (Byz && BzSeat == MemSeat)
+                             || (Accomplice && MemSeat == N - 2) || (Censor && !MemSeat) || (Censor == 2 && MemSeat == 2))) {
+    fprintf(stderr, "-O m refuses its seat's memory, and that seat is a correct seat: not -f's dealer, -b's, -a's or -C's\n");
+    return (1);
+  }
+  if (Byz && (Censor || (Fault && (Byz != 524288 || !AC_FAULT_SLOT0(Fault)
+                                    || (BzSeat != N - 1 && (BzSeat != N - 2 || BzPick || MaxByz < 2)))))) {
+    fprintf(stderr, "-b with -C makes seats 0 and N-1 both faulty; with -f the dealer's expectations are another arm's,\n"
+            "but -b 524288's at the dealer that never rotates, -f 7 or 15, or beside it at N-2 (-2, t >= 2)\n");
     return (1);
   }
   if (Byz && BzSeat == N - 1 && (Idle || Lag || Cut || CutEgr != ~0u || CutUnit || CutAgr || SplitM || LapseAt || LatePast)) {
@@ -3907,12 +5388,61 @@ main(
     fprintf(stderr, "-V cuts the dealt data parts beside -U's exchange: it needs -U\n");
     return (1);
   }
+  if (CutAtEnd && (Callers < N || CutAll || Freeze || reboot)) {
+    fprintf(stderr, "-y e begins seat N-1's cut once its value of the ending link is out: not with -E, where it calls no end, nor -Y, -Q or -R\n");
+    return (1);
+  }
+  if (RefuseEver && (Cut || (CutEgr && CutEgr != ~0u) || CutUnit || Freeze || reboot)) {
+    fprintf(stderr, "-O S strands seat N-1 on its own memory: not with -x, -X, -U, -Q or -R, whose seat N-1 is judged otherwise\n");
+    return (1);
+  }
+  if (RingStart && reboot) {
+    fprintf(stderr, "-M :start places each seat's first record once: not with -R\n");
+    return (1);
+  }
   if (reboot && (Callers < N || Freeze || NLinks)) {
     fprintf(stderr, "-R reboots from the end: not with -E, where no end comes, nor -Q or -T, whose marks are one chain's\n");
     return (1);
   }
   if (CutEgr == ~0u)
     CutEgr = Cut;
+  /* a reboot deals afresh: the held would outlive their keys.  A cut is
+   * the network's too: a held datagram fed while it holds is cut as any
+   * arrival is, and its end drains the socket, not what the network holds */
+  if (NScenes && reboot) {
+    fprintf(stderr, "-O E is alone of -R\n");
+    return (1);
+  }
+  if ((Byz & 524288) && (Byz != 524288 || !AC_FAULT_SLOT0(Fault) || (BzSeat != N - 1 && (BzSeat != N - 2 || BzPick || MaxByz < 2)))) {
+    fprintf(stderr, "-b 524288 is alone, with the dealer that never rotates, -f 7 or 15: at it, or beside it at N-2 (-2, t >= 2)\n");
+    return (1);
+  }
+  if (HoldIdle && !HoldKept) {
+    fprintf(stderr, "-O H needs -8: the hold it moves\n");
+    return (1);
+  }
+  if (ReplyHeld && ReplySeat == AC_SEATS)
+    ReplySeat = N - 1;
+  if (ReplyHeld && ReplySeat >= N) {
+    fprintf(stderr, "-O G:s needs s below n\n");
+    return (1);
+  }
+  if (RowsHeld && !OlderStopped) {
+    fprintf(stderr, "-O D needs -I :s: its judge counts seat N-1's own rows where it lets a position go unfolded\n");
+    return (1);
+  }
+  if (LetGo && (!Cut || CutAll || reboot)) {
+    fprintf(stderr, "-O L needs -x, not -Y or -R: seat N-1 cut, carried back by recover legs\n");
+    return (1);
+  }
+  for (i = 0; i < NScenes; ++i)
+    if (Scenes[i].to >= N || Scenes[i].by >= N || (Scenes[i].from != AC_SEATS && (Scenes[i].from >= N || Scenes[i].from == Scenes[i].to))
+     || (Scenes[i].x != AC_SEATS && Scenes[i].x >= N) || (Scenes[i].evM != AC_SEATS && Scenes[i].evM >= N)
+     || (*Scenes[i].proof && Scenes[i].pfM != AC_SEATS && Scenes[i].pfM >= N)
+     || (*Scenes[i].st && (Scenes[i].stBy >= N || (Scenes[i].stM != AC_SEATS && Scenes[i].stM >= N)))) {
+      fprintf(stderr, "-O E's seats and members are below N, its sender not its receiver\n");
+      return (1);
+    }
   if (HoldKept && (!Cut || CutAll || CutEgr != Cut || CutPast || N <= 4 + MaxByz || !MaxByz || Count < 3 || reboot)) {
     fprintf(stderr, "-8 needs -x, t >= 1, N > 4 + t and -n 3 or more, and not -Y, -X, -7 or -R: seat 2's value echoed without seats 0 and N-1\n");
     return (1);
@@ -3964,12 +5494,14 @@ main(
     }
     Abandon = 2 * (1 + 7 * Patience);
   }
-  /* a guard only: the longest arm ends under a quarter of it, its end
-   * run an abandon past its last link, the longest the count holds */
+  /* a guard only: the positions, the end run an abandon past the last
+   * link, and the wait -o declares, the unit seats 0 and 1 need landing
+   * only past it (on the Atoms they end some 300 ticks after it), the
+   * longest the count holds */
   if (!TickCap) {
     unsigned long c;
 
-    c = 128UL * (StopAt ? StopAt : QUOTA(N - 1) + 1) + 4UL * Abandon;
+    c = 128UL * (StopAt ? StopAt : QUOTA(N - 1) + 1) + 4UL * Abandon + LapseAt;
     TickCap = c > (unsigned int)-1 ? (unsigned int)-1 : c;
   }
   Dead = Cut && !CutAll && Cut >= TickCap && CutEgr >= TickCap;
@@ -3985,9 +5517,11 @@ main(
     struct acPar q;
     struct acHash hs;
     struct acHash hk;
+    unsigned long pd;
     unsigned int bad;
     unsigned int p0;
     unsigned int n0;
+    unsigned int pm;
     int d0;
     static const unsigned char nf[][2] = { { 13, 58 }, { 14, 53 }, { 14, 64 } };
 
@@ -4045,8 +5579,10 @@ main(
      * burst's patience at a tick of 1 ms; a burst's patience at the
      * derived tick, or the run's where the run sets one the derived
      * refuses, in full, its ceiling over the patience with no burst; a
-     * delay whose round trip wraps, the tick the longest it holds where
-     * the seat's clock holds that, refused where it does not; a pacing
+     * delay whose round trip wraps, and at 3 bits/s the unit's datagrams
+     * (7 2 at 99% loss) and then the value's (8 2 at 98%) past what the
+     * tick holds, each the tick the longest it holds where the seat's
+     * clock holds that, refused where it does not; a pacing
      * of LONG_MAX, past the framer's four bytes where a long is 64
      * bits, its train past the framer's quarter where it is 32 */
     k = Knobs;
@@ -4091,6 +5627,54 @@ main(
       bad |= (acTestDerive(&q, &k) || q.tickMs != (unsigned int)-1) << 11;
     else
       bad |= !acTestDerive(&q, &k) << 11;
+    k.parity = -1;
+    k.shardDelayUs = -1;
+    k.patience = 0;
+    k.rounds = 0;
+    for (n0 = 0; n0 < 2; ++n0) {
+      q = P;
+      q.sign = &Suites[0];
+      q.kdf = &Suites[1];
+      q.n = 7 + n0;
+      q.t = 2;
+      q.self = 0;
+      q.bwLimit = 3;
+      q.lossPct = 99 - n0;
+      q.delayMs = 0;
+      q.burstMs = 0;
+      q.retention = 0;
+      q.dgramMax = 0;
+      q.mlsS = 0;
+      q.abandon = (unsigned int)-1;
+      if ((unsigned long)-1 / 2 / 1000 >= (unsigned int)-1)
+        bad |= (acTestDerive(&q, &k) || q.tickMs != (unsigned int)-1) << 11;
+      else
+        bad |= !acTestDerive(&q, &k) << 11;
+    }
+    /* bit 31: at 99% loss the longest part's train, its k data shards
+     * and the pace's parity, within the 256 shards rsec takes: 4 1 at
+     * 508 bytes, a tick the clock holds at either width */
+    q = P;
+    q.sign = &Suites[0];
+    q.kdf = &Suites[1];
+    q.n = 4;
+    q.t = 1;
+    q.self = 0;
+    q.bwLimit = 2500000;
+    q.lossPct = 99;
+    q.delayMs = 0;
+    q.burstMs = 0;
+    q.retention = 0;
+    q.dgramMax = 508;
+    q.mlsS = 0;
+    q.abandon = (unsigned int)-1;
+    if (acTestDerive(&q, &k))
+      bad |= 0x80000000U;
+    else {
+      acTestPace(&q, q.partMax, &pm, &pd);
+      if ((q.partMax + q.hmacSz + q.shard - 1) / q.shard + pm > 256)
+        bad |= 0x80000000U;
+    }
     k = Knobs;
     k.tickMs = 0;
     k.shardDelayUs = LONG_MAX;
@@ -4234,7 +5818,10 @@ main(
    * one required missing, and
    * a seat it makes running by the parameters derived, which acPar
    * gives, and nothing for no seat; and every call's refusals on a seat
-   * not gone, or none; no callback but random is called before the go */
+   * not gone, or none, acAvailable's too; no callback but random is
+   * called before the go; mlsS 0 for 2, and a retention below one record
+   * refused; each of acDerive's refusals of the configuration and the
+   * suites, and a rounds past the byte, refused */
   {
     struct acTest zk;
     struct acPar q;
@@ -4299,31 +5886,219 @@ main(
          * it refuses, and none of them a go */
         memset(z, 0, sizeof (z));
         bad |= (acDeal(0, (P.self + 1) % N, z, z + AC_PSK) != -1 || acDeal(a, (P.self + 1) % N, 0, z) != -1
-             || acDeal(a, P.self, z, z + AC_PSK) != -1 || (N < 256 && acDeal(a, N, z, z + AC_PSK) != -1)) << 14;
+             || acDeal(a, P.self, z, z + AC_PSK) != -1 || (N < 256 && acDeal(a, N, z, z + AC_PSK) != -1)
+             || acDeal(a, (P.self + 1) % N, z, 0) != -1
+             || acDeal(a, (P.self + 1) % N, z, z + AC_PSK) || acDeal(a, (P.self + 1) % N, z, z + AC_PSK) != -1) << 14;
         bad |= (acGo(0, z, 0) != -1 || acGo(a, 0, 0) != -1 || acGo(a, z, 0) != -1) << 15;
         bad |= (acInput(0, z, 1, 0) != -1 || acInput(a, 0, 1, 0) != -1 || acInput(a, z, 1, 0) != -1) << 16;
         bad |= (acWork(0, 0) != -1 || acWork(a, 0) != -1) << 17;
         bad |= (acSeatCounters(0, 0, &zs) != -1 || acSeatCounters(a, P.self, &zs) != -1
+             || acSeatCounters(a, (P.self + 1) % N, 0) != -1 || acTicks(0)
              || (N < 256 && acSeatCounters(a, N, &zs) != -1)) << 18;
         acCounters(0, &zc);
         acCounters(a, 0);
         acTestCounters(0, 0, 0);
         acEnd(0);
         acQuiet(0);
+        /* a null seat's proposal refused; before the go 1, nothing
+         * done; a quiet seat's refused */
+        bad |= (acAvailable(0) != -1 || acAvailable(a) != 1) << 24;
+        acQuiet(a);
+        bad |= (acAvailable(a) != -1) << 24;
       }
       acFree(a);
     }
     acFree(0);
     bad |= !!acPar(0) << 7;
+    bad |= !!acPub(0) << 19;
     q = P;
     q.self = N;
     bad |= !!(a = acInit(&q, &cb)) << 8;
     acFree(a);
-    printf("the deployment's entry: acDerive with no knobs, acInit's refusals and its seat, acPar, every call's refusals: %s\n", bad ? "FAIL" : "ok");
+    /* the test entry's refusals, as acInit's: no parameters, callbacks
+     * or knobs, each required callback missing, parameters its derive
+     * refuses; and its derive of no parameters or no knobs */
+    {
+      struct acCb cz;
+      unsigned int r;
+
+      bad |= (acTestDerive(0, &zk) != -1 || acTestDerive(&q, 0) != -1) << 8;
+      bad |= !!(a = acTestInit(0, &cb, &zk)) << 8;
+      acFree(a);
+      bad |= !!(a = acTestInit(&P, 0, &zk)) << 8;
+      acFree(a);
+      bad |= !!(a = acTestInit(&P, &cb, 0)) << 8;
+      acFree(a);
+      bad |= !!(a = acTestInit(&q, &cb, &zk)) << 8;
+      acFree(a);
+      for (r = 0; r < 6; ++r) {
+        cz = cb;
+        switch (r) {
+        case 0:
+          cz.chain = 0;
+          break;
+        case 1:
+          cz.message = 0;
+          break;
+        case 2:
+          cz.released = 0;
+          break;
+        case 3:
+          cz.send = 0;
+          break;
+        case 4:
+          cz.random = 0;
+          break;
+        default:
+          cz.propose = 0;
+          break;
+        }
+        bad |= !!(a = acTestInit(&P, &cz, &zk)) << 8;
+        acFree(a);
+      }
+    }
+    /* the signing context's zero, 2; a retention below one record, refused */
+    q = P;
+    q.mlsS = 0;
+    bad |= (!dr && (acDerive(&q) || q.mlsS != 2)) << 20;
+    q = P;
+    q.retention = 1;
+    bad |= (acDerive(&q) != -1) << 21;
+    /* each of acDerive's refusals of the configuration and the suites,
+     * one breach on a copy that derives: n under 3, past AC_SEATS or at
+     * most 3t; no bandwidth; a loss of 100%; an mlsS past 8; no sign
+     * role, or one without alloc, tsize, init or update, of h 0, or
+     * wider than AC_HASH_MAX; no kdf role, or one wider than
+     * AC_HASH_MAX; a sign role whose sign part passes a message
+     * (sha3512); a datagram no shard fits, and one whose 256 shards
+     * hold no message.  And a rounds past the byte, which acDerive
+     * derives and a test's knobs alone set */
+    if (!dr) {
+      struct acTest kr;
+      struct acHash hs;
+      struct acHash hk;
+      unsigned int r;
+
+      for (r = 0; r < 20; ++r) {
+        q = P;
+        q.self = 0;
+        hs = *P.sign;
+        hk = *P.kdf;
+        switch (r) {
+        case 0:
+        case 1:
+        case 2:
+          q.n = r;
+          q.t = 0;
+          break;
+        case 3:
+          q.n = AC_SEATS + 1;
+          q.t = 0;
+          q.retention = (unsigned long)-1;
+          break;
+        case 4:
+          q.t = (q.n + 2) / 3;
+          break;
+        case 5:
+          q.bwLimit = 0;
+          break;
+        case 6:
+          q.lossPct = 100;
+          break;
+        case 7:
+          q.mlsS = 9;
+          break;
+        case 8:
+          q.sign = 0;
+          break;
+        case 9:
+          hs.alloc = 0;
+          break;
+        case 10:
+          hs.tsize = 0;
+          break;
+        case 11:
+          hs.init = 0;
+          break;
+        case 12:
+          hs.update = 0;
+          break;
+        case 13:
+          hs.h = 0;
+          hs.size = 1;
+          break;
+        case 14:
+          for (hs.h = 1; 1U << hs.h <= AC_HASH_MAX; ++hs.h)
+            ;
+          hs.size = 1U << hs.h;
+          q.mlsS = 1;
+          break;
+        case 15:
+          q.kdf = 0;
+          break;
+        case 16:
+          hk.size = AC_HASH_MAX + 1;
+          q.kdf = &hk;
+          break;
+        case 17:
+          q.sign = &Suites[4];
+          break;
+        case 18:
+          q.dgramMax = 8;
+          break;
+        default:
+          q.dgramMax = 64;
+          break;
+        }
+        if (r >= 9 && r <= 14)
+          q.sign = &hs;
+        if (acDerive(&q) != -1) {
+          fprintf(stderr, "the deployment's entry: acDerive's refusal %u not refused\n", r);
+          bad |= 1U << 22;
+        }
+      }
+      kr = zk;
+      kr.rounds = 256;
+      q = P;
+      bad |= (acTestDerive(&q, &kr) != -1) << 23;
+    }
+    printf("the deployment's entry: acDerive with no knobs, acInit's refusals and its seat, the test entry's, acPar, acPub, every call's refusals, acAvailable's, the signing context's default, a retention below one record, each of acDerive's refusals of the configuration and the suites, a rounds past the byte: %s\n", bad ? "FAIL" : "ok");
     if (bad) {
       fprintf(stderr, "the deployment's entry: 0x%x\n", bad);
       return (1);
     }
+  }
+
+  /* -O i: the making refused at each of its sites, one a seat: no
+   * seat, the site reached; then a seat, the next site never reached */
+  if (MemMake) {
+    struct acTest mk;
+    struct acCb cb;
+    struct ac *a;
+    unsigned int site;
+    int bad;
+
+    memset(&cb, 0, sizeof (cb));
+    cb.chain = hChain;
+    cb.message = hMessage;
+    cb.released = hReleased;
+    cb.send = hSend;
+    cb.random = hRandom;
+    cb.propose = hPropose;
+    for (bad = 0, a = 0, site = 0; !a && site < 8 * sizeof (mk.memDone[0]); ++site) {
+      mk = Knobs;
+      mk.memOnce = 1;
+      for (k = 0; k < AC_MEM_PATHS; ++k)
+        mk.memDone[k] = ~0UL;
+      mk.memDone[AC_MEM_MAKE] = ~(1UL << site);
+      a = acTestInit(&P, &cb, &mk);
+      bad |= !a != !!(mk.memDone[AC_MEM_MAKE] >> site & 1);
+    }
+    printf("the making refused at each of its %u sites, no seat at each, then a seat: %s\n", site - 1,
+           bad || !a || site < 2 ? "FAIL" : "ok");
+    acFree(a);
+    if (bad || !a || site < 2)
+      return (1);
   }
 
   /* the chain's genesis: public, dealt */
@@ -4483,6 +6258,7 @@ deal:
     unsigned int egrMsg;
     unsigned int igrMsg;
     unsigned int igrRefused;
+    unsigned int igrDupAll;
     unsigned int igrUnmarked;
     unsigned int igrMarkAgain;
     unsigned int igrHash;
@@ -4513,6 +6289,8 @@ deal:
                                                  * seat 0 found inconsistent */
     unsigned int budgetHit;                     /* -f: the dealer's payloads
                                                  * whose search spent its budget */
+    unsigned int emptyHit;                      /* -f 18: the empty message delivered
+                                                 * as the dealer's, seats by position */
     unsigned int triesMost;                     /* the most tries an honest dealer's message took */
     int lossless;
     unsigned long totSaid;
@@ -4647,15 +6425,18 @@ deal:
              : Fault == AC_FAULT_TWOFACE ? "two-faced" : Fault == AC_FAULT_SPLIT ? "split"
              : Fault == AC_FAULT_TWOSLOT ? "two-slot" : Fault == AC_FAULT_REUSE ? "reused-slot"
              : Fault == AC_FAULT_BELOW ? "slot-below" : Fault == AC_FAULT_POOLS ? "two-valued"
-             : Fault == AC_FAULT_TWOKEY ? "two-key" : Fault == AC_FAULT_SLOTZERO ? "slot-zero" : "shard-and-share-fault");
+             : Fault == AC_FAULT_TWOKEY ? "two-key" : Fault == AC_FAULT_SLOTZERO ? "slot-zero"
+             : Fault == AC_FAULT_BOOK ? "second-rotation" : Fault == AC_FAULT_AGAIN ? "rotation-again"
+             : Fault == AC_FAULT_EMPTY ? "empty-payload" : "shard-and-share-fault");
     printf(") ---\n");
     totSaid = 0;
     lossless = !Copies && !Older && !DropPct && !BurstLen && !Freeze && !(Byz & 16384)
-            && ParityShards <= 0 && !Cut && !CutEgr && !CutUnit && !CutAgr && !SplitM && !NLinks && !LapseAt && !StrandAt && !OwnOnly && !NoDesc && !LatePast;
+            && ParityShards <= 0 && !Cut && !CutEgr && !CutUnit && !CutAgr && !SplitM && !NLinks && !LapseAt && !StrandAt && !OwnOnly && !NoDesc && !LatePast && !PoolHold && Censor != 2;
     printf("instances %u, %u signings a context\n", Count, 1u << MlsS);
     allAgree = allLinked = allFolded = allMessages = allUniform = 1;
     accompliceHit = 0;
     budgetHit = 0;
+    emptyHit = 0;
     triesMost = 0;
     capped = 0;
     missing = 0;
@@ -4702,7 +6483,8 @@ deal:
      * cut seat capped at a position the every other seat has let the
      * record of go is beyond recovery, partitioned until the operator
      * intervenes, and is expected capped */
-    if (((Cut && !CutAll && !Dead) || Freeze) && got[N - 1] && got[N - 1]->capped && got[N - 1]->launched < last && got[N - 1]->launched < Slots) {
+    if (((Cut && !CutAll && !Dead) || Freeze) && !QuietLeg && !QuietAsk
+     && got[N - 1] && got[N - 1]->capped && got[N - 1]->launched < last && got[N - 1]->launched < Slots) {
       unsigned int at;
 
       at = got[N - 1]->launched;        /* the position it is at, 0-based */
@@ -4713,6 +6495,26 @@ deal:
       if (Partitioned)
         printf("seat %u is at position %u, whose record every other seat has let go: partitioned, beyond the retention (expected capped)\n",
                N - 1, at + 1);
+    }
+    /* -O S: seat N-1's own memory refuses member m's search past its
+     * keeping, so it holds m kept and unreported and launches nothing
+     * past it, slow, not stopped, to the operator's stop: expected
+     * capped, its counters judged below */
+    /* -O Q: seat N-1 quiet from inside its own trace callback, at its
+     * own value broadcast's leg abandoned, or inside an ask: a silence
+     * to every other seat, one of t, expected capped */
+    pthread_mutex_lock(&FoldMu);
+    k = QuietTaken;
+    pthread_mutex_unlock(&FoldMu);
+    if ((QuietLeg || QuietAsk) && k && got[N - 1] && got[N - 1]->capped) {
+      Quieted = 1;
+      printf("seat %u quiet inside its %s, its reports from position %u on excused: one of t (expected capped)\n",
+             N - 1, QuietLeg == 2 ? "next send, its own leg abandoned" : QuietLeg ? "trace callback at its own leg's abandon" : "ask", QuietAt);
+    }
+    if (RefuseEver && got[N - 1] && got[N - 1]->capped) {
+      Stranded = 1;
+      printf("seat %u folded %u positions, member %u of the last kept there unreported by its own memory: stranded (expected capped)\n",
+             N - 1, got[N - 1]->launched, Refuse - 1);
     }
     /*
      * An instance at a time: its timing from the seats' ends, then each
@@ -4788,6 +6590,14 @@ deal:
           printf("  seat %u: partitioned\n", i);
           continue;
         }
+        if (!sp && Stranded && i == N - 1) {
+          printf("  seat %u: stranded\n", i);
+          continue;
+        }
+        if ((!sp || !sp->complete) && Quieted && i == N - 1 && k + 1 >= QuietAt) {
+          printf("  seat %u: quiet\n", i);
+          continue;
+        }
         if (!sp) {
           printf("  seat %u: no chain report\n", i);
           ++missing;
@@ -4830,7 +6640,7 @@ deal:
             e += BIT_TST(RP_SUBSET(sp), j) && RP_ENDING(sp)[j];
             if (BIT_TST(RP_SUBSET(sp), j) && RP_ENDING(sp)[j]
              && !((Byz && j == BzSeat) || (Fault && j == N - 1) || (Accomplice && j == N - 2) || (Censor && !j))
-             && (j >= Callers || k + 1 <= QUOTA(j)))
+             && (j >= Callers || k + 1 <= QUOTA(j)) && !(EndInAsk && j == N - 1))
               endOk = 0;
           }
           if (sp->end != (e > MaxByz) || (got[i] && got[i]->endPos && (sp->end ? k + 1 != got[i]->endPos : k + 1 >= got[i]->endPos)))
@@ -4930,10 +6740,19 @@ deal:
             ++dealerIn;
             if (Fault == AC_FAULT_CT
              || (Fault != AC_FAULT_PAD && !AC_FAULT_SPENT(Fault) && !AC_FAULT_SIGNING(Fault) && Fault != AC_FAULT_POOLS
-              && N - 1 == Threshold))
+              && Fault != AC_FAULT_BOOK && Fault != AC_FAULT_AGAIN && Fault != AC_FAULT_EMPTY && N - 1 == Threshold))
               want = AC_EXHAUSTED;
-            else if (!AC_FAULT_SPENT(Fault) && !AC_FAULT_SIGNING(Fault) && Fault != AC_FAULT_POOLS)
+            else if (!AC_FAULT_SPENT(Fault) && !AC_FAULT_SIGNING(Fault) && Fault != AC_FAULT_POOLS && Fault != AC_FAULT_BOOK
+                  && Fault != AC_FAULT_AGAIN && Fault != AC_FAULT_EMPTY)
               want = AC_INCONSISTENT;
+          }
+          if (!mp && Stranded && i == N - 1 && j == Refuse - 1) {
+            printf(" %u=kept, unreported: stranded", j);
+            continue;
+          }
+          if (!mp && Quieted && i == N - 1 && k + 1 >= QuietAt) {
+            printf(" %u=unreported: quiet", j);
+            continue;
           }
           if (!mp) {
             printf(" %u=no report", j);
@@ -4965,7 +6784,10 @@ deal:
             hHash(mp->msg, mp->msgLen, h);
             if (memcmp(h, mp->hash, HashSz) || memcmp(h, RP_HASH(sp, j), HashSz))
               ok = 0;
-            if (expected) {
+            /* -f 18: the dealer's empty message, its first payload's */
+            if (Fault == AC_FAULT_EMPTY && j == N - 1 && !mp->msgLen)
+              ++emptyHit;
+            else if (expected) {
               /* one of the blobs j proposed: the k-th, by its hash */
               for (q = 1; q <= QUOTA(j); ++q) {
                 blobFill(j, q, expected);
@@ -5081,7 +6903,8 @@ deal:
       pthread_mutex_lock(&FoldMu);
       k = ApiLate;
       pthread_mutex_unlock(&FoldMu);
-      printf("a deal after the go refused at every seat, and nothing to propose for at the chain's last link: %s\n",
+      printf("a deal and a second go after the go refused at every seat, nothing to propose for at the chain's last link,"
+             " the position in hand inside an ask, the counters read inside a report: %s\n",
              k ? "FAIL" : "ok");
       if (k)
         exitCode = 1;
@@ -5150,10 +6973,19 @@ deal:
            : Fault == AC_FAULT_REUSE ? " (the dealer's: the payload at its first payload's slot in no subset)"
            : Fault == AC_FAULT_BELOW ? " (the dealer's: the payload below its second payload's slot in no subset)"
            : Fault == AC_FAULT_POOLS ? " (the dealer's: its first value, seats 0..t-1 dealt the second's (initial, v), the message from the legs)"
+           : Fault == AC_FAULT_EMPTY ? " (the dealer's first payload the empty message)"
            : N - 1 == Threshold && Fault != AC_FAULT_PAD ? " (the dealer's: no message, one bad part is in every subset at T = R)"
            : " (the dealer's: no message, its commitment inconsistent)", allMessages ? "ok" : "FAIL");
     if (budgetHit)
       printf("the dealer's payloads whose search spent its try budget, no message: %u\n", budgetHit);
+    /* -f 18: the empty message the dealer's at one position, at every
+     * other seat that folded it */
+    if (Fault == AC_FAULT_EMPTY) {
+      printf("the dealer's payload of the empty message delivered at %u seats' folds: %s\n", emptyHit,
+             emptyHit ? "ok" : "the arm did not run, FAIL");
+      if (!emptyHit)
+        exitCode = 1;
+    }
     if (Fault && !dealerIn) {
       /* a geometry dealer is refused at receive where its leaves are
        * mis-bound and can fall out; any other dealer's units verify
@@ -5167,9 +6999,10 @@ deal:
         exitCode = 1;
     }
     printf("Ending: %u of %u seats ended with every instance folded and reported, %u capped%s, %u faulty capped (no end owed), %u reports missing\n",
-           N - capped - faultyCapped - noEnd, N, capped, Dead ? " (the dead seat, expected)" : Partitioned ? " (the partitioned seat, expected)" : "",
+           N - capped - faultyCapped - noEnd, N, capped, Dead ? " (the dead seat, expected)" : Partitioned ? " (the partitioned seat, expected)"
+           : Stranded ? " (the stranded seat, expected)" : Quieted ? " (the quiet seat, expected)" : "",
            faultyCapped, missing);
-    if (!allAgree || !allMessages || !allLinked || capped != (Dead || Partitioned ? 1u : 0u) || missing)
+    if (!allAgree || !allMessages || !allLinked || capped != (Dead || Partitioned || Stranded || Quieted ? 1u : 0u) || missing)
       exitCode = 1;
 
     /* Let what the last report's tick put on the wire land before the
@@ -5372,6 +7205,7 @@ deal:
       tot.aheadMem += c->aheadMem;
       tot.sendRefused += c->sendRefused;
       tot.passLong += c->passLong;
+      tot.proposeLong += c->proposeLong;
       tot.noSubset += c->noSubset;
       if (c->subsetMost > tot.subsetMost)
         tot.subsetMost = c->subsetMost;
@@ -5407,6 +7241,7 @@ deal:
         attr[j].live += a->live;
         attr[j].authBad += a->authBad;
         attr[j].recorded += a->recorded;
+        attr[j].shardOther += a->shardOther;
         attr[j].held += a->held;
         attr[j].heldFull += a->heldFull;
         attr[j].swept += a->swept;
@@ -5435,8 +7270,18 @@ deal:
         wtot.held += ctr[i]->w.held;
         wtot.faultDealt += ctr[i]->w.faultDealt;
         wtot.valOther += ctr[i]->w.valOther;
+        wtot.booked += ctr[i]->w.booked;
+        wtot.descGone += ctr[i]->w.descGone;
         wtot.legReplaced += ctr[i]->w.legReplaced;
+        wtot.searchOther[0] += ctr[i]->w.searchOther[0];
+        wtot.searchOther[1] += ctr[i]->w.searchOther[1];
+        wtot.recDataNone += ctr[i]->w.recDataNone;
+        wtot.legUnderOther += ctr[i]->w.legUnderOther;
+        wtot.recValOther += ctr[i]->w.recValOther;
+        wtot.byzOld += ctr[i]->w.byzOld;
         wtot.slotKind += ctr[i]->w.slotKind;
+        wtot.sigShape += ctr[i]->w.sigShape;
+        wtot.descAt |= ctr[i]->w.descAt;
         wtot.unprovedAt |= ctr[i]->w.unprovedAt;
         wtot.heldOther += ctr[i]->w.heldOther;
         wtot.tagPred += ctr[i]->w.tagPred;
@@ -5450,6 +7295,7 @@ deal:
         wtot.hwMoved += ctr[i]->w.hwMoved;
         wtot.hwSplit += ctr[i]->w.hwSplit;
         wtot.hwStale += ctr[i]->w.hwStale;
+        wtot.hwAgain += ctr[i]->w.hwAgain;
       }
     }
     printf("per seat at the stop, the longest agreement in sweeps / the most positions live:");
@@ -5505,10 +7351,83 @@ deal:
       printf("seat %u's proofs fail on a row's later copies or on its data parts and descriptions: none refused, FAIL\n", BzSeat);
       exitCode = 1;
     }
+    /* -b 4096: every description it says carries a proof that fails, and
+     * a description is held only past its proof */
+    if (Byz & 4096) {
+      unsigned int held;
+
+      for (held = 0, i = 0; i < N; ++i)
+        if (ctr[i])
+          held += ctr[i]->w.bzDesc;
+      if (held) {
+        printf("seat %u's descriptions, every proof failing, held %u times: FAIL\n", BzSeat, held);
+        exitCode = 1;
+      }
+    }
+    /* -b 524288: an older sign part refused at its signer's high water */
+    if (Byz & 524288) {
+      printf("-b 524288: INITIALs sent as an older sign part %u, refused below the signer's high water %u\n",
+             wtot.byzOld, tot.offsetReplay);
+      if (!wtot.byzOld || !tot.offsetReplay) {
+        printf("-b 524288: %s: the arm did not run, FAIL\n",
+               !wtot.byzOld ? "no INITIAL sent as an older sign part" : "none refused at its signer's high water");
+        exitCode = 1;
+      } else if (tot.offsetReplay > wtot.byzOld) {
+        printf("-b 524288: more refused below a signer's high water than it sent: FAIL\n");
+        exitCode = 1;
+      }
+    }
     if ((Byz & 65536) && !wtot.legReplaced) {
       printf("-b 65536: no sign part on a recover leg under its (initial, v) replaced one held under another apex (X %d): the arm did not run\n", (int)RelX - 1);
       exitCode = 1;
     }
+    /* -b 1048576: a data part beside its noop or rotation asked of a
+     * record that holds that member with none */
+    if (Byz & 1048576) {
+      printf("-b 1048576: data parts asked of a record holding their member with none: %u\n", wtot.recDataNone);
+      if (!wtot.recDataNone) {
+        printf("-b 1048576: none reached a record: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    /* -b 512 with scenes and -q: seat N-1's position live, a recover leg
+     * fed its INITIAL under the value a bit off beside the held unit and
+     * the description, then the unit's copy meets it there; without -q
+     * that position a record, the INITIAL refused at it, the record
+     * holding another value for X */
+    if ((Byz & 512) && NScenes && CutAgr) {
+      printf("-b 512: a unit's copies at a recover leg fed its INITIAL under another value: %u\n", wtot.legUnderOther);
+      if (!wtot.legUnderOther) {
+        printf("-b 512: no copy met such a leg: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    if ((Byz & 512) && NScenes && !CutAgr) {
+      printf("-b 512: recover legs' INITIALs refused at a record holding another value for their X: %u\n", wtot.recValOther);
+      if (!wtot.recValOther) {
+        printf("-b 512: none reached such a record: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    /* -b 65536 with scenes: the fold's search of the exchange store meets
+     * the noop first; with -O b:s, the reports' search, the Byzantine
+     * seat's leaf below the others' */
+    if (Byz & 65536) {
+      printf("-b 65536: searches past a part under another apex: the fold's %u, the reports' %u\n",
+             wtot.searchOther[0], wtot.searchOther[1]);
+      if (NScenes && !wtot.searchOther[BzPick ? 1 : 0]) {
+        printf("-b 65536: the %s search never met the noop: the arm did not run, FAIL\n", BzPick ? "reports'" : "fold's");
+        exitCode = 1;
+      }
+    }
+    /* -b 65536 with -O E: the scenes hold the member its noop is of */
+    for (i = 0; (Byz & 65536) && i < NScenes; ++i)
+      if (Scenes[i].x != AC_SEATS && Scenes[i].x + 1 != RelX) {
+        printf("-b 65536: a scene holds member %u's parts, the noop is member %d's: the arm did not run, FAIL\n",
+               Scenes[i].x, (int)RelX - 1);
+        exitCode = 1;
+        break;
+      }
     if ((Byz & 2048) && LapseAt && !(wtot.unprovedAt & 8)) {
       /* its recover legs toward seats 0 and 1, its parts of the member
        * withheld there, run to their count with the member kept short:
@@ -5598,6 +7517,21 @@ deal:
         printf("loss declared in bursts and no train was evicted and no decode used parity: the detector is blind, FAIL\n");
         exitCode = 1;
       }
+      /* -L :n: every seat's ingress table n entries, so the others'
+       * churn evicts a train in flight: the framer's notification
+       * reached the counters, a unit's among them, each charged to the
+       * seat that sent it */
+      if (IgrTable) {
+        unsigned int lossBy;
+
+        for (lossBy = 0, i = 0; i < N; ++i)
+          lossBy += attr[i].loss;
+        if (!tot.loss || !tot.lossUnit || lossBy != tot.loss) {
+          printf("-L :%u: trains in flight evicted %u, units %u, charged to their senders %u: FAIL\n",
+                 IgrTable, tot.loss, tot.lossUnit, lossBy);
+          exitCode = 1;
+        }
+      }
       if ((Lag > Patience || Dead) && !lagZero) {
         printf("seat %u held past patience and no report entered 0 for it: the detector is blind, FAIL\n", N - 1);
         exitCode = 1;
@@ -5627,8 +7561,9 @@ deal:
       /* the split, held past patience, keeps one agreement's first
        * phase from deciding (the head comment: at -P 1 every run stops
        * at the ceiling), so some seat's decision in it fell past round
-       * 3 */
-      if (SplitK && SplitM > Patience && roundMost <= 3) {
+       * 3; a group of N - t, k at t or below or at N - t or above, is a
+       * sample of its own that decides in the first phase */
+      if (SplitK && SplitM > Patience && SplitK > MaxByz && N - SplitK > MaxByz && roundMost <= 3) {
         printf("a split agreement and every decision at round 3: the detector is blind, FAIL\n");
         exitCode = 1;
       }
@@ -5644,18 +7579,20 @@ deal:
         exitCode = 1;
       }
       /* under -E the seats that never call propose nothing past their
-       * count and launch on the callers' rows */
-      if (lossless && otherRows && !StopAt) {
+       * count and launch on the callers' rows; under -Z the paused seats
+       * propose nothing for the pause */
+      if (lossless && otherRows && !StopAt && !PauseLen) {
         printf("%u positions launched on another seat's rows at seats that propose at every fold: FAIL\n", otherRows);
         exitCode = 1;
       }
-      /* the harness's ground truth, never a seat's: seat N-1 folded a
-       * position every other correct seat had let go of the machines of
-       * before its return, so no row of it was live to carry seat N-1 and
-       * it folded on what the ring held */
+      /* the harness's ground truth, never a seat's: seat N-1 folded, after
+       * its return, a position every other correct seat had let go of the
+       * machines of before it, so no row of it was live to carry seat N-1
+       * and it folded on what the ring held.  One it folded before a cut
+       * that began past the go (-y) is not behind */
       behind = 0;
-      for (k = 0; BackMs && k < Count && k < Slots; ++k) {
-        if (!FoldMs[(N - 1) * Slots + k])
+      for (k = 0; BackMs && k < Slots; ++k) {
+        if (!FoldMs[(N - 1) * Slots + k] || FoldMs[(N - 1) * Slots + k] < BackMs)
           continue;
         for (i = 0; i < N - 1 && ((Byz && i == BzSeat) || (LeftMs[i * Slots + k] && LeftMs[i * Slots + k] <= BackMs)); ++i)
           ;
@@ -5731,7 +7668,7 @@ deal:
        * honest seats' timing, and its INITIAL is its own and may be
        * late like any seat's.  Every count is in its row of the table,
        * summed over the seats that counted it */
-      if ((Byz & 26239) && !wtot.byz) {
+      if ((Byz & 1336959) && !wtot.byz) {
         printf("seat %u rewrote no tag or part: the arm did not fire, FAIL\n", BzSeat);
         exitCode = 1;
       }
@@ -5764,9 +7701,25 @@ deal:
       }
       /* hostile bytes under its own key: every part so sent refused at
        * a gate and counted to it, and no honest seat's part refused */
-      if ((Byz & 8248) && !(attr[BzSeat].unitBad[AC_UNIT_LEN] + attr[BzSeat].unitBad[AC_UNIT_SIG]
+      if ((Byz & 270392) && !(attr[BzSeat].unitBad[AC_UNIT_LEN] + attr[BzSeat].unitBad[AC_UNIT_SIG]
                           + attr[BzSeat].unitBad[AC_UNIT_SSS] + attr[BzSeat].unitBad[AC_UNIT_RSEC])) {
         printf("seat %u sent hostile parts and none was refused: the gates are blind, FAIL\n", BzSeat);
+        exitCode = 1;
+      }
+      /* -b 8: half its sign parts with the signature's count byte off,
+       * refused by the structure before any value is computed; the
+       * signature half alone would pass the sum above */
+      if ((Byz & 8) && !wtot.sigShape) {
+        printf("seat %u sent sign parts whose signature is no structure and none was refused by it: FAIL\n", BzSeat);
+        exitCode = 1;
+      }
+      /* -b 8192: its data parts in a sign part's place refused where
+       * none rides beside, and a second ahead of the sign part unlike
+       * the first, each counted under it (a shard ahead alone is every
+       * seat's, honest ones' too, so it names no sender) */
+      if ((Byz & 8192) && (!attr[BzSeat].unitBad[AC_UNIT_LEN] || !attr[BzSeat].shardOther)) {
+        printf("seat %u's data parts in a sign part's place: %u refused as none beside, %u a second ahead unlike the first: FAIL\n",
+               BzSeat, attr[BzSeat].unitBad[AC_UNIT_LEN], attr[BzSeat].shardOther);
         exitCode = 1;
       }
       if ((Byz & 256) && (!attr[BzSeat].malformed || !attr[BzSeat].notInitiator)) {
@@ -5774,6 +7727,16 @@ deal:
                BzSeat, attr[BzSeat].malformed, attr[BzSeat].notInitiator);
         exitCode = 1;
       }
+      /* and each receiver counted every one the library took, under
+       * the counter its shape is for: the parse refuses them before it
+       * reads any state, so what arrived is what is counted */
+      for (i = 0; (Byz & 256) && i < N; ++i)
+        if (i != BzSeat && ctr[i] && (ctr[i]->w.byzMal != ctr[i]->sc[BzSeat].malformed
+                                      || ctr[i]->w.byzNotInit != ctr[i]->sc[BzSeat].notInitiator)) {
+          printf("seat %u took %u of seat %u's rewritten tags for malformed and counted %u, %u for not their initiator's and counted %u: FAIL\n",
+                 i, ctr[i]->w.byzMal, BzSeat, ctr[i]->sc[BzSeat].malformed, ctr[i]->w.byzNotInit, ctr[i]->sc[BzSeat].notInitiator);
+          exitCode = 1;
+        }
       if ((Byz & 1024) && !attr[BzSeat].noInstance) {
         printf("seat %u sent rows of broadcasts their receivers had not begun and the counters attribute it no row without an instance: FAIL\n",
                BzSeat);
@@ -5788,8 +7751,21 @@ deal:
         printf("seat %u sent hostile descriptions and none was refused: the check is blind, FAIL\n", BzSeat);
         exitCode = 1;
       }
+      /* and by which checks, each counted: the bitmap's and the count's
+       * read the description alone; the subset's and a member's value's
+       * only where the returner holds them as one lands, so those are
+       * shown, not judged */
+      if (Byz & 64) {
+        printf("seat %u's hostile descriptions refused by bits past n %s, the length %s, another subset %s, a member's value %s\n",
+               BzSeat, wtot.descAt & 1 ? "yes" : "no", wtot.descAt & 2 ? "yes" : "no", wtot.descAt & 4 ? "yes" : "no",
+               wtot.descAt & 8 ? "yes" : "no");
+        if ((wtot.descAt & 3) != 3) {
+          printf("seat %u's descriptions with bits past n or of the wrong length not all refused and counted: FAIL\n", BzSeat);
+          exitCode = 1;
+        }
+      }
       for (i = 0; i < N; ++i)
-        if (Byz && i != BzSeat && attr[i].unitBad[AC_UNIT_LEN] + attr[i].unitBad[AC_UNIT_SIG] + attr[i].unitBad[AC_UNIT_SSS] + attr[i].unitBad[AC_UNIT_RSEC]) {
+        if (Byz && i != BzSeat && !(Fault && i == N - 1) && attr[i].unitBad[AC_UNIT_LEN] + attr[i].unitBad[AC_UNIT_SIG] + attr[i].unitBad[AC_UNIT_SSS] + attr[i].unitBad[AC_UNIT_RSEC]) {
           printf("seat %u is honest and %u of its parts were refused: FAIL\n", i,
                  attr[i].unitBad[AC_UNIT_LEN] + attr[i].unitBad[AC_UNIT_SIG] + attr[i].unitBad[AC_UNIT_SSS] + attr[i].unitBad[AC_UNIT_RSEC]);
           exitCode = 1;
@@ -5811,6 +7787,30 @@ deal:
         printf("a retention of %lu bytes was declared and no record was let go: the arm did not run, FAIL\n", Retention);
         exitCode = 1;
       }
+      /* -M :start: seat N-1's first record at start, the retention
+       * wrapping after it, its next record from the retention's start:
+       * its first copy, of that one, walks the first record to the
+       * wrap, where the step to the start decides; in a ring laid from
+       * 0 the first copy's tail is behind its head and the walk steps
+       * nowhere */
+      if (RingEnd && (!ctr[N - 1] || !ctr[N - 1]->w.ringPlaced)) {
+        printf("seat %u's first record placed %lu bytes short of the retention's end: no, the arm did not run, FAIL\n",
+               N - 1, RingEnd - 1);
+        exitCode = 1;
+      } else if (RingEnd)
+        printf("seat %u's first record placed %lu bytes short of the retention's end: yes\n", N - 1, RingEnd - 1);
+      if (RingStart) {
+        printf("seat %u's first record placed at %lu: %s; its first copy's room walk stepped to the retention's start where the step decides: %u\n",
+               N - 1, RingStart, ctr[N - 1] && ctr[N - 1]->w.ringPlaced ? "yes" : "no", ctr[N - 1] ? ctr[N - 1]->w.walkWrap : 0);
+        if (!ctr[N - 1] || !ctr[N - 1]->w.ringPlaced) {
+          printf("the first record does not fit between the start and the retention's end: the arm did not run, FAIL\n");
+          exitCode = 1;
+        } else if (ctr[N - 1]->w.walkWrap != 1) {
+          printf("placed, and its first copy did not step there once: a next record longer than the start lets the first go"
+                 " before any copy (the ring empty, laid again from 0), or no copy came: the arm did not run, FAIL\n");
+          exitCode = 1;
+        }
+      }
     }
     /* what a correct run leaves at zero: the faults, by the row of the
      * seat they are counted to, every honest seat's row at zero, and
@@ -5830,39 +7830,88 @@ deal:
          * successor's key, refused past the signature */
         if (!AC_FAULT_OWNAPEX(Fault) || i != N - 1)
           faults += attr[i].secondApex + ((Byz & 65536) && i + 1 == RelX ? 0 : attr[i].signReplaced);
-        if (!(Byz & 256) || i != BzSeat)
+        /* -b 256's tag shapes, -b 64's description past every bit and
+         * value, refused at the tag, and -b 131072's padded echoes */
+        if (!(Byz & (320 | 131072)) || i != BzSeat)
           faults += attr[i].malformed + attr[i].notInitiator;
-        /* -f 11, -f 12: the dealer's spent slot, refused, is its own */
-        if (Fault != AC_FAULT_REUSE || i != N - 1)
+        /* -f 11, -f 12: the dealer's spent slot, refused, is its own;
+         * -f 16: so is its second rotation's slot 0 */
+        if ((Fault != AC_FAULT_REUSE && Fault != AC_FAULT_BOOK) || i != N - 1)
           faults += attr[i].slotReused;
-        if (Fault != AC_FAULT_BELOW || i != N - 1)
+        /* and -b 524288's older sign part, counted under its signer */
+        if ((Fault != AC_FAULT_BELOW || i != N - 1) && !(Byz & 524288))
           faults += attr[i].offsetReplay;
         /* a signing fault's copy refused at seat 0 on its value is the
          * dealer's, as one refused at its signature gate is; so is a
          * sign part -b 8 flipped in its offset or hashes, refused on
-         * its value before its signature is read, and a part -b 512's
-         * seat carries beside its INITIAL under another value */
-        if (((!AC_FAULT_SIGNING(Fault) && Fault != AC_FAULT_POOLS) || i != N - 1) && (!(Byz & 520) || i != BzSeat))
+         * its value before its signature is read, a part -b 512's
+         * seat carries beside its INITIAL under another value, a
+         * sign part -b 32 cut by the end's byte, whose shape is then the
+         * value without the end, and -b 65536's noop where the leg's
+         * INITIAL came first, not under the value it must have */
+        if (((!AC_FAULT_SIGNING(Fault) && Fault != AC_FAULT_POOLS) || i != N - 1) && (!(Byz & (66088 | 524288)) || i != BzSeat))
           faults += attr[i].partOther;
         if (!(Byz & 64) || i != BzSeat)
           faults += attr[i].rcvRefused;
         /* and -f 13's: the first value's INITIAL at seat t holding the
-         * second's sign part */
-        if ((!(Byz & (516 | 65536)) || i != BzSeat) && (Fault != AC_FAULT_POOLS || i != N - 1))
+         * second's sign part; and -b 524288's at N-2, its leg's older
+         * INITIAL where the unit is held */
+        if ((!((Byz & (516 | 65536)) || ((Byz & 524288) && BzSeat != N - 1)) || i != BzSeat) && (Fault != AC_FAULT_POOLS || i != N - 1))
           faults += attr[i].initOther;
       }
-      /* -O m: seat N-1's memory counters are its refusals; every other
+      /* -O m: its seat's memory counters are its refusals; every other
        * seat's stay at zero */
       malNamed = named;
-      if (faults || (tot.malformed - named && !(Byz & 16384)) || tot.qDrop - (MemOnce && ctr[N - 1] ? ctr[N - 1]->c.qDrop : 0)
-       || tot.aheadMem - (MemOnce && ctr[N - 1] ? ctr[N - 1]->c.aheadMem : 0)
-       || (tot.asmAlloc - (MemOnce && ctr[N - 1] ? ctr[N - 1]->c.asmAlloc : 0) && !Refuse) || tot.proposeLong
-       || (!Byz && (tot.notInitiator || (Fault != AC_FAULT_REUSE && tot.slotReused) || (Fault != AC_FAULT_BELOW && tot.offsetReplay)
+      if (faults || (tot.malformed - named && !(Byz & 16384)) || tot.qDrop - (MemOnce && ctr[MemSeat] ? ctr[MemSeat]->c.qDrop : 0)
+       || tot.aheadMem - (MemOnce && ctr[MemSeat] ? ctr[MemSeat]->c.aheadMem : 0)
+       || (tot.asmAlloc - (MemOnce && ctr[MemSeat] ? ctr[MemSeat]->c.asmAlloc : 0) && !Refuse)
+       || tot.proposeLong - ((LongAt || HufShort) && ctr[N - 1] ? ctr[N - 1]->c.proposeLong : 0)
+       || (!Byz && (tot.notInitiator || (Fault != AC_FAULT_REUSE && tot.slotReused - (Fault == AC_FAULT_BOOK ? attr[N - 1].slotReused : 0)) || (Fault != AC_FAULT_BELOW && tot.offsetReplay)
                    || tot.secondApex - (AC_FAULT_OWNAPEX(Fault) ? attr[N - 1].secondApex : 0)
                    || tot.signReplaced - (AC_FAULT_OWNAPEX(Fault) ? attr[N - 1].signReplaced : 0)
                    || tot.initOther - (Fault == AC_FAULT_POOLS ? attr[N - 1].initOther : 0)))) {
         printf("a counter a correct run leaves at zero is not (the faults by seat, malformed, qDrop, held rows refused by memory,"
                " assembly unallocated, proposals past the bound): FAIL\n");
+        exitCode = 1;
+      }
+      /* -e :p: the end called inside seat N-1's ask, once; that the
+       * message it then gave was let go is the queue's judge */
+      if (EndInAsk && (!ctr[N - 1] || ctr[N - 1]->w.endInAsk != 1)) {
+        printf("-e :p: seat %u's end inside its ask called %u times, not once: FAIL\n",
+               N - 1, ctr[N - 1] ? ctr[N - 1]->w.endInAsk : 0);
+        exitCode = 1;
+      }
+      /* -I :s: -C with -U holds seat N-1 alone short of a member's sign
+       * part, and -A below the cut lets its agreement go unfolded: the
+       * played-back rows of the others' value broadcasts there are
+       * counted stopped at seat N-1, and at no seat that folded */
+      if (OlderStopped) {
+        unsigned int o;
+
+        for (o = 0, i = 0; i < N - 1; ++i)
+          o += ctr[i] ? ctr[i]->w.stoppedUnfolded : 0;
+        printf("-I :s: rows counted stopped at a position let go unfolded: %u at seat %u, %u at the others: %s\n",
+               ctr[N - 1] ? ctr[N - 1]->w.stoppedUnfolded : 0, N - 1, o,
+               !ctr[N - 1] || !ctr[N - 1]->w.stoppedUnfolded || o ? "FAIL" : "ok");
+        if (!ctr[N - 1] || !ctr[N - 1]->w.stoppedUnfolded || o)
+          exitCode = 1;
+      }
+      /* -u :k: the one length past the bound, refused at seat N-1, and
+       * the message asked again and agreed */
+      if (HufShort && (!ctr[N - 1] || ctr[N - 1]->c.proposeLong != 1 || !ctr[N - 1]->w.agreed)) {
+        printf("-O h:%u: seat %u's proposal given no room for its stream refused %u times, its messages agreed %u: FAIL\n",
+               HufShort, N - 1, ctr[N - 1] ? ctr[N - 1]->c.proposeLong : 0, ctr[N - 1] ? ctr[N - 1]->w.agreed : 0);
+        exitCode = 1;
+      }
+      if ((QuietLeg || QuietAsk) && !Quieted) {
+        printf("-O Q: seat %u quiet inside its %s: %s: FAIL\n", N - 1,
+               QuietLeg == 2 ? "next send, its own leg abandoned" : QuietLeg ? "trace callback at its own leg's abandon" : "ask",
+               QuietTaken ? "taken, and the seat ended on its own" : "not taken");
+        exitCode = 1;
+      }
+      if (LongAt && (!ctr[N - 1] || ctr[N - 1]->c.proposeLong != 1 || !ctr[N - 1]->w.agreed)) {
+        printf("-u :%u: seat %u's message asked answered past the bound once, refused %u times, its messages agreed %u: FAIL\n",
+               LongAt, N - 1, ctr[N - 1] ? ctr[N - 1]->c.proposeLong : 0, ctr[N - 1] ? ctr[N - 1]->w.agreed : 0);
         exitCode = 1;
       }
     }
@@ -5873,8 +7922,8 @@ deal:
       if (tot.unitBad[i] && !(Fault == AC_FAULT_GEOM && i == AC_UNIT_SSS)
        && !(AC_FAULT_SIGNING(Fault) && i == AC_UNIT_SIG && tot.unitBad[i] == sigAt0)
        && !(Fault == AC_FAULT_POOLS && i == AC_UNIT_RSEC && tot.unitBad[i] == attr[N - 1].unitBad[i])
-       && !((Byz & 8248) && i != AC_UNIT_MEM && tot.unitBad[i] == attr[BzSeat].unitBad[i])
-       && !(MemOnce && i == AC_UNIT_MEM && ctr[N - 1] && tot.unitBad[i] == ctr[N - 1]->c.unitBad[i])) {
+       && !((Byz & (8248 | 262144 | 524288 | 1048576)) && i != AC_UNIT_MEM && tot.unitBad[i] == attr[BzSeat].unitBad[i])
+       && !(MemOnce && i == AC_UNIT_MEM && ctr[MemSeat] && tot.unitBad[i] == ctr[MemSeat]->c.unitBad[i])) {
         printf("unit refused at gate %u, %u times, not the arm's fault: FAIL\n", i, tot.unitBad[i]);
         exitCode = 1;
       }
@@ -5885,40 +7934,146 @@ deal:
     /* -O: the refusal reached a position's end, and every member it
      * kept there was reported with its message (the uniformity above
      * says the same bytes as the others) */
-    if (Refuse && (!tot.asmAlloc || !tot.keptMembers || tot.keptPassed != tot.keptMembers || tot.keptNow)) {
+    if (Refuse && !RefuseEver && (!tot.asmAlloc || !tot.keptMembers || tot.keptPassed != tot.keptMembers || tot.keptNow)) {
       printf("the refused search %s: FAIL\n",
              !tot.asmAlloc ? "was never refused: the arm did not run"
              : !tot.keptMembers ? "kept no member past its position's end"
              : "left a member it kept without its message");
       exitCode = 1;
     }
-    /* -O m: the sites seat N-1's memory refused, each once, by path; what
+    /* -O S: at its stop seat N-1 still holds the member kept and
+     * unreported, and says so (keptNow); every other seat reported it */
+    if (RefuseEver && (!Stranded || !ctr[N - 1] || !ctr[N - 1]->c.asmAlloc || ctr[N - 1]->c.keptNow != 1
+     || tot.keptNow != 1 || tot.keptPassed != tot.keptMembers - 1)) {
+      printf("seat %u's memory refused member %u's search past its keeping: %s: FAIL\n", N - 1, Refuse - 1,
+             !Stranded ? "it was not stranded, the arm did not run"
+             : !ctr[N - 1] || !ctr[N - 1]->c.asmAlloc ? "never refused"
+             : "its counters at the stop do not say one member kept unreported");
+      exitCode = 1;
+    }
+    /* -O m: the sites its seat's memory refused (N-1, or -O w's), each once, by path; what
      * else the run is judged by is unchanged: every refusal recovered */
     if (MemOnce) {
-      const char *const memName[AC_MEM_PATHS] = {"reply budget", "hand-back queue", "unit", "launch", "rotation",
-                                                 "noop", "distribution", "row", "row ahead", "own", "search"};
+      const char *const memName[AC_MEM_MAKE] = {"reply budget", "hand-back queue", "unit", "launch", "rotation",
+                                                "noop", "distribution", "row", "row ahead", "own", "search", "put"};
       unsigned int pth;
       unsigned int bit;
       unsigned int sites;
+      unsigned int at[AC_MEM_PATHS];
 
-      printf("memory refused at seat %u, each site once:", N - 1);
-      for (sites = 0, pth = 0; pth < AC_MEM_PATHS; ++pth) {
-        for (k = 0, bit = 0; ctr[N - 1] && bit < 32; ++bit)
-          k += (ctr[N - 1]->w.memDone[pth] >> bit) & 1;
-        sites += k;
-        printf(" %s %u", memName[pth], k);
+      /* -O m:p:k: the one site its path's count, every other marked */
+      memset(at, 0, sizeof (at));
+      if (MemSite) {
+        sites = at[MemPath] = ctr[MemSeat] && (ctr[MemSeat]->w.memDone[MemPath] >> (MemSite - 1) & 1);
+        /* -O m:p:k:r: and refused again at each reach of r after it */
+        if (sites && MemAgain)
+          at[MemPath] += MemAgain - ctr[MemSeat]->w.memAgainLeft;
+        printf("memory refused at seat %u, %s site %u alone: %s", MemSeat, memName[MemPath], MemSite - 1,
+               sites ? "reached" : "never reached");
+        if (MemAgain)
+          printf(", refused %u times of %u", at[MemPath], 1 + MemAgain);
+        printf("\n");
+      } else {
+        printf("memory refused at seat %u, each site once:", MemSeat);
+        for (sites = 0, pth = 0; pth < AC_MEM_MAKE; ++pth) {
+          for (k = 0, bit = 0; ctr[MemSeat] && bit < 32; ++bit)
+            k += (ctr[MemSeat]->w.memDone[pth] >> bit) & 1;
+          sites += at[pth] = k;
+          printf(" %s %u", memName[pth], k);
+        }
+        printf("\n");
       }
-      printf("\n");
       if (!sites) {
-        printf("seat %u's memory refused no site: the arm did not run, FAIL\n", N - 1);
+        printf("seat %u's memory refused no site: the arm did not run, FAIL\n", MemSeat);
+        exitCode = 1;
+      }
+      /* a unit's part refused at a site is one counted, whatever site
+       * refused it, and so is a row held ahead: a refusal not taken as
+       * this seat's memory is not counted as it */
+      if (ctr[MemSeat] && (at[AC_MEM_UNIT] != ctr[MemSeat]->c.unitBad[AC_UNIT_MEM] || at[AC_MEM_AHEAD] != ctr[MemSeat]->c.aheadMem
+                      || at[AC_MEM_PUT] != ctr[MemSeat]->c.frmRefused)) {
+        printf("seat %u: unit sites refused %u, counted %u; ahead %u, counted %u; put %u, counted %u: FAIL\n", MemSeat,
+               at[AC_MEM_UNIT], ctr[MemSeat]->c.unitBad[AC_UNIT_MEM], at[AC_MEM_AHEAD], ctr[MemSeat]->c.aheadMem,
+               at[AC_MEM_PUT], ctr[MemSeat]->c.frmRefused);
         exitCode = 1;
       }
     }
-    /* -8: a send in hand at seat 0 dropped, its record let go under it */
-    if (HoldKept) {
+    /* -O i: seat N-1's go refused at each framer, then gone, and the
+     * run judged as any */
+    if (MemMake && (!ctr[N - 1] || ctr[N - 1]->w.goRefused != 2 || ctr[N - 1]->w.memDone[AC_MEM_GO] != 3)) {
+      printf("seat %u's go refused %u times, at the framers 0x%lx: FAIL\n", N - 1,
+             ctr[N - 1] ? ctr[N - 1]->w.goRefused : 0, ctr[N - 1] ? ctr[N - 1]->w.memDone[AC_MEM_GO] : 0UL);
+      exitCode = 1;
+    } else if (MemMake)
+      printf("seat %u's go refused at each framer, then gone: ok\n", N - 1);
+    /* -8: a send in hand at seat 0 dropped, its record let go under it;
+     * -O H: or the framer held between passes, its record kept under it */
+    if (HoldKept && HoldIdle) {
+      printf("seat 0's sends in hand dropped, their record let go: %u; kept positions its send in hand alone kept: %u calls\n",
+             HeldGone, KeptInHand);
+      if (!HeldGone && !KeptInHand) {
+        printf("seat 0's held send met neither: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+      if (HoldLast) {
+        printf("of those, its held message alone, the send's last: %u calls\n", KeptInHeld);
+        if (!KeptInHeld) {
+          printf("no kept position its held message alone kept: the arm did not run, FAIL\n");
+          exitCode = 1;
+        }
+      }
+    } else if (HoldKept) {
       printf("seat 0's sends in hand dropped, their record let go: %u\n", HeldGone);
       if (!HeldGone) {
         printf("no send of seat 0's dropped under its record's letting go: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    /* -O D: seat N-1's own rows, held past its agreement's abandon, met
+     * there unfolded */
+    if (RowsHeld) {
+      printf("-O D: seat %u's own rows met at its abandoned, unfolded position: %u\n", N - 1,
+             ctr[N - 1] ? ctr[N - 1]->w.stoppedOwn : 0);
+      if (!ctr[N - 1] || !ctr[N - 1]->w.stoppedOwn) {
+        printf("-O D: none met: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    /* -O G: the replies held, and a leg freed owing a ready */
+    if (ReplyHeld) {
+      printf("-O G: seat %u's replies owed by legs freed for their re-make: %u, a ready among them: %u\n", ReplySeat,
+             ctr[ReplySeat] ? ctr[ReplySeat]->w.replyFreed : 0, ctr[ReplySeat] ? ctr[ReplySeat]->w.replyReady : 0);
+      if (!ctr[ReplySeat] || !ctr[ReplySeat]->w.replyReady) {
+        printf("-O G: no leg freed with a ready owed, which a fresh machine cannot hold: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    /* -O L: the let-go held, and a recover leg's INITIAL met there */
+    if (LetGo) {
+      printf("-O L: seat %u's let-gos deferred %u; recover legs' INITIALs at their machines at their count, folded, the agreement held %u\n",
+             N - 1, ctr[N - 1] ? ctr[N - 1]->w.letGoWaits : 0, ctr[N - 1] ? ctr[N - 1]->w.rcvAgainHeld : 0);
+      if (!ctr[N - 1] || !ctr[N - 1]->w.letGoWaits || !ctr[N - 1]->w.rcvAgainHeld) {
+        printf("-O L: no INITIAL met a held agreement: the arm did not run, FAIL\n");
+        exitCode = 1;
+      }
+    }
+    /* -O E: each scene held, released, fed, and its proof said in order */
+    for (i = 0; i < NScenes; ++i) {
+      struct scene *sc;
+
+      sc = Scenes + i;
+      printf("-O E %u: datagrams to seat %u held %u, fed %u, not held %u, trains not followed (all scenes) %u; released at position %u by seat %u's \"%s\"",
+             i + 1, sc->to, sc->held, sc->fed, sc->over, ScTagOver, sc->at, sc->by, sc->ev);
+      if (*sc->st)
+        printf("; from seat %u's \"%s\": %s", sc->stBy, sc->st, sc->started ? "said" : "never");
+      if (*sc->proof)
+        printf("; then \"%s\" there: %s", sc->proof, sc->proved == 1 ? "said" : sc->proved ? "the position left first" : "never");
+      printf("\n");
+      /* a scene with a start may meet an empty window: it is judged
+       * started and released, and some of what it held fed */
+      if ((!sc->held && !*sc->st) || !sc->started || !sc->go || (sc->held && !sc->fed)
+       || (*sc->proof && sc->proved != 1) || ScTagOver) {
+        printf("-O E %u: the scene did not run: FAIL\n", i + 1);
         exitCode = 1;
       }
     }
@@ -5949,6 +8104,18 @@ deal:
       if (tot.descAlone < 2) {
         printf("%s: the arm did not run, FAIL\n", tot.descAlone ? "the first cut, the record said it once: not again when asked again"
                : "no record with nothing to carry was asked");
+        exitCode = 1;
+      }
+    }
+    /* -0: a description owed when its record was let go goes with it */
+    if (DescWait) {
+      printf("descriptions owed when their record was let go: %u; seat 1 said %u alone, %u before the wait\n",
+             wtot.descGone, ctr[1] ? ctr[1]->c.descAlone : 0, DescWait);
+      if (!wtot.descGone) {
+        printf("no record was let go under a description owed: the arm did not run, FAIL\n");
+        exitCode = 1;
+      } else if (!ctr[1] || ctr[1]->c.descAlone != DescWait) {
+        printf("seat 1 said a description its record's letting go took: FAIL\n");
         exitCode = 1;
       }
     }
@@ -5991,10 +8158,54 @@ deal:
      * value's (initial, v) held, are dealt the first's unit at every
      * sweep, and once the first is accepted there, that value alone
      * judges it: held, and exchanged */
-    if (Fault == AC_FAULT_POOLS && (!wtot.faultDealt || !attr[N - 1].signReplaced || wtot.heldOther < MaxByz)) {
+    if (Fault == AC_FAULT_POOLS && (!wtot.faultDealt || (!PoolHold && !attr[N - 1].signReplaced) || wtot.heldOther < MaxByz
+                                    || (PoolHold && (!ctr[N - 1] || !ctr[N - 1]->w.poolHeld)))) {
       printf("the second value %s: the arm did not run\n",
-             !wtot.faultDealt ? "was never dealt" : !attr[N - 1].signReplaced ? "replaced no sign part held ahead of its (initial, v)"
-             : "left a seat holding its (initial, v) without the first's unit once the first was accepted");
+             !wtot.faultDealt ? "was never dealt"
+             : !PoolHold && !attr[N - 1].signReplaced ? "replaced no sign part held ahead of its (initial, v)"
+             : wtot.heldOther < MaxByz ? "left a seat holding its (initial, v) without the first's unit once the first was accepted"
+             : "-f 13:h: the dealer dropped nothing to seat t");
+      exitCode = 1;
+    }
+    /* and a seat holding the second's (initial, v) echoes nothing of
+     * it, nor does any correct seat, nor exchanges under it; the
+     * seats below t exchanging the first's unit there are shown, not
+     * judged: a leg starts only where X is in the position's subset,
+     * which a dealer whose broadcast completes late may not be */
+    if (Fault == AC_FAULT_POOLS) {
+      unsigned int echo;
+
+      for (echo = 0, i = 0; i < N - 1; ++i)
+        if (ctr[i])
+          echo += ctr[i]->w.poolEcho;
+      printf("the second value at position %u: %u ECHOs, READYs or legs under it by correct seats; exchange legs of X"
+             " there below t:", PoolAt, echo);
+      for (i = 0; i < MaxByz; ++i)
+        printf(" %u", ctr[i] ? ctr[i]->w.poolLeg : 0);
+      printf("\n");
+      if (!PoolAt || echo) {
+        printf("the second value: %s, %u ECHOs, READYs or legs under it by correct seats: FAIL\n",
+               PoolAt ? "seen at its position" : "never seen dealt", echo);
+        exitCode = 1;
+      }
+    }
+    /* -f 16: a seat meets a sweep's copy of the second rotation at its
+     * position, live there, past a later fold that took the dealer: the
+     * slot's rule holds no longer (the high water stands at the later
+     * position), and the book refuses it, the successor it installed
+     * another */
+    /* -f 17: the rotation the seats folded, presented again at the
+     * first payload's place: the same value at its slot, the successor
+     * the book installed, so accepted as the value presented again */
+    if (Fault == AC_FAULT_AGAIN && (!wtot.faultDealt || !wtot.hwAgain)) {
+      printf("the rotation presented again %s: the arm did not run\n",
+             !wtot.faultDealt ? "was never signed" : "was folded as a member at no seat");
+      exitCode = 1;
+    } else if (Fault == AC_FAULT_AGAIN)
+      printf("the rotation presented again, folded as its signer's value at the high water: %u seats' folds\n", wtot.hwAgain);
+    if (Fault == AC_FAULT_BOOK && (!wtot.faultDealt || !wtot.booked)) {
+      printf("the second rotation %s: the arm did not run\n",
+             !wtot.faultDealt ? "was never signed" : "reached no seat's book");
       exitCode = 1;
     }
     if (AC_FAULT_SIGNING(Fault) && !wtot.faultDealt) {
@@ -6086,7 +8297,7 @@ deal:
            "igrLate igrMsg  igrDcd  igrEvict\n");
     egrMsg = 0;
     igrMsg = 0;
-    igrRefused = igrUnmarked = igrMarkAgain = 0;
+    igrRefused = igrUnmarked = igrMarkAgain = igrDupAll = 0;
     igrHash = 0;
     egrFrg = 0;
     igrFrg = 0;
@@ -6105,6 +8316,7 @@ deal:
       egrMsg += ec.msg;
       igrMsg += ic.msg;
       igrRefused += ic.refusedMsg;
+      igrDupAll += ic.dup;
       igrUnmarked += ic.unmarked;
       igrMarkAgain += ic.markAgain;
       igrHash += ic.hash;
@@ -6113,10 +8325,10 @@ deal:
       wSent += ctr[i]->w.sent;
       wRecv += ctr[i]->w.recv;
       wUnread += ctr[i]->w.unread;
-      wStressed += ctr[i]->w.stressed;
+      wStressed += ctr[i]->w.stressed + ctr[i]->w.dqLeft;  /* -L's held at the stop: in flight, never sent */
       wRefused += ctr[i]->w.refused;
       wNoBufs += ctr[i]->w.noBufs;
-      if (ctr[i]->c.frmRefused || ctr[i]->w.dqDrop) {
+      if ((ctr[i]->c.frmRefused && !(MemOnce && i == MemSeat)) || ctr[i]->w.dqDrop) {
         printf("seat %u: the loop lost what it held (egress framer %u, -L %u)\n",
                i, ctr[i]->c.frmRefused, ctr[i]->w.dqDrop);
         exitCode = 1;
@@ -6133,9 +8345,22 @@ deal:
             ,ec.msg, ec.frg, ec.full, ec.again, ec.wait / 1000
             ,ic.frg, ic.hash, ctr[i]->c.igrAuth, ic.dup + ic.refused, ic.late
             ,ic.msg, ic.dcd, ic.evict);
-      if ((ic.hash && !(Byz & 16384)) || ic.shape || (ctr[i]->c.igrAuth && !(Byz & 6272))) {
-        printf("seat %u: refused a correct seat's word (gate %u, geometry %u, HMAC %u)\n",
+      /* under -b 128, 2048 or 4096 every proof refused is seat BzSeat's,
+       * and under any -b its re-sends of one tag may differ, so a train
+       * a loss left short is completed from another and fails its proof
+       * there: the HMAC failures counted under any other name are an
+       * honest seat's word refused */
+      if ((ic.hash && !(Byz & 16384)) || ic.shape
+       || ctr[i]->c.igrAuth != (Byz ? ctr[i]->sc[BzSeat].authBad : 0)) {
+        printf("seat %u: refused a correct seat's word (gate %u, geometry %u, HMAC %u",
                i, ic.hash, ic.shape, ctr[i]->c.igrAuth);
+        if (ctr[i]->c.igrAuth) {
+          printf("; by the name it carried:");
+          for (k = 0; k < N; ++k)
+            if (ctr[i]->sc[k].authBad)
+              printf(" seat %u %u", k, ctr[i]->sc[k].authBad);
+        }
+        printf(")\n");
         exitCode = 1;
       }
     }
@@ -6158,6 +8383,16 @@ deal:
      * sends harder than its physics carries, which the counts say.
      * With nothing in flight and nothing lost the counts must reconcile
      * exactly. */
+    {
+      struct dq *q;
+
+      for (ScLeft = 0, q = ScQ; q; q = q->next)
+        ++ScLeft;
+    }
+    wStressed += ScLeft + ScOver;        /* -O E's held at the stop, and not held: the network's */
+    /* -O E's held at the stop and not held were sent, to the network, and
+     * are its, as the declared network's drops are, never sent */
+    wSent -= ScLeft + ScOver;
     dropped = wSent >= wRecv + wUnread ? wSent - wRecv - wUnread : 0;
     printf("datagrams sent %u, received %u, unread at the stop %u, lost in the kernel %u;"
            " dropped by the declared network %u, refused at the send %u; the kernel pushed back %u\n",
@@ -6236,10 +8471,31 @@ deal:
     printf("egress messages %u, ingress messages %u, refused from the tag %u", egrMsg, igrMsg, igrRefused);
     if (wUnread)
       printf(" (a cut: %u datagrams in flight)", wUnread);
-    else if (dropped || wRefused)
+    else if ((dropped || wRefused) && !lossless)
       printf(" (the kernel lost %u datagrams: not reconciled)", dropped + wRefused);
+    else if (dropped || wRefused) {
+      unsigned int lostFrg;
+      unsigned int unitGot;
+
+      /* the kernel's loss on a lossless network, m = 0: each fragment
+       * lost takes at most one message and at most one unit's part, so
+       * what is short is short by at most the fragments lost, and what
+       * is over is over as the lossless identity allows */
+      lostFrg = egrFrg >= igrFrg ? egrFrg - igrFrg : 0;
+      unitGot = tot.inDunit + tot.inXunit + tot.lossUnit + tot.routedUnit;
+      printf(" (the kernel lost %u datagrams, %u fragments: messages %u short, unit parts %u short, each within them",
+             dropped + wRefused, lostFrg, egrMsg > igrMsg + igrRefused + tot.loss ? egrMsg - igrMsg - igrRefused - tot.loss : 0,
+             tot.unitSent > unitGot ? tot.unitSent - unitGot : 0);
+      if (egrFrg < igrFrg
+       || egrMsg > igrMsg + igrRefused + tot.loss + lostFrg || igrMsg + igrRefused + tot.loss > egrMsg + tot.loss + igrUnmarked
+       || tot.unitSent > unitGot + lostFrg || unitGot > tot.unitSent + tot.lossUnit + tot.routedUnit + igrUnmarked) {
+        printf(": MISMATCH");
+        exitCode = 1;
+      }
+      printf(")");
+    }
     else if (lossless && wStressed)
-      printf(" (the bandwidth dropped %u datagrams, a send past -W: not reconciled)", wStressed);
+      printf(" (the bandwidth dropped, or -L or -O E held at the stop, %u datagrams: not reconciled)", wStressed);
     else if (lossless) {
       unsigned int over;
       unsigned int overUnit;
@@ -6256,28 +8512,56 @@ deal:
        * most their count. */
       {
         unsigned int unitGot;
+        unsigned int unitSent;
+        unsigned int merged;
 
         unitGot = tot.inDunit + tot.inXunit + tot.lossUnit + tot.routedUnit;
         igrMsg += igrRefused;
         over = igrMsg + tot.loss - egrMsg;
-        overUnit = unitGot - tot.unitSent;
+        /* -b 524288's INITIALs it sent as sign parts land as unit parts,
+         * those put and not still held or refused at the stop */
+        unitSent = tot.unitSent + (unitGot > tot.unitSent ? unitGot - tot.unitSent < wtot.byzOld
+                                   ? unitGot - tot.unitSent : wtot.byzOld : 0);
+        overUnit = unitGot - unitSent;
+        /* -L: a re-send whose fragments land among its original's, held
+         * apart by the delay, is the same train's (the same tag, the
+         * same bytes): one delivery, its fragments duplicates.  So under
+         * a delay the count may fall short by at most the duplicates */
+        merged = DelayMs && egrMsg > igrMsg + tot.loss && egrMsg - igrMsg - tot.loss <= igrDupAll
+               ? egrMsg - igrMsg - tot.loss : 0;
         printf(" (lossless, m=0: %s with %u notified lost, %u refused unmarked; unit parts %u sent, %u received"
                " + %u notified or of an instance not live there: %s)",
                egrMsg == igrMsg + tot.loss ? "reconciled"
+               : merged ? "reconciled net of re-sends merged with their originals under -L"
                : igrMsg + tot.loss > egrMsg && over <= tot.loss + igrUnmarked
                  ? "reconciled net of a train notified twice or asked again"
                : "MISMATCH",
-               tot.loss, igrUnmarked, tot.unitSent, tot.inDunit + tot.inXunit, tot.lossUnit + tot.routedUnit,
-               tot.unitSent == unitGot ? "ok"
-               : unitGot > tot.unitSent && overUnit <= tot.lossUnit + tot.routedUnit + igrUnmarked ? "ok net of it"
+               tot.loss, igrUnmarked, unitSent, tot.inDunit + tot.inXunit, tot.lossUnit + tot.routedUnit,
+               unitSent == unitGot ? "ok"
+               : unitGot < unitSent && unitGot + merged >= unitSent ? "ok net of the merged"
+               : unitGot > unitSent && overUnit <= tot.lossUnit + tot.routedUnit + igrUnmarked ? "ok net of it"
                : "MISMATCH");
-        if ((igrMsg + tot.loss < egrMsg || over > tot.loss + igrUnmarked)
-         || (unitGot < tot.unitSent || overUnit > tot.lossUnit + tot.routedUnit + igrUnmarked))
+        if ((igrMsg + tot.loss + merged < egrMsg || (!merged && over > tot.loss + igrUnmarked))
+         || (unitGot + merged < unitSent || (unitGot > unitSent && overUnit > tot.lossUnit + tot.routedUnit + igrUnmarked)))
           exitCode = 1;
       }
     }
     printf("\n");
 
+    /* every seat that answered the stop frees its seat, acFree with
+     * whatever it still holds, before the process ends: a seat thread
+     * outlives no chain */
+    {
+      unsigned int answered;
+
+      for (answered = 0, i = 0; i < N; ++i)
+        answered += ctr[i] != 0;
+      pthread_mutex_lock(&FoldMu);
+      while (Freed < answered)
+        pthread_cond_wait(&FreedCv, &FoldMu);
+      Freed = 0;
+      pthread_mutex_unlock(&FoldMu);
+    }
     for (i = 0; i < N; ++i) {
       free(got[i]);
       free(ctr[i]);
@@ -6309,6 +8593,10 @@ deal:
     reboot = 0;
     rebooted = 1;
     wasDead = Dead;
+    free(ByzTag);                       /* -b 256 and -f 13: one chain's */
+    ByzTag = 0;
+    ByzTags = 0;
+    PoolAt = 0;
     memcpy(genesis, next, HashSz);
     free(mesh);
     mesh = 0;
@@ -6322,13 +8610,15 @@ deal:
       opFd[i] = -1;
       quiet[i] = 0;
     }
-    Cut = CutEgr = CutUnit = CutAgr = LapseAt = StrandAt = OwnOnly = NoDesc = LatePast = CutFrom = 0;
-    CutData = CutAll = Dead = Partitioned = CutPast = 0;
+    Cut = CutEgr = CutUnit = CutAgr = LapseAt = StrandAt = OwnOnly = NoDesc = DescWait = LatePast = CutFrom = 0;
+    CutData = CutAll = CutAtEnd = Dead = Partitioned = Stranded = Quieted = QuietTaken = CutPast = 0;
+    QuietAt = 0;
     BackMs = 0;
     memset(Folded, 0, sizeof (Folded));
     memset(Left, 0, sizeof (Left));
     memset(LeftMs, 0, AC_SEATS * Slots * sizeof (*LeftMs));
     memset(Ended, 0, sizeof (Ended));
+    memset(SentAt, 0, sizeof (SentAt));
     ApiLate = 0;
     memset(HwAt, 0, N * Slots * sizeof (*HwAt));
     memset(FoldMs, 0, AC_SEATS * Slots * sizeof (*FoldMs));
@@ -6341,8 +8631,16 @@ shutdown:
     memset(mesh, 0, (unsigned long)N * N * AC_PSK);
   free(mesh);
   free(Seen);
+  free(ByzTag);
   free(RelPart);
   free(RelLen);
+  while (ScQ) {
+    struct dq *q;
+
+    q = ScQ;
+    ScQ = q->next;
+    free(q);
+  }
   for (i = 0; i < N; ++i) {
     free(blob[i]);
     free(pub[i]);
@@ -6353,11 +8651,11 @@ shutdown:
 
 usage:
   fprintf(stderr,
-    "usage: acTest -W bps [-D drop] [-L delayms] [-B burstms] [-K burstdrop]\n"
+    "usage: acTest -W bps [-D drop] [-L delayms[:n]] [-B burstms] [-K burstdrop]\n"
     "            [-m parity] [-d shardus] [-p baseport]\n"
     "          [-r tickms] [-g patience] [-c ticks]\n"
-    "            [-u blobbytes] [-F dgram] [-H sign] [-k kdf]\n"
-    "            [-n instances] [-e step] [-E k] [-s signings] [-z lagticks] [-w slowness] [-v seats] [-x cutticks] [-7] [-X egressticks] [-U legticks] [-V] [-O at:m] [-C] [-S k:m] [-y cutstart] [-Y] [-Z from:len]\n"
+    "            [-u blobbytes[:k]] [-F dgram] [-H sign] [-k kdf]\n"
+    "            [-n instances] [-e step[:p]] [-E k] [-s signings] [-z lagticks] [-w slowness] [-v seats] [-x cutticks] [-7] [-X egressticks] [-U legticks] [-V] [-O at:m] [-C] [-S k:m] [-y cutstart] [-Y] [-Z from:len]\n"
     "            [-T ms=pairs/...] [-Q positions] [-G bytes]\n");
   fprintf(stderr,
     "            [-A sweeps] [-M bytes] [-P phases] [-i] [-b mask] [-2] [-f fault] [-a] [-6 positions] [-R] [-t] N t\n");
@@ -6367,7 +8665,8 @@ usage:
     "  t   max byzantine (N > 3t); the SSS threshold T is above t and above 1\n",
     AC_SEATS);
   fprintf(stderr,
-    "  -D  percent of datagrams lost at each send; -L each one delayed 0..ms, uniform\n"
+    "  -D  percent of datagrams lost at each send; -L each one delayed 0..ms, uniform, :n every\n"
+    "      seat's ingress framer table n entries\n"
     "  -B  -D shaped into bursts of this mean in ms; -K the loss in a burst (default 90)\n"
     "  -m  parity shards a message leaves with, in place of the derived; -d the inter-shard pacing in us, likewise\n"
     "  -p  the first seat's UDP port (default 42000): seat i binds it + i, and under -R the next chain the N past those\n"
@@ -6378,14 +8677,15 @@ usage:
   fprintf(stderr,
     "  -n  seat i calls the end at its n-th fold, proposing a message for every position before it but the rotations\n"
     "      its signing context is due, position 1 among them (default 1: no message, the rotation and the end)\n"
-    "  -e  seat i calls the end at its (n + i x step)-th fold, proposing a message for every position before it\n"
+    "  -e  seat i calls the end at its (n + i x step)-th fold, proposing a message for every position before it;\n"
+    "      :p seat N-1 calls it inside its first ask, then gives a message\n"
     "  -E  seats 0..k-1 alone call the end: no end comes, and the harness stops the seats\n");
   fprintf(stderr,
     "  -R  once the chain ends, a second from its final hash under a fresh deal, every seat back, on the ports past the first's\n"
-    "  -u  each seat's blob in bytes (default 200)\n"
+    "  -u  each seat's blob in bytes (default 200); :k seat N-1's k-th asked answered past the bound\n"
     "  -s  2^s one-time signings a signing context, the first its rotation (1..8, default 2)\n"
     "  -P  phases an agreement may run, 1..85, in place of the byte's 85\n"
-    "  -F  datagram bytes (default 1232); -H sign hash; -k kdf hash\n");
+    "  -F  datagram bytes (default 1232, 508 where a long is 32 bits); -H sign hash; -k kdf hash\n");
   fprintf(stderr,
     "  -T  the directed links over time: ms=pairs phases split by '/', ab the link a to b, '*' all\n"
     "  -x  seat N-1's ingress, and its egress unless -X, is cut for this many ticks from the go\n"
@@ -6405,9 +8705,31 @@ usage:
     "  -V  with -U, the dealt units' data parts are cut too: the sign parts arrive\n"
     "  -o  ticks, a late unit the one a returner needs: seat N-1's own data part comes to seat 0 past them\n");
   fprintf(stderr,
-    "  -O  at:m, seat N-1's memory refuses member m's search, s the search's buffers or p the pool's, until kept;\n"
-    "      m, every allocation of its own and every library call failing so, once, at its first reach\n"
-    "  -C  seat 0 sends seat N-1 no (initial, v) of its own and no unit, ever\n"
+    "  -O  at:m, seat N-1's memory refuses member m's search, s the search's buffers or p the pool's, until kept, S ever;\n"
+    "      m, every allocation of its own and every library call failing so, once, at its first reach;\n");
+  fprintf(stderr,
+    "      m:p:k, site k of path p alone; i, the making at each site, then seat N-1's go at each framer;\n"
+    "      m:p:k:r, and at its next r reaches; w:s, -O m's refusals at seat s, not N-1; b:s, under -2,\n"
+    "      the Byzantine seat s, not N-2;\n"
+    "      c:s, the seats' clock wrapping s seconds after the start; H, -8's hold between passes too, H:l its last\n"
+    "      message alone, seat 0's passes held for it; L, seat N-1's let-go held at the count until a recover leg's INITIAL meets it there;\n");
+  fprintf(stderr,
+    "      D, with -I :s, seat N-1's owed agreement rows passed over until its agreement abandons;\n");
+  fprintf(stderr,
+    "      E:F:T:C:K:V:X:P:[S,]e[:p], F's datagrams to T carrying class C (a d l r), kind K (i e r b), part V\n"
+    "      (s d n, with b) of member X at position P (0 any; - any in F C K V X) held from S's line (if given)\n"
+    "      until T's trace says e at P, then fed T; p said after there.  S and e: a letter, m, @s, /q, a member,\n"
+    "      seat and position if not X, T and P; p a letter and m;\n");
+  fprintf(stderr,
+    "      u under threshold, d description held, a accepted, r reported, D DISCOVER, f folded, k kept,\n"
+    "      l leaves, c record copied again, o X's leg by X opened, x a part replaced, R a row of m's naming a\n"
+    "      retained position, M a record's machines let go, z a description asked past the end's abandon;\n");
+  fprintf(stderr,
+    "      q:n, every seat's hand-back queue starting at n entries; k:n, its kept table first grown to n;\n"
+    "      h:k, seat N-1's distribution streams past their first room, its k-th proposal's given none;\n");
+  fprintf(stderr,
+    "      Q, seat N-1 quiet inside its trace callback at its own leg's abandon; Q:e, inside its next send; Q:k, its k-th ask\n"
+    "  -C  1, seat 0 sends seat N-1 no (initial, v) of its own and no unit, ever; 2, and seat 2 no part of seat 0's\n"
     "  -6  seats 0..t-1 send no INITIAL of their own under positions 1..this until each folds it:\n"
     "      no correct seat echoes them, so the N - t members are the others, seat N-1 among them\n");
   fprintf(stderr,
@@ -6415,20 +8737,22 @@ usage:
     "  -z  seat N-1 holds each new proposal's INITIAL this many ticks: the laggard\n");
   fprintf(stderr,
     "  -S  k:m, seats 0..k-1 receive no READY of seat N-1's value for m ticks: one BA's inputs split\n"
-    "  -y  the cut begins at this tick, not the go; -Y the cut is every seat's: the network dark\n"
+    "  -y  the cut begins at this tick, not the go, or e once seat N-1's value of the ending link is out; -Y the cut is every seat's: the network dark\n"
     "  -Q  seat N-1 frozen from the tick -y names until the others let go of this many positions past it: a stopped process\n"
     "  -G  seat N-1's socket receive buffer in bytes, below the system's default: a smaller host's\n");
   fprintf(stderr,
     "  -Z  from:len, every seat but N-1 proposes nothing from this tick for this many ticks: the chain idles\n"
     "  -A  the sweeps an instance runs before it stops: its abandon, paid out of t (default 2 x (1 + 7 patience))\n");
   fprintf(stderr,
-    "  -M  a seat's retention in bytes: the records behind the live window, the newest over the oldest (default 16 MiB)\n");
+    "  -M  a seat's retention in bytes: the records behind the live window, the newest over the oldest (default 16 MiB);\n"
+    "      bytes:start, seat N-1's first record at start and the retention wrapping after it;\n"
+    "      bytes:ek, that record ending k bytes short of the retention's end, the ring wrapping past it as it would\n");
   fprintf(stderr,
     "  -i  seat N-1 proposes nothing: its positions launch on the others' rows, its noop its input\n");
   fprintf(stderr,
     "  -b  seat N-1 rewrites its tags: 1 no annotations, 2 random names on its agreement rows, 4 its INITIAL under the genesis;\n"
     "      and its exchange parts: 8 a sign part byte, 16 a data part byte, 32 a unit's part a byte short,\n"
-    "      64 a description rewritten, 8192 every other noop or rotation sign part as a data part of a byte;\n");
+    "      64 a description rewritten, 8192 every other noop or rotation sign part as a data part of a byte or two;\n");
   fprintf(stderr,
     "      256 every fourth tag of a shape no correct seat sends; 512 its rows of classes 1-3 under a value\n"
     "      a bit off; 1024 its echoes of broadcasts of its receiver's not begun; and its proofs: 128 every one\n"
@@ -6438,7 +8762,15 @@ usage:
     "      name, or one byte of its payload with no HMAC; 32768 with 2048 its recover legs to a\n"
     "      seat on a schedule from what that seat holds of them, its copies but one past the\n"
     "      description unproved; 65536 another position's noop first on its recover leg to seat N-1\n"
-    "      at position 1 (-2 -x -7 -n 1); -2 the seat is N-2 (t >= 2, or -o)\n");
+    "      at position 1 (-2 -x -7 -n 1); 131072 every fourth echo padded to two shards; 262144 its own\n");
+  fprintf(stderr,
+    "      value's data parts in turn a byte off and its legs' a byte short; 524288 every other INITIAL\n"
+    "      to a seat of an exchange leg of X's, or of its own value, as its first sign part of X's two\n"
+    "      positions back or more (with -f 7 or 15, the dealer that never rotates; with -2, at N-2\n"
+    "      beside it, its exchange legs alone, each replayed, the old INITIAL and then the part);\n");
+  fprintf(stderr,
+    "      1048576 every other noop or rotation sign part of its own value broadcast as a data part, not with 262144;\n"
+    "      -2 the seat is N-2 (t >= 2, or -o), and with -O b:s seat s below N-1\n");
   fprintf(stderr,
     "  -f  seat N-1's fault: 1 a shard, 2 a share, 3 the geometry, 4 the ciphertext,\n"
     "      5 every share but the last T, 6 a padding byte, 7 two-faced, 8 split (-n below 2^s),\n"
@@ -6448,8 +8780,16 @@ usage:
     "      12 the third payload at the first's slot, below the second's (-6 3),\n"
     "      each one's INITIAL kept from seat 0; 13 two values for one position: the second's\n"
     "      INITIAL to seats 0..t-1 beside the first's unit, its sign part to seat t first;\n"
+    "      13:h, seat t nothing more of that position; 13:w, the second's data part too, then nothing;\n"
+    "      13:i, the first's INITIALs to seat t dropped four ticks\n");
+  fprintf(stderr,
     "      14 the second payload's header signed by the successor too, at its slot, to seat 0;\n"
-    "      15 the payload's apex signed at slot 0 too, to seat 0, its INITIAL kept from seat 0\n");
+    "      15 the payload's apex signed at slot 0 too, to seat 0, its INITIAL kept from seat 0;\n");
+  fprintf(stderr,
+    "      16 a second rotation of the first context, its copies past its next payload's fold (-A 64);\n");
+  fprintf(stderr,
+    "      17 its rotation presented again, folded as the value at its high water;\n"
+    "      18 its first payload's message let go, the payload dispersed: the empty message\n");
   fprintf(stderr,
     "  -a  with -f 1..6 or 9 and t >= 2, not -b or -C: seat N-2, the dealer's accomplice,\n"
     "      sends its exchange parts to seat 0 alone\n"

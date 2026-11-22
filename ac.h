@@ -147,8 +147,15 @@
  * ascending seat, is the order a caller delivers in.  Nothing here
  * aborts: a refused argument is a -1 return and no state change, a
  * refused allocation at acInit a 0.  Everything a seat allocates it
- * allocates with malloc and releases at acFree, its secrets and the
- * caller's messages it holds wiped.
+ * allocates with malloc and releases at acFree.  Before it frees an
+ * object, or returns past one it declares, that held key or message
+ * material, it zeroes it with volatile stores, so a later compromise of
+ * a host still running finds nothing of what the seat retired (a killed
+ * process leaves its memory to no one); it promises nothing about the
+ * copies a compiler makes in registers, spill slots or temporaries,
+ * which C source cannot reach, so the promise is checked by reading the
+ * source.  A hash context is the plugged suite's to clear, at its final
+ * (below).
  */
 
 struct ac;                              /* one seat */
@@ -163,7 +170,10 @@ struct ac;                              /* one seat */
  * A hash suite the caller plugs.  init, update and final take the
  * suite's context as void *, so a suite whose functions take their own
  * context type is plugged through casts to these types; alloc returns a
- * context of tsize bytes from malloc, which the seat frees.  The HMAC
+ * context of tsize bytes from malloc, which the seat frees, and final
+ * leaves nothing of what was hashed in it: the seat, and the libraries
+ * it lends the sign role to, free a context after its final as it is,
+ * one key's private data or a share's leaf among what it hashed.  The HMAC
  * is keyed once and run many times: kinit (keyed, key, keyLen) hashes
  * the key into a keyed state of ktsize bytes, at least one and
  * AC_SEATS of them within what an unsigned int counts, and khmac
@@ -479,9 +489,11 @@ struct acSeatCounters {
                                        * that would have waited for every one */
   unsigned int zeros;                 /* its agreements this seat entered 0 in: patience ran out */
   unsigned int noInstance;            /* its leg rows with no instance here */
-  unsigned int stopped;               /* its rows to an ACS seat the ceiling stopped */
+  unsigned int stopped;               /* its rows to an ACS seat let go, at its count
+                                       * or the ceiling */
   unsigned int loss;                  /* loss notifications of its messages:
-                                       * the framer evicted a train */
+                                       * the framer evicted a train, or this
+                                       * seat's memory refused its decode */
   unsigned int malformed;             /* its rows refused from the tag */
   unsigned int notInitiator;          /* its INITIAL or BESIDE of an
                                        * instance it does not initiate */
@@ -535,7 +547,8 @@ struct acCounters {
                                        * launched under a tick before */
   unsigned int dgFrg;                 /* the fragments they carried */
   unsigned int sweepAge[4];           /* a sweep's re-sends, by its position's age since its
-                                       * launch here: under a tick, under 2, under 4, more */
+                                       * launch here: under a tick, under 2, under 4, more;
+                                       * one with a record here, past the live window, more */
   unsigned int retained;              /* records held now, */
   unsigned int released;              /* and records the head overwrote: let go */
   unsigned int future;                /* a row naming a position this seat has not
@@ -683,12 +696,15 @@ struct acCounters {
   unsigned int noInstance;            /* a leg row with no instance here: before
                                        * this seat's SUBSET, or a leg it never
                                        * launched; BPR re-serves it */
-  unsigned int stopped;               /* a row to an ACS seat the ceiling stopped */
+  unsigned int stopped;               /* a row to an ACS seat let go, at its count or
+                                       * the ceiling: an agreement row, or a value
+                                       * broadcast's at a position still unfolded */
   unsigned int notInitiator;          /* INITIAL or BESIDE from a seat that is not
                                        * the instance's initiator */
   unsigned int malformed;             /* length, index, class/payload mismatch */
   unsigned int loss;                  /* ingress loss notifications: the framer
-                                       * evicted an incomplete train; BPR
+                                       * evicted an incomplete train, or this
+                                       * seat's memory refused its decode; BPR
                                        * re-serves it */
   unsigned int lossUnit;              /* of those, units */
   unsigned int qDrop;                 /* the hand-back queue could not grow: this
@@ -858,16 +874,18 @@ long acWork(struct ac *, unsigned long nowUs);
 void acEnd(struct ac *);
 void acQuiet(struct ac *);
 
-/* this seat's tick count: a tick starts a pass of the retry over every
- * live position, and every count here is in ticks */
+/* this seat's tick count, 0 for a null seat: a tick starts a pass of
+ * the retry over every live position, and every count here is in
+ * ticks.  The count passes over 0 at its wrap, so across the wrap a
+ * difference of two counts reads one tick more */
 unsigned int acTicks(const struct ac *);
 
 /* the seat's counters, copied: the application's instrument */
 void acCounters(const struct ac *, struct acCounters *);
 
 /* what this seat counts of one other seat, copied; 0, or -1 for a null
- * seat, a seat outside 0..n-1 or this seat itself, which counts nothing
- * of its own */
+ * seat or counters, a seat outside 0..n-1 or this seat itself, which
+ * counts nothing of its own */
 int acSeatCounters(const struct ac *, unsigned char seat, struct acSeatCounters *);
 
 /* the parameters as derived: what the seat runs by */
