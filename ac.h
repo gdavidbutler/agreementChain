@@ -53,18 +53,22 @@
  *
  * The caller gives the seat its PHYSICS and its CONFIGURATION, and the
  * seat derives the rest (acDerive).  The physics is what the network
- * does at the 99th percentile: the bandwidth a seat may send, the
- * steady loss, the longest burst of loss and the delay.  Beside it, the
- * abandon: the sweeps an instance runs before it stops, how long the
- * deployment holds its memory.  From them: the parity shards every
- * message leaves with, the pacing of its shards, the tick -- the retry
- * cadence, one feedback cycle at the declared physics -- and the
- * patience, in sweeps, a seat waits for all n before it goes on at n -
- * t, two and the sweeps the declared loss and burst retry.  The
+ * and the hosts do at the 99th percentile: the bandwidth a seat may
+ * send, the steady loss, the longest burst of loss, the path's delay
+ * and the slowest honest host's answer.  Beside it, the abandon: the
+ * sweeps an instance runs before it stops, how long the deployment
+ * holds its memory.  From them: the parity shards every message leaves
+ * with, by its class (acParity), the pacing of its shards, the tick --
+ * the retry cadence, a whole agreement at the declared physics, since
+ * a seat ages a position from its launch and re-sends by state at
+ * every tick past it -- and the patience, in sweeps, a seat waits for
+ * all n before it goes on at n - t, two and the sweeps the declared
+ * loss and burst retry.  The
  * configuration is the deal's: the membership and this seat, the hash
  * suites, the signing context's size, the datagram and the retention.
  * From them: the threshold, the sizes, the longest message a seat may
- * propose, which the wire bounds and the caller cannot know, and the
+ * propose, which the datagram and the parity bound and the caller
+ * cannot know, and the
  * longest record a position can leave; the agreements' round ceiling is
  * the byte's.  A position launches when the one in hand has folded and
  * this seat has a reason to: its caller has a message to propose
@@ -223,31 +227,47 @@ struct acPar {
   const struct acHash *kdf;          /* the kdf role: keystream, masks,
                                       * the key walk, the message MAC */
   unsigned long retention;              /* the records kept for the seats that return,
-                                         * bytes, at least recMax, which the widest
-                                         * memberships exceed at the default; 0 for 16 MiB */
+                                         * bytes, at least recMax, the operator's to size:
+                                         * the default holds one record of 28 seats at
+                                         * 1232 bytes and no loss (rmd128), and no more;
+                                         * 0 for 16 MiB */
   long          shardDelayUs;           /* derived: -1, the inter-shard pacing is per message,
                                          * one datagram's wire time at bwLimit, in microseconds */
   /* the physics, at the 99th percentile */
   unsigned int  bwLimit;                /* bits/s this seat sends, IP and UDP headers
                                          * counted; required: UDP has no back pressure */
   unsigned int  lossPct;                /* the steady loss, percent, under 100,
-                                         * the parity is sized for; 0 for none */
-  unsigned int  delayMs;                /* the one-way delay, ms, of the slowest answer: the longest
-                                         * path's, or the slowest honest host's pass where that is
-                                         * longer; 0 for none */
+                                         * the same at every seat as the datagram
+                                         * is: every message's parity and the
+                                         * longest message are sized for it, as
+                                         * independent loss (acParity); 0 for
+                                         * none, and no parity */
+  unsigned int  delayMs;                /* the one-way delay, ms: the longest path's alone,
+                                         * half the operator's round trip there, which every
+                                         * one-way crossing of an agreement or a leg adds to
+                                         * its tick; 0 for none */
+  unsigned int  hostMs;                 /* the slowest honest host's answer, ms: what it adds
+                                         * beyond the wire time before it answers, the
+                                         * figure a host measures with no round trip; 0 for
+                                         * none */
   unsigned int  burstMs;                /* the longest burst of loss, ms, every sweep in
                                          * it a retry the patience waits out; 0 for none */
   /* the tolerance */
-  unsigned int  abandon;                /* the sweeps an instance runs before it stops, how
-                                         * long this deployment holds its memory: its
-                                         * abandon, paid out of t in liveness, never
+  unsigned int  abandon;                /* the sweeps an instance runs before it stops, each
+                                         * at its class's cadence: the agreements', the value
+                                         * broadcasts' and the recover legs' at tickMs, the
+                                         * exchange legs' at legTickMs, so a position holds
+                                         * its memory an abandon of leg ticks past its
+                                         * SUBSET, and each sweep's wall time grows by a
+                                         * whole agreement's crossings of delayMs, or a
+                                         * leg's.  How long this deployment holds its
+                                         * memory: its abandon, paid out of t in liveness, never
                                          * safety; required, past the patience, and at
                                          * t > 0 at least one agreement with a member
-                                         * gone, 1 + 7 patiences at the least and under
-                                         * load more: its floor is twice the longest one
-                                         * a rehearsal with a seat stopped counts
-                                         * (subsetMost), and above that what the host's
-                                         * memory holds is patience (README) */
+                                         * gone, 1 + 7 patiences at the least, which such
+                                         * an agreement runs out in full: a sizing declares
+                                         * twice it, and above that what the host's memory
+                                         * holds is patience (README) */
   /* the configuration */
   unsigned int  n;                      /* seats, 3..AC_SEATS */
   unsigned int  t;                      /* seats that may be Byzantine, n > 3t */
@@ -257,16 +277,63 @@ struct acPar {
                                          * at most 508 where a long is 32 bits */
   unsigned int  mlsS;                   /* 2^mlsS one-time signings a context,
                                          * the first its rotation, 1..8; 0 for 2 */
+  unsigned int  igrTable;               /* the ingress framer's table, entries: the trains
+                                         * of more than one shard this seat reassembles at
+                                         * once, one table among every sender, a full one
+                                         * evicting a train in flight, a loss.  At least
+                                         * one position's exchange at this seat, every
+                                         * message each other seat's egress holds at once
+                                         * (256 a seat: a sweep re-Puts every live
+                                         * position's owed at once, so that many trains
+                                         * may be in flight here from one sender), and
+                                         * one entry for a message of one shard to pass
+                                         * through: (n - 1)((n - 1)u + 256) + 1, u at most
+                                         * 3, the floor derive refuses below; 0 for it.
+                                         * No host's pace or peers' sizes it: what a
+                                         * table past the floor holds more is what is
+                                         * left of trains no sender has in flight.  An
+                                         * entry in use holds its train's k + m shards, at
+                                         * most 256 x shard bytes, and about 320 bytes and
+                                         * twice the tag (5 + hashSz) besides; the table
+                                         * holds a pointer an entry from the go */
   /* derived from here on */
   unsigned int  T;                      /* the secret-sharing threshold, above t and above 1 */
   unsigned int  hashSz;                 /* the sign role's width, 1 << signH */
   unsigned int  msgMax;                 /* the longest message a proposal admits: one whose
-                                         * ciphertext, T shards, fits the wire's message bound */
+                                         * ciphertext is T shards at shardMax */
   unsigned int  recMax;                 /* the longest record a position can leave in
                                          * the retention: every member a payload at the
                                          * wire's bound, and the book at the launch */
-  unsigned int  tickMs;                 /* the retry cadence: one feedback cycle at the
-                                         * declared physics, derived at 50 at least */
+  unsigned int  tickMs;                 /* the retry cadence of the agreements, the value
+                                         * broadcasts and the recover legs, derived at 50 at
+                                         * least, in two passes, as legTickMs: first with
+                                         * every train's parity the shards the steady loss
+                                         * expects to take of it, the parity (acParity)
+                                         * from those two ticks, then again with that
+                                         * parity, as are shardMax, msgMax and recMax: one
+                                         * step's send at the declared physics,
+                                         * twice hostMs, and delayMs for each one-way
+                                         * crossing a fault-free agreement takes from its
+                                         * launch to its last ACCEPTED, 23 at t > 0 and 17
+                                         * at t = 0.  A seat ages a position from its
+                                         * launch: it passes over one under a tick old and
+                                         * re-sends what its state owes at every tick past
+                                         * that, so a tick short of the whole agreement
+                                         * re-sends what cannot yet have been answered.
+                                         * Seats need not launch together: one with nothing
+                                         * to propose launches on the first row of another's,
+                                         * a crossing after that launch, and the count holds
+                                         * that crossing */
+  unsigned int  legTickMs;              /* the exchange legs' retry cadence, swept a leg
+                                         * tick from a leg's making and from its last
+                                         * sweep: one exchange's send at the declared
+                                         * physics, twice hostMs, and delayMs for each of
+                                         * the 5 one-way crossings from a leg's making to
+                                         * its last ACCEPTED: the leg's own 4, and the one
+                                         * by which its initiator's SUBSET may follow this
+                                         * seat's, where the paths are unequal, each at
+                                         * most delayMs; raised to the tick where it is
+                                         * less */
   unsigned int  patience;               /* sweeps a seat waits for all n before going on at n - t:
                                          * two, and the sweeps the declared loss and burst retry */
   unsigned int  rounds;                 /* 3 x the phases an agreement may run: the byte, 255 */
@@ -278,12 +345,13 @@ struct acPar {
   unsigned int  unitFixed;              /* a payload's sign part: the header, the
                                          * signature, the masked value, both proofs */
   unsigned int  shardMax;               /* the longest shard any admitted message
-                                         * can make: a unit past it is refused */
-  unsigned int  partMax;                /* the longest message any seat makes: a
-                                         * sign part or a data part at that shard */
+                                         * can make, the longest message the framer
+                                         * carries with its parity (acParity) on every
+                                         * class a data part rides, less its proof: a
+                                         * unit past it is refused */
+  unsigned int  partMax;                /* the longest message any seat makes, shardMax:
+                                         * a sign part and a description fit it */
   unsigned int  shard;                  /* the framer's shard at the tag's size */
-  int           parity;                 /* -1: the parity shards a message leaves
-                                         * with are per message, from lossPct */
   unsigned char signH;                  /* the sign role's exponent: hashSz is 1 << signH */
 };
 
@@ -522,7 +590,8 @@ struct acSeatCounters {
   unsigned long sentTickMost;
   unsigned long recvTickMost;
   unsigned long rttMost;              /* the round trips, microseconds: the longest */
-  unsigned long rttSum;               /* and their sum */
+  unsigned long rttSum;               /* and their sum, which wraps past about 71
+                                       * minutes where a long is 32 bits */
   unsigned long rttLeast;             /* and the shortest: the earliest its word has come back */
   unsigned long lateMostUs;           /* the latest value, microseconds after the (n - t)th 1 */
 };
@@ -531,6 +600,36 @@ struct acCounters {
   unsigned long overUs;               /* the longest a tick started past its due,
                                        * microseconds: a pass in hand, or the
                                        * caller's cadence */
+  unsigned long recvTickMost;         /* the most message bytes completed here
+                                       * from every seat in one tick: against the
+                                       * tick and the declared bandwidth, whether
+                                       * this seat's ingress was held to the
+                                       * declaration */
+  unsigned long egrWaitUs;            /* the longest a message waited in the
+                                       * egress framer, its Put to its last
+                                       * shard sent, microseconds: against the
+                                       * tick, whether a re-send could leave
+                                       * before the first had */
+  unsigned long legCycMost;           /* an exchange leg's cycle, microseconds on the
+                                       * caller's clock: its making here to the arrival
+                                       * or hand-back after which this seat owes it
+                                       * nothing a sweep would re-send to anyone, no
+                                       * step's send owed, accepted, every process
+                                       * recorded as having accepted and, at its
+                                       * initiator, as holding the INITIAL: the longest */
+  unsigned long legCycSum;            /* their sum, which wraps past about 71 minutes
+                                       * where a long is 32 bits */
+  unsigned long agreeCycMost;         /* a position's agreement's cycle, microseconds on
+                                       * the caller's clock: its launch here to the last
+                                       * arrival or hand-back after which a sweep of its
+                                       * ACS seat would re-send nothing, no instance's
+                                       * INITIAL owed to a process not recorded as
+                                       * holding it, no ECHO before its accept, no READY
+                                       * to a process not recorded as having accepted:
+                                       * the longest, one past about 71 minutes read as
+                                       * its remainder where a long is 32 bits */
+  unsigned long agreeCycSum;          /* their sum, which wraps past about 71 minutes
+                                       * where a long is 32 bits */
   unsigned long retainedBytes;        /* the retention: bytes of records held now, */
   unsigned long retainedMost;         /* the most at once, its high water, */
   unsigned long saidBytes[3][4][4];   /* bytes the framer took, by why (AC_SAID_*),
@@ -548,7 +647,9 @@ struct acCounters {
   unsigned int dgFrg;                 /* the fragments they carried */
   unsigned int sweepAge[4];           /* a sweep's re-sends, by its position's age since its
                                        * launch here: under a tick, under 2, under 4, more;
-                                       * one with a record here, past the live window, more */
+                                       * one with a record here, past the live window, more;
+                                       * an age past about 71 minutes, where a long is 32
+                                       * bits, filed by its remainder */
   unsigned int retained;              /* records held now, */
   unsigned int released;              /* and records the head overwrote: let go */
   unsigned int future;                /* a row naming a position this seat has not
@@ -610,16 +711,14 @@ struct acCounters {
   unsigned int endRefused;            /* rows refused past the chain's end, its
                                        * last link gone from the live window:
                                        * no recover leg starts, no row is held */
-  unsigned long recvTickMost;         /* the most message bytes completed here
-                                       * from every seat in one tick: against the
-                                       * tick and the declared bandwidth, whether
-                                       * this seat's ingress was held to the
-                                       * declaration */
-  unsigned long egrWaitUs;            /* the longest a message waited in the
-                                       * egress framer, its Put to its last
-                                       * shard sent, microseconds: against the
-                                       * tick, whether a re-send could leave
-                                       * before the first had */
+  unsigned int legCycs;               /* the exchange legs legCycSum sums, none where a
+                                       * process stays silent: against legTickMs,
+                                       * whether a leg's sweep came before it could be
+                                       * answered */
+  unsigned int agreeCycs;             /* the positions agreeCycSum sums, none where a
+                                       * process stays silent: against tickMs, whether
+                                       * an agreement's sweep came before it could be
+                                       * answered */
   unsigned int rcvRefused;            /* recover descriptions refused: malformed, a
                                        * subset or a member's value other than this
                                        * seat's own */
@@ -722,12 +821,13 @@ struct acCounters {
   unsigned int sendRefused;           /* sends the caller refused: the datagram
                                        * stays due, the pass ends there, and the
                                        * next pass offers it again */
-  unsigned int passLong;              /* passes that ended past the tick they
-                                       * were due in: what the pass carried past
-                                       * one step's feedback cycle, the live
+  unsigned int passLong;              /* passes that ended a tick or more past
+                                       * the tick that started them: the live
                                        * positions' rows and the messages'
-                                       * shards, or the caller's cadence; the
-                                       * next tick starts when the pass ends */
+                                       * shards the pass carried took longer
+                                       * than the tick, or the caller's calls
+                                       * came further apart; the next tick
+                                       * starts when the pass ends */
   unsigned int subsetMost;            /* the most sweeps an agreement here ran to its
                                        * SUBSET: the longest the deployment's load has
                                        * made one, the abandon's floor as measured,
@@ -744,12 +844,6 @@ struct acCounters {
                                        * every younger one: the memory the abandon costs,
                                        * beside the retention and the records' machines
                                        * a returning seat starts again */
-  unsigned int parityUsed;            /* parity shards the ingress decodes used,
-                                       * in all: the steady loss as met */
-  unsigned int parityMost;            /* the most one message's decode used */
-  unsigned int parityLast;            /* decodes that used every parity shard
-                                       * the message left with: one more loss
-                                       * was an eviction */
   unsigned int unitMax;               /* this seat's largest own unit, bytes */
   unsigned int again;                 /* payloads a subset left out presented again on
                                        * the caller's same bytes, no slot spent */
@@ -770,13 +864,49 @@ struct ac *acInit(const struct acPar *, const struct acCb *);
 /*
  * What the construction fixes from the physics and the configuration
  * given: the threshold, the sizes, the longest message a proposal
- * admits, the longest record a position leaves, the parity and the
- * pacing (each per message, from the loss and the bandwidth), the tick,
+ * admits, the longest record a position leaves, the pacing (per
+ * message, from the bandwidth), the parity (acParity), the tick,
  * the patience, the round ceiling.  0, or -1 where the parameters make
  * no seat: a self outside 0..n-1, a suite not as struct acHash states
  * it, or a retention below one record among the reasons.
  */
 int acDerive(struct acPar *);
+
+/*
+ * The parity shards this seat's framers give a message of k data shards
+ * (1..256) of a class (AC_CLS_*) and a kind (AC_KIND_*, a part of a unit
+ * or a description AC_KIND_BESIDE), as every seat derives them alike, in
+ * integers alone, at acInit; or -1 for a null seat, a class or kind past
+ * its two bits or a k outside 1..256.  Parity is bandwidth spent for
+ * latency: a train the framer cannot decode is re-sent whole at its
+ * class's next sweep, while a redundant shard costs only the wire.  So m
+ * is per class of train, its class and kind, and k, the m, k + m within
+ * 256, least of the expected time to deliver at the declared bandwidth
+ * under independent loss at lossPct: the train to each of its recipients
+ * on this seat's one egress, sent whole again to each whose copy fails
+ * where its re-send retires on the recipient's word, and, where the
+ * count it is read toward goes short, the wait for its class's sweep,
+ * the exchange legs' at legTickMs, the rest at tickMs, each the first
+ * pass's, or where one is the longest its field holds the step it could
+ * not hold, reckoned where nothing saturates; the legs' at least the
+ * tick's.  A count's spare never counts the Byzantine budget: patience
+ * waits for all n, so it is what is left once t of the others are
+ * written off, a row's none at n = 3t + 1.  A part (beside an INITIAL),
+ * or any train of two shards or more, is read toward the larger of the
+ * ECHOes its INITIAL gates and the T units a member's message is
+ * assembled from, at n = 3, t = 0 every part, and sent again where its
+ * INITIAL is lost too; a row of one shard toward its Figure 1's count,
+ * an ECHO's and a READY's, an INITIAL the ECHOes it gates, and the
+ * INITIAL of a broadcast with a part beside it its loss the whole unit
+ * sent again.  A word only its sender can carry has no spare at any t: a
+ * READY's that its sender has accepted, one of one beside its count, and
+ * an ECHO's to its initiator that it holds the INITIAL and its part,
+ * whose loss has the initiator send that seat the unit again.  An ECHO
+ * is said to all again until this seat's accept whatever arrived.  A
+ * recover leg is n = 2, t = 0, its unit to one seat.  With no loss there
+ * is no parity.  The table is 780 bytes in the seat.
+ */
+int acParity(const struct ac *, unsigned int cls, unsigned int kind, unsigned int k);
 
 /* this seat's public key, hashSz bytes: minted at acInit, the caller
  * publishes it */
@@ -801,10 +931,12 @@ int acGo(struct ac *, const unsigned char *genesis, unsigned long nowUs);
 
 /*
  * The caller has a message to propose.  With no position in hand here,
- * one launches at the next pass, or in the pass in hand from a
- * callback, and, where the signing context leaves it a payload slot or
- * a payload a subset left out is kept, its proposal is asked of the
- * caller (propose); 0.  With one in hand, or before the go, whose
+ * one launches in the work of the seat's next acInput or acWork, or of
+ * the call in hand where this is called from one of its callbacks, once
+ * every member of the last position folded here has its message or its
+ * verdict here, and, where the signing context leaves it a payload
+ * slot or a payload a subset left out is kept, its proposal is asked of
+ * the caller (propose); 0.  With one in hand, or before the go, whose
  * position 1 is every seat's rotation, nothing is done and nothing is
  * kept; 1: the chain report of the one in hand is where the caller
  * learns what became of its proposal and decides what to propose next.
@@ -817,18 +949,26 @@ int acAvailable(struct ac *);
  * A datagram from the wire, len bytes as the transport delivered them,
  * received into dgramMax + 1 bytes so a longer one shows, and the
  * clock.  What it completes is read and the work that leaves is done;
- * what that says waits in the framer for acWork to send.  0, or -1 for
- * a null seat or datagram, or one not started.
+ * what that says waits in the framer for acWork to send.  The call does
+ * all the work its datagram completes, its cryptography with it: a
+ * link's fold, the assembly of every member's message waiting on it,
+ * and this seat's next launch, its signing and dealing, and at a
+ * rotation the next signing key; so it can last that long, and what
+ * arrives meanwhile waits in the caller's socket.  acSize prints how
+ * long on the host it runs on.  0, or -1 for a null seat or datagram,
+ * or one not started.
  */
 int acInput(struct ac *, const unsigned char *dgram, unsigned int len, unsigned long nowUs);
 
 /*
  * The pass: the datagrams due to the caller's send until the caller
  * refuses one, the held message to the framer, the tick when due, the
- * work.  Returns the microseconds until the seat next has something due
- * -- a datagram the framer paces, or the tick, which is due only while
- * no pass is in hand (a pass that outlasts the tick waits on the
- * framer's pacing, and the next tick starts when it ends) -- 0 when
+ * work, which as acInput's can be a fold, assemblies and a launch, the
+ * caller's socket waiting meanwhile.  Returns the microseconds until
+ * the seat next has something due -- a datagram the framer paces, or
+ * the tick, which is due only while no pass is in hand (a pass that
+ * outlasts the tick waits on the framer's pacing, and the next tick
+ * starts when it ends) -- 0 when
  * something is due now or a send was refused, which the caller, who
  * refused it, knows and waits for its socket on, and -1 when nothing is
  * due: a seat quiet, told so or its end run over, with nothing left in

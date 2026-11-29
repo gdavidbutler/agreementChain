@@ -23,9 +23,13 @@
 
 /*
  * rsecFrm - messages over datagrams, each message k data shards and m
- * Reed-Solomon parity shards, any k of which deliver it.  Driven by its
- * caller: no thread, no socket, no clock.  The caller's event loop owns
- * the descriptors and the time; the framer turns bytes into bytes.
+ * Reed-Solomon parity shards, any k of which deliver it, m the caller's
+ * rule of the message's tag and k (parity), or with none the parity a
+ * declared steady loss gives k (rsecFrmParity): the same for every
+ * message of one tag and k, at both ends, never chosen per message.
+ * Driven by its caller: no thread, no socket, no clock.  The caller's
+ * event loop owns the descriptors and the time; the framer turns bytes
+ * into bytes.
  *
  * Egress and ingress are independent contexts, each owned by one
  * thread.  The caller fills the configuration fields, zeroes opaque and
@@ -34,28 +38,38 @@
  *
  * Time is the caller's monotonic clock in microseconds, an unsigned
  * long that may wrap: times are compared by their difference.  A
- * message's schedule and a datagram's pace each stay under a quarter of
- * the range (17 minutes at 32 bits), so a caller that calls Get at
- * least that often while something is scheduled keeps every comparison
- * within half.
+ * message's shards at their delay as if alone, and a datagram's pace,
+ * each stay within a quarter of the range (17 minutes at 32 bits), and
+ * a shard due is held at the time of each Get and each Put however long
+ * it waits for its turn, so a caller that calls Get at least that often
+ * while something is scheduled, and once a datagram's pace after its
+ * Sent, keeps every comparison within half.  An egress left idle longer
+ * than the clock's range may read a pace as still running, for at most
+ * its length.
  *
- * The wire-format sizes (dgramMax, tagSize, dtgHashSize) must match
- * between a sender's egress and the receiver's ingress.  tableSize is
- * per direction.
+ * The wire-format sizes (dgramMax, tagSize, dtgHashSize) and the
+ * parity, the rule or the declared loss (lossPct), must match between a
+ * sender's egress and the receiver's ingress.  tableSize is per
+ * direction.
  *
  * Wire format, one datagram:
  *   [frag1][frag2]...[fragN][dtgHash(dtgHashSize)]
  * One fragment:
  *   [tag][k-1][m][si][pad][shard_len_vlq(1-2)][shard_data]
  *   k-1  data shards less one, so k in 1..256 fits a byte
- *   m    parity shards, 0..255, k + m <= 256
+ *   m    parity shards, parity(parityCtx, tag, k), or with no rule
+ *        rsecFrmParity(k, lossPct); k + m <= 256
  *   si   the shard's index, 0-based
  *   pad  bytes appended to the last data shard, k * ceil(L / k) - L,
  *        in [0, k - 1]
- * k and the shard's length are the message length's alone, its first
- * shard_len_vlq byte aside, and ingress refuses any other: k is 1 for an
- * empty message and else ceil(L / rsecFrmShard), so what an entry and a
- * decode cost is the length of a message, never a fragment's choice.
+ * k, m and the shard's length are the message's alone, its length and
+ * its tag, under the declaration, its first shard_len_vlq byte aside,
+ * and ingress refuses any other: k is 1 for an empty message and else
+ * ceil(L / rsecFrmShard), m the rule's for the tag and k, so what an
+ * entry and a decode cost is the message's, never a fragment's choice
+ * beyond its tag: a fragment whose tag is forged chooses its m among
+ * what the rule gives any tag at its k, and costs a receiver at most
+ * the largest of those.
  *   shard_len_vlq  byte0 & 0x80 == 0: byte0 (0..127); else
  *        (((byte0 & 0x7f) << 7) | (byte1 & 0x7f)) + 1 (1..16384), the
  *        1-byte form always taken below 128
@@ -92,25 +106,43 @@ rsecFrmShard(
  ,unsigned int /* dtgHashSize */
 );
 
-/* Payload bytes a message can carry at m parity shards (0 as above) */
+/* The parity shards a message of k data shards leaves with at the
+ * declared loss, a percent: the shards that loss expects to take, k x
+ * lossPct / (100 - lossPct), rounded; 256 at 100 or more */
+unsigned int
+rsecFrmParity(
+  unsigned int /* k */
+ ,unsigned int /* lossPct */
+);
+
+/* Payload bytes the longest message carries at lossPct with no rule:
+ * the most k data shards whose parity at lossPct leaves k + m within 256
+ * (0 as above, or at a lossPct of 100 or more).  A caller with a rule
+ * sizes its own longest message by it */
 unsigned int
 rsecFrmMax(
   unsigned int /* dgramMax */
  ,unsigned int /* tagSize */
  ,unsigned int /* dtgHashSize */
- ,unsigned char /* m */
+ ,unsigned int /* lossPct */
 );
 
 struct rsecFrmEgrCtrs {
   unsigned long wait; /* the longest a message took, its Put to its last
                        * shard Sent, microseconds */
-  unsigned int msg;   /* messages whose every shard was Sent */
+  unsigned int msg;   /* sends whose every shard was Sent, a copy taken
+                       * again each of its sends */
   unsigned int frg;   /* fragments Sent */
   unsigned int full;  /* Puts refused for a full table, a run of refusals
                        * once: the caller holds one message and Puts it
                        * again */
-  unsigned int again; /* Puts not taken: a message to the same address
-                       * under the same tag still in the table */
+  unsigned int again; /* Puts not taken, and Agains answered 1: a
+                       * message to the same address under the same tag
+                       * still in the table with no shard gone, or taken
+                       * again already */
+  unsigned int anew;  /* Puts taken as a copy again: the same address and
+                       * tag in the table with a shard gone, its shards
+                       * once more after its last */
 };
 
 struct rsecFrmEgr {
@@ -119,17 +151,27 @@ struct rsecFrmEgr {
   void *dtgHashCtx;
   /* adr: the destination; src/len: every fragment's bytes */
   void (*dtgHashSign)(void *dtgHashCtx, const unsigned char *adr, unsigned char *dst, const unsigned char *src, unsigned int len);
+  void *parityCtx;
+  /* 0, or the parity shards of a message of k data shards (1..256)
+   * under its tag, tagSize bytes: the same answer for the same tag and
+   * k, the ingress's rule; a k + m past 256 refuses the message */
+  unsigned int (*parity)(void *parityCtx, const unsigned char *tag, unsigned int k);
   void *opaque;       /* private: Init sets it, Fini clears it */
   unsigned int dgramMax;
   unsigned int tagSize;
   unsigned int tableSize;  /* messages in flight: a message holds its
-                            * slot until its last shard is Sent */
+                            * place until its last shard is Sent, of its
+                            * copy again where it was taken again */
   unsigned int dtgHashSize;
+  unsigned int lossPct;    /* with no parity rule, the declared steady
+                            * loss, a percent under 100: every message's
+                            * parity, rsecFrmParity; else unread */
   struct rsecFrmEgrCtrs c;
 };
 
-/* 1, or 0 on a callback or the table size missing, a configuration no
- * shard fits, or no memory */
+/* 1, or 0 on a callback or the table size missing, with no parity rule
+ * a lossPct of 100 or more, a configuration no shard fits, or no
+ * memory */
 int
 rsecFrmEgrInit(
   struct rsecFrmEgr *
@@ -141,19 +183,33 @@ rsecFrmEgrFini(
 );
 
 /*
- * Take a message: [addrlen][addr][tag][m(1)][delay_us(4)][payload].
- * delay_us, big endian, paces the message's shards: shard i is due at
- * now + (i + 1) x delay_us.  The message is copied; the caller keeps
- * its bytes.  m is cut to 256 - k where k + m would pass 256.
- * A tag is unique among the messages in flight: a message to the same
- * address under the same tag as one still in the table is that one,
- * still going -- a second train under its tag would feed the one
- * reassembly at the ingress, two messages delivered as one.
- * Returns 1 taken; 2 the same address and tag still in the table, not
- * taken; 0 the table is full, nothing taken -- hold it and Put it again
- * after a Sent; -1 refused and dropped: malformed or past rsecFrmMax at
- * m = 0, before the table is looked at; or, a place free, a schedule
- * past a quarter of the clock, or no memory.
+ * Take a message: [addrlen][addr][tag][delay_us(4)][payload].
+ * delay_us, big endian, is a shard's slice of the wire: shard 0 leaves
+ * no earlier than now + delay_us and each after it no earlier than
+ * delay_us after the Get that packed the one before it, and a
+ * datagram's pace is the sum of its fragments' delays (Due).  The
+ * messages with a shard due take turns leading a datagram, one fragment
+ * each (Get), so a message waits on the messages ahead of it in the
+ * turn, never on their bytes.  The message is copied; the caller keeps
+ * its bytes.  Its k data shards leave with the parity the rule gives
+ * its tag and k, or rsecFrmParity(k, lossPct).
+ * A tag is unique among the messages in flight, and its bytes are one
+ * message's: a message to the same address under the same tag as one
+ * still in the table is that one.  While none of its shards has left
+ * it is still to go, and the Put is not taken.  Once one has, what
+ * left may have reached the receiver, which eats the rest of that
+ * train as its stragglers; so the Put is a new send, the copy again,
+ * its shards once more from the first a delay after its last, in its
+ * place in the table, so the two trains under the tag never interleave
+ * and the receiver meets a repeat, which ends its train (ingress,
+ * below).  A reply exists to make a fresh arrival, and folded into a
+ * copy already leaving it would be that copy's stragglers.
+ * Returns 1 taken, or taken as the copy again (anew); 2 the same address
+ * and tag still in the table with no shard gone, or taken again
+ * already, not taken; 0 the table is full, nothing taken -- hold it and
+ * Put it again after a Sent; -1 refused and dropped: malformed, past 256
+ * shards, or its k + m past 256, before the table is looked at; or, a
+ * place free, a schedule past a quarter of the clock, or no memory.
  */
 int
 rsecFrmEgrPut(
@@ -164,11 +220,27 @@ rsecFrmEgrPut(
 );
 
 /*
+ * 1 when a message to the address under the tag is still in the table
+ * with no shard gone, or taken again already, the table check a Put of
+ * it makes, and counted as that Put's (again); else 0, a copy with a
+ * shard gone among it, which a Put takes again.  Only the message's
+ * [addrlen][addr][tag] is read: a caller asks before it pays for the
+ * rest of a message it may have Put before, and pays for none the table
+ * still holds unsent.
+ */
+int
+rsecFrmEgrAgain(
+  struct rsecFrmEgr *
+ ,const unsigned char *  /* [addrlen][addr][tag] */
+);
+
+/*
  * 0 nothing to send; else 1 and the time the next datagram may leave:
- * the later of its first shard's due time and the last Sent plus the
- * sum of the delays packed into that datagram, capped at a quarter of
- * the clock.  A datagram got and not yet Sent is due at once: the
- * caller waits for its socket to take it, not for the clock.
+ * the later of the earliest any message's next shard may leave and the
+ * last Sent plus the sum of the delays packed into that datagram,
+ * capped at a quarter of the clock.  A datagram got and not yet Sent is
+ * due at once: the caller waits for its socket to take it, not for the
+ * clock.
  */
 int
 rsecFrmEgrDue(
@@ -178,11 +250,14 @@ rsecFrmEgrDue(
 
 /*
  * The datagram due at now, [addrlen][addr][wire], and its length; 0
- * when none is.  It packs every fragment due at now to the same
- * address, from distinct slots, that fits.  The same datagram comes
- * back from every Get until rsecFrmEgrSent: a send that would block
- * (EAGAIN, or ENOBUFS where a kernel pushes back so) leaves it here, to
- * Get again when the socket can take it.
+ * when none is.  It leads with the next shard of the message whose turn
+ * it is among those with one due at now, packs the next shard of every
+ * other due at now to the same address that fits, and passes the turn
+ * to the message after the first; a message packed in another's
+ * datagram may lead its own in the same round of turns.  The same
+ * datagram comes back from every Get until rsecFrmEgrSent: a send that
+ * would block (EAGAIN, or ENOBUFS where a kernel pushes back so) leaves
+ * it here, to Get again when the socket can take it.
  */
 unsigned int
 rsecFrmEgrGet(
@@ -192,8 +267,9 @@ rsecFrmEgrGet(
 );
 
 /* The datagram from Get left at now: it is released, its pace starts,
- * and a message whose last shard it carried frees its slot.  A send
- * that failed for any reason but the socket's push back is the
+ * and a message whose last shard it carried frees its slot, or, taken
+ * again while it left, starts over at its first shard a delay on.  A
+ * send that failed for any reason but the socket's push back is the
  * network's loss: Sent all the same */
 void
 rsecFrmEgrSent(
@@ -205,18 +281,22 @@ struct rsecFrmIgrCtrs {
   unsigned int frg;   /* fragments parsed */
   unsigned int hash;  /* datagram GATE failures, a fragment claiming another
                        * sender among them */
-  unsigned int shape; /* fragments of a geometry no egress derives, or past
+  unsigned int shape; /* fragments of a geometry no egress derives, its
+                       * parity among it, or past
                        * msgMax; or that do not parse -- k + m past 256, an
                        * index past k + m, a shard size or a shard past the
                        * datagram -- which end their datagram */
   unsigned int dup;   /* duplicate fragments */
-  unsigned int late;  /* fragments after their message was delivered: its
-                       * stragglers and their copies, not asked */
+  unsigned int late;  /* fragments after their message was delivered, at
+                       * indices its train had not seen: its stragglers,
+                       * and a new send's before its first repeat, not
+                       * asked */
   unsigned int refused;    /* fragments refused from their tag: the caller's
                             * answer (tagOk), or its train's mark */
   unsigned int refusedMsg; /* of those, the caller's answers: one a train,
-                            * and one more each time an unmarked train
-                            * is asked again */
+                            * one more each send that repeats an index at
+                            * its mark, and one more each time an
+                            * unmarked train is asked again */
   unsigned int msg;   /* messages delivered */
   unsigned int dcd;   /* of those, by Reed-Solomon decode */
   unsigned int evict; /* incomplete messages evicted, or whose decode the
@@ -227,8 +307,11 @@ struct rsecFrmIgrCtrs {
                            * fragments still to come, or no memory; or a
                            * mark given up before its train's fragments had
                            * all come: the next of them is asked again */
-  unsigned int markAgain; /* fragments a mark refused at an index it holds:
-                           * a copy, or a re-send while the mark stands */
+  unsigned int repeat; /* fragments at an index their delivered train or
+                        * mark held already, before all k + m of its
+                        * fragments had come: a new send, which ends it
+                        * (asked and delivered again), or the network's
+                        * duplicate, or a replay through the gate */
 };
 
 struct rsecFrmIgr {
@@ -238,6 +321,10 @@ struct rsecFrmIgr {
   /* adr: the kernel's source; mac: the dtgHash on the wire; src/len:
    * every fragment's bytes; non-zero accepts */
   int (*dtgHashVrfy)(void *dtgHashCtx, const unsigned char *adr, const unsigned char *mac, const unsigned char *src, unsigned int len);
+  void *parityCtx;
+  /* 0, or the egress's rule: a fragment whose m is not the rule's for its
+   * tag and k is refused */
+  unsigned int (*parity)(void *parityCtx, const unsigned char *tag, unsigned int k);
   void *tagOkCtx;
   /* 0, or asked once a train, of the first of its fragments past the
    * gate and its geometry with no train under its tag here, its tag and
@@ -245,8 +332,9 @@ struct rsecFrmIgr {
    * decode, the caller's say that its message would move nothing, and
    * the train's other fragments with it, unasked, whatever the caller
    * would say of them by then, in whatever order they come, a re-send
-   * under its tag among them (below): one answer a train, while its
-   * mark stands (unmarked) */
+   * under its tag among them until its first fragment at an index the
+   * mark holds, which ends the mark and is asked again (below): one
+   * answer a send, while its mark stands (unmarked) */
   int (*tagOk)(void *tagOkCtx, const unsigned char *tag, unsigned int si);
   void *opaque;       /* private: Init sets it, Fini clears it */
   unsigned int dgramMax;
@@ -255,29 +343,35 @@ struct rsecFrmIgr {
    * is refused before any entry */
   unsigned int msgMax;
   /*
-   * Reassemblies in flight, and the marks of trains refused.  A
-   * delivered entry stays to eat its train's stragglers, and a mark to
-   * refuse them, until k + m distinct fragments of the train have
-   * come, a copy counting toward nothing; the next fragment under its
-   * tag is a new train.  So a re-send under the same tag is asked and
-   * delivered again only once the first train's fragments have all
-   * come: until then its fragments are that train's, eaten as its
-   * stragglers or refused by its mark though k of them are there, and
-   * those past the fragment that ends it are a new train, whose entry
-   * lacks what went before: at m = 0 it waits for an eviction.  A
-   * tag's fragments are one train's whatever their bytes: different
-   * bytes under a tag whose train is unspent here are mixed into that
-   * train, or eaten with it.  A new tag on a full table evicts first an
-   * entry whose train's fragments have all come, delivered or refused, which
-   * holds nothing, then the mark least recently fed, then the entry
-   * least recently fed, a delivered one first, which costs nothing,
-   * then one in flight; a fragment whose k, m, shard size or padding
-   * differ from its tag's entry evicts that entry.  An evicted entry not
-   * yet delivered is a loss; an evicted mark whose train has fragments
-   * to come is unmarked.  A mark takes the room of an entry whose
-   * train's fragments have all come, or of another mark, never of a
-   * train that can still use its entry, and a train of one fragment
-   * needs none.  No clock enters.
+   * Reassemblies in flight, and the marks of trains refused.  A delivered
+   * entry stays to eat its train's stragglers, and a mark to refuse them,
+   * until k + m distinct fragments of the train have come or a fragment at
+   * an index it holds already: a send carries each index once, so honestly
+   * a repeat can only be a new send's, and the train ends there (repeat),
+   * that fragment the first of a new train, asked and delivered again.  So
+   * a re-send under the same tag is asked and delivered again at its first
+   * fragment that repeats an index, at worst one ask a send; its fragments
+   * before that, at indices the first train has not seen, are that train's,
+   * eaten as its stragglers or refused by its mark.  At m = 0 a train of
+   * one fragment leaves only a spent entry and no mark, so every send of it
+   * was always asked and delivered.  A train in flight is unchanged: a
+   * fragment at an index it holds is a duplicate (dup), and a re-send's
+   * other fragments fill it.  The costs: a datagram the network duplicates,
+   * or one replayed through the gate, delivers its message once more at
+   * each fragment at an index its train holds, a caller's input it absorbs
+   * as any copy (ABAP: at worst one reply each, at its sender's rate).  A
+   * tag's fragments are one train's whatever their bytes: different bytes
+   * under a tag whose train is unspent here are mixed into that train, or
+   * eaten with it.  A new tag on a full table evicts first an entry whose
+   * train's fragments have all come, delivered or refused, which holds
+   * nothing, then the mark least recently fed, then the entry least
+   * recently fed, a delivered one first, which costs nothing, then one in
+   * flight; a fragment whose k, m, shard size or padding differ from its
+   * tag's entry evicts that entry.  An evicted entry not yet delivered is a
+   * loss; an evicted mark whose train has fragments to come is unmarked.  A
+   * mark takes the room of an entry whose train's fragments have all come,
+   * or of another mark, never of a train that can still use its entry, and
+   * a train of one fragment needs none.  No clock enters.
    */
   unsigned int tableSize;
   /*
@@ -292,11 +386,14 @@ struct rsecFrmIgr {
    */
   unsigned int tagOwner;
   unsigned int dtgHashSize;
+  unsigned int lossPct;    /* the egress's, with no parity rule: a fragment
+                            * whose parity is not rsecFrmParity(k,
+                            * lossPct) is refused; else unread */
   struct rsecFrmIgrCtrs c;
 };
 
 /* 1, or 0 on a callback or the table size missing, tagOwner past the
- * tag, or no memory */
+ * tag, with no parity rule a lossPct of 100 or more, or no memory */
 int
 rsecFrmIgrInit(
   struct rsecFrmIgr *
@@ -327,12 +424,11 @@ rsecFrmIgrPut(
 /*
  * The next of what the last Put left, the caller's to release with the
  * context's free; 0 when none is left.
- *   a message  [addrlen][addr][tag][rm][um][payload]: rm the sender's
- *              m, um the parity shards the decode used
- *   a loss     [addrlen][addr][tag][0][received]: rm 0 with um above 0,
- *              no payload, the fragments the evicted entry held
- * (rm 0 um 0 is a message: m 0, every data shard arrived.)  addr is the
- * source of the entry's first fragment.
+ *   a message  [addrlen][addr][tag][0][payload]
+ *   a loss     [addrlen][addr][tag][received]: received above 0, no
+ *              payload, the fragments the entry held, a byte's worth:
+ *              short of k, or k with a parity shard among them
+ * addr is the source of the entry's first fragment.
  */
 unsigned char *
 rsecFrmIgrGet(

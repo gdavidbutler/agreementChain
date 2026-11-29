@@ -23,10 +23,10 @@
  * connections, for a network that carries no datagrams.  The operator,
  * the deal, the configuration's format, the link, the reports and the
  * seat's loop are acUDP.c's, and its head comment says them; this one
- * says the transport and the datagram's length, the two things that
- * differ.  The library is the same: it hands its send callback datagrams
- * of the same form, gated as there, only longer, and takes the
- * same at acInput.  TCP adds nothing it relies on.
+ * says the transport and the datagram's default length, the two things
+ * that differ.  The library is the same: it hands its send callback
+ * datagrams of the same form, gated as there, by default longer, and
+ * takes the same at acInput.  TCP adds nothing it relies on.
  *
  * A seat keeps at most one connection with each other seat, whichever
  * of the two dialed it, and sends and receives on it alike.  Each
@@ -130,17 +130,27 @@
  * for a tick, and closes, so the frames it handed the kernel last are
  * not discarded by a close with unread bytes.
  *
+ * The link to the operator is acUDP.c's, its mark this example's own,
+ * so the operator and its seats run one build of acTCP.
+ *
  * The configuration is acUDP.c's: bind is what seat S listens on, reach
  * where the other seats dial it, each address in its turn, exec the
  * command that starts it, which runs ./acTCP -l at the seat's end.
  *
  * Usage:
- *   ./acTCP [-W bits_per_s] [-L delay_ms] [-D loss_pct] [-B burst_ms] -A abandon_sweeps [-p baseport] [-e messages] N t
- *   ./acTCP [-W bits_per_s] [-L delay_ms] [-D loss_pct] [-B burst_ms] -A abandon_sweeps [-e messages] -o config N t
+ *   ./acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *           [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]
+ *           [-p baseport] [-e messages] [-m] N t
+ *   ./acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *           [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]
+ *           [-e messages] [-m] -o config N t
  *   ./acTCP -l
  *
  * The options are acUDP.c's.  -D declares the loss TCP leaves, its
- * breaks, and is 0 where the connections hold.
+ * breaks, and is 0 where the connections hold.  -d is a frame's
+ * datagram, 4096 bytes by default, below, since no path need carry it
+ * whole; the default retention refuses it from 10 seats or so, where a
+ * shorter one or a larger -R serves.
  */
 
 #include <stdio.h>
@@ -152,18 +162,19 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <netdb.h>
 #include "rmd128.h"
-#include "rmd160.h"
+#include "sha256.h"
 #include "halfsiphash.h"
 #include "ac.h"
 
 static void *rmd128Alloc(void) { return (malloc(rmd128tsize())); }
-static void *rmd160Alloc(void) { return (malloc(rmd160tsize())); }
+static void *sha256Alloc(void) { return (malloc(sha256tsize())); }
 
 static const struct acHash Sign = {
   "rmd128", rmd128Alloc, rmd128tsize, (void (*)(void *))rmd128init
@@ -172,22 +183,23 @@ static const struct acHash Sign = {
 , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
 , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, RMD128_SZ, 4 };
 static const struct acHash Kdf = {
-  "rmd160", rmd160Alloc, rmd160tsize, (void (*)(void *))rmd160init
-, (void (*)(void *, const unsigned char *, unsigned int))rmd160update
-, (void (*)(void *, unsigned char *))rmd160final, rmd160ktsize
-, (void (*)(void *, const unsigned char *, unsigned int))rmd160kinit
-, (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd160khmac, rmd160hkdf, RMD160_SZ, 0 };
+  "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
+, (void (*)(void *, const unsigned char *, unsigned int))sha256update
+, (void (*)(void *, unsigned char *))sha256final, sha256ktsize
+, (void (*)(void *, const unsigned char *, unsigned int))sha256kinit
+, (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))sha256khmac, sha256hkdf, SHA256_SZ, 0 };
 
 #define USEC(ts) ((unsigned long)(ts).tv_sec * 1000000UL + (ts).tv_nsec / 1000)
 /* a call this long is said when it returns; the counters are looked at
  * this often */
 #define LONG_MS 200
 #define LOOK_MS 30000
-/* the datagram every seat is dealt.  A stream fragments none, so a
- * frame need not fit a path's packet, and the framer caps a shard at
- * 16384 bytes: at 4096 the 31 bytes of tag, gate and framing every
- * fragment carries are under 1% of it, under a third of their share of
- * acUDP's 1232, and a frame is about three full Ethernet segments */
+/* the datagram every seat is dealt by default.  A stream fragments
+ * none, so a frame need not fit a path's packet, and the framer caps a
+ * shard at 16384 bytes: at 4096 the 31 bytes of tag, gate and framing
+ * every fragment carries are under 1% of it, under a third of their
+ * share of acUDP's default 1232, and a frame is about three full
+ * Ethernet segments */
 #define DGRAM_MAX 4096
 
 /* where a seat's reports go: standard output, or standard error where
@@ -195,12 +207,41 @@ static const struct acHash Kdf = {
 static FILE *Out;
 static char OutBuf[1 << 16];
 
-/* the operator's parameters down the link, ten 4-byte big-endian words:
- * n, t, bwLimit, lossPct, delayMs, dgramMax, abandon, mlsS, messages,
- * burstMs.  An address list on the link is its text, a 2-byte
- * big-endian length and the bytes, which the seat reading it resolves:
- * never a socket structure, whose layout is each system's own */
-#define DEAL_WORDS 10
+/* the link's mark, "acT2": the first word up the link and the last of the
+ * deal down it, so an operator and a seat of different builds each
+ * name the other's, the frames between them being one build's; changed
+ * with any change to what the link carries */
+#define LINK_MARK 0x61635432UL
+/* the operator's parameters down the link, sixteen 4-byte big-endian
+ * words: n, t, bwLimit, lossPct, delayMs, dgramMax, abandon, mlsS,
+ * messages, burstMs, longest (-m), the retention's low word, hostMs,
+ * the retention's high word, igrTable, the link's mark.  An address list on the link is its
+ * text, a 2-byte big-endian length and the bytes, which the seat
+ * reading it resolves: never a socket structure, whose layout is each
+ * system's own */
+#define DEAL_WORDS 16
+/* the byte a seat sends up its link after the mark, before its key: 0,
+ * the key after it; else why it makes no seat, the link's end after
+ * it.  A seat that fails after its key and before its go sends one of
+ * the same in place of its ready.  Its own line on its standard error
+ * says the same, and names what it was */
+#define KEY_LINK    1               /* its link ended */
+#define KEY_LONG    2               /* the retention dealt passes what a long holds there */
+#define KEY_DERIVE  3               /* the parameters dealt make no seat on its host */
+#define KEY_MEMORY  4               /* its host's memory refused the seat */
+#define KEY_DEAL    5               /* an entry dealt it was refused */
+#define KEY_ADDR    6               /* an address in its lists, or a socket at one */
+#define KEY_BUILD   7               /* its deal was not of its own build */
+static const char *const Cause[] = {
+  "its link ended inside its key"
+, "its link ended"
+, "the retention dealt passes what a long holds on its host"
+, "the parameters dealt make no seat on its host (acDerive refuses them there)"
+, "its host's memory refused the seat (acInit, or the example's own tables)"
+, "an entry dealt it names no other seat, one dealt already, or one acDeal refuses"
+, "an address in its lists, or a socket at one (its own line names which)"
+, "its deal is another build's: the operator and its seats run one build"
+};
 #define LIST_MAX   65535
 /* a seat's entry on the link: [id][secret][key][list length], the list
  * after */
@@ -229,9 +270,9 @@ static char OutBuf[1 << 16];
 #define GK_LABEL   "acTCP gate"
 #define GK_LEN     HALFSIPHASH_KEY_SZ
 #define HK_LABEL   "acTCP handshake"
-#define HK_LEN     RMD160_SZ          /* a handshake key and a proof: Kdf's width */
+#define HK_LEN     SHA256_SZ          /* a handshake key and a proof: Kdf's width */
 /* the unsent bytes past which a connection is not writable: about two
- * frames, or one where Linux counts half */
+ * frames of the default datagram, or one where Linux counts half */
 #define LOWAT_BYTES 8192
 /* the ticks a connection has in each state of its handshake, each
  * about a round trip: the connect, the nonce, the hello and gate and
@@ -295,6 +336,8 @@ struct seat {
   unsigned int        dgramMax;
   unsigned int        tickMs;
   unsigned int        messages;       /* messages left to propose */
+  unsigned int        longest;        /* -m: each message the longest,
+                                       * nothing in it compressible */
   unsigned int        sent;           /* messages agreed */
   unsigned int        folded;         /* chain reports */
   unsigned int        lostNone;       /* datagrams lost for want of a bound connection */
@@ -334,11 +377,25 @@ propose(
 ){
   struct seat *s;
   char text[64];
+  unsigned long r;
   unsigned int len;
 
   s = ctx;
   if (!s->messages)
     return (0);
+  if (s->longest) {
+    /* max bytes of a generator's, the seat and the message its seed, so
+     * the same bytes again where a subset left the message out */
+    r = (((s->self + 1UL) * 2654435761UL ^ (s->sent + 1UL) * 40503UL)
+       & 0xffffffffUL) | 1;
+    for (len = 0; len < max; ++len) {
+      r ^= r << 13 & 0xffffffffUL;
+      r ^= r >> 17;
+      r ^= r << 5 & 0xffffffffUL;
+      msg[len] = r >> 24 & 0xff;
+    }
+    return (max);
+  }
   sprintf(text, "seat %u says hello, message %u", s->self, s->sent + 1);
   if ((len = strlen(text)) > max)
     return (0);
@@ -404,7 +461,9 @@ message(
   if (m->hash)
     hex(m->hash, s->hashSz);
   fprintf(Out, ": ");
-  if (m->verdict == AC_PASS)
+  if (m->verdict == AC_PASS && s->longest)
+    fprintf(Out, "%u bytes", m->len);
+  else if (m->verdict == AC_PASS)
     fwrite(m->msg, 1, m->len, Out);
   else
     fprintf(Out, "(no message: verdict %u)", m->verdict);
@@ -555,7 +614,8 @@ send1(
     ++s->dialFails;
     return (1);
   }
-  if (!tune(fd)
+  if (fd >= FD_SETSIZE
+   || !tune(fd)
    || (connect(fd, (struct sockaddr *)&a->sa, a->len) && errno != EINPROGRESS)
    || !(c = connNew(s, fd))) {
     close(fd);
@@ -657,6 +717,10 @@ seatMain(
   struct acCb cb;
   struct timespec now;
   struct timespec t0;                 /* the go, and the CPU this process had used by then */
+  struct timeval tv;                  /* the wait's timeout */
+  fd_set rd;                          /* the wait's sockets to read, */
+  fd_set wr;                          /* and to write */
+  int mx;                             /* their largest descriptor */
   clock_t c0;
   clock_t c1;                         /* the CPU at a call's start: a
                                        * long call's own against its wall */
@@ -692,9 +756,19 @@ seatMain(
   list = 0;
   memset(&s, 0, sizeof (s));
   s.up = up;
-  /* down: the parameters and this seat's number */
-  if (!readAll(down, deal, sizeof (deal)) || !readAll(down, &id, 1))
+  /* up: the link's mark; down: the parameters, the mark last, and this
+   * seat's number */
+  PUT32(e, LINK_MARK);
+  if (!writeAll(up, e, 4) || !readAll(down, deal, sizeof (deal)) || !readAll(down, &id, 1)) {
+    fprintf(stderr, "a seat: its link ended before its deal\n");
+    rc = KEY_LINK;
     goto done;
+  }
+  if (GET32(deal + 60) != LINK_MARK) {
+    fprintf(stderr, "a seat: its deal is not this build's: the operator and its seats run one build\n");
+    rc = KEY_BUILD;
+    goto done;
+  }
   memset(&par, 0, sizeof (par));
   par.sign = &Sign;
   par.kdf = &Kdf;
@@ -708,6 +782,18 @@ seatMain(
   par.mlsS = GET32(deal + 28);
   messages = GET32(deal + 32);
   par.burstMs = GET32(deal + 36);
+  s.longest = GET32(deal + 40);
+  par.retention = GET32(deal + 44);
+  par.hostMs = GET32(deal + 48);
+  par.igrTable = GET32(deal + 56);
+  if (GET32(deal + 52)) {
+    if (!((unsigned long)-1 >> 16 >> 16)) {
+      fprintf(stderr, "seat %u: the retention dealt passes what a long holds here\n", id);
+      rc = KEY_LONG;
+      goto done;
+    }
+    par.retention |= GET32(deal + 52) << 16 << 16;
+  }
   par.self = id;
   s.self = id;
   s.n = par.n;
@@ -720,24 +806,48 @@ seatMain(
   cb.random = random1;
   cb.propose = propose;
   cb.trace = 0;
-  if (!(s.ac = acInit(&par, &cb))
-   || !(list = calloc(s.n, sizeof (*list)))
+  /* acInit's 0 is the parameters making no seat or an allocation
+   * refused (ac.h): its own derivation, run here first, tells them
+   * apart */
+  {
+    struct acPar q;
+
+    q = par;
+    if (acDerive(&q)) {
+      fprintf(stderr, "seat %u: the parameters dealt make no seat on this host: acDerive refuses them\n", id);
+      rc = KEY_DERIVE;
+      goto done;
+    }
+  }
+  if (!(s.ac = acInit(&par, &cb))) {
+    fprintf(stderr, "seat %u: this host's memory refused the seat: acInit's allocation, its parameters"
+                    " derived\n", id);
+    rc = KEY_MEMORY;
+    goto done;
+  }
+  if (!(list = calloc(s.n, sizeof (*list)))
    || !(s.at = calloc(s.n + 1, sizeof (*s.at)))
    || !(s.gk = calloc(s.n, GK_LEN))
    || !(s.hk = calloc(s.n, s.hkSz = Kdf.ktsize()))
    || !(s.dialUs = calloc(s.n, sizeof (*s.dialUs)))
    || !(s.dialNext = calloc(s.n, sizeof (*s.dialNext)))
    || !(s.hsLate = calloc(s.n, sizeof (*s.hsLate))))
-    goto done;
+    goto memoryBefore;
   s.hashSz = acPar(s.ac)->hashSz;
   s.dgramMax = acPar(s.ac)->dgramMax;
   s.tickMs = acPar(s.ac)->tickMs;
   /* down: what this seat binds; up: the public key */
-  if (!readAll(down, e, 2) || !(list[s.self] = malloc(GET16(e) + 1)) || !readAll(down, list[s.self], GET16(e)))
-    goto done;
+  if (!readAll(down, e, 2))
+    goto linkBefore;
+  if (!(list[s.self] = malloc(GET16(e) + 1)))
+    goto memoryBefore;
+  if (!readAll(down, list[s.self], GET16(e)))
+    goto linkBefore;
   list[s.self][GET16(e)] = 0;
-  if (!writeAll(up, acPub(s.ac), s.hashSz))
+  if (!writeAll(up, "", 1) || !writeAll(up, acPub(s.ac), s.hashSz)) {
+    fprintf(stderr, "seat %u: its link ended at its key\n", s.self);
     goto done;
+  }
   /* down: every other seat's entry and where this seat dials it, then
    * the genesis; the pair's gate and handshake keys derived from its
    * secret on the way to the library */
@@ -746,21 +856,28 @@ seatMain(
     unsigned int x;
     unsigned int l;
 
-    if (!readAll(down, e, ENTRY_LEN(s.hashSz)) || (x = e[0]) >= s.n || x == s.self || list[x]
-     || acDeal(s.ac, x, e + 1, e + 1 + AC_PSK))
+    if (!readAll(down, e, ENTRY_LEN(s.hashSz)))
+      goto linkBefore;
+    if ((x = e[0]) >= s.n || x == s.self || list[x] || acDeal(s.ac, x, e + 1, e + 1 + AC_PSK)) {
+      fprintf(stderr, "seat %u: an entry dealt names seat %u: no other seat, one dealt already, or one acDeal"
+                      " refuses\n", s.self, e[0]);
+      rc = KEY_DEAL;
       goto done;
+    }
     Kdf.hkdf(e + 1, AC_PSK, gkLabel, sizeof (gkLabel) - 1, s.gk + x * GK_LEN, GK_LEN);
     Kdf.hkdf(e + 1, AC_PSK, hkLabel, sizeof (hkLabel) - 1, hk, HK_LEN);
     Kdf.kinit(s.hk + x * s.hkSz, hk, HK_LEN);
     wipe(hk, sizeof (hk));
     l = GET16(e + 1 + AC_PSK + s.hashSz);
-    if (!(list[x] = malloc(l + 1)) || !readAll(down, list[x], l))
-      goto done;
+    if (!(list[x] = malloc(l + 1)))
+      goto memoryBefore;
+    if (!readAll(down, list[x], l))
+      goto linkBefore;
     list[x][l] = 0;
   }
   wipe(e, sizeof (e));
   if (!readAll(down, genesis, s.hashSz))
-    goto done;
+    goto linkBefore;
   /* every list, resolved here: this seat's own a listening socket at
    * each address; every other seat's the addresses it is dialed at,
    * every one a name resolves to; a family this host has no sockets for
@@ -781,6 +898,7 @@ seatMain(
         *p1++ = 0;
       if (!(pt = strrchr(p0, ':')) || !pt[1]) {
         fprintf(stderr, "seat %u: %s: not host:port\n", s.self, p0);
+        rc = KEY_ADDR;
         goto done;
       }
       *pt++ = 0;
@@ -797,6 +915,7 @@ seatMain(
         hint.ai_flags = AI_PASSIVE;
       if (getaddrinfo(*h ? h : 0, pt, &hint, &ai) || !ai) {
         fprintf(stderr, "seat %u: %s:%s: no address\n", s.self, h, pt);
+        rc = KEY_ADDR;
         goto done;
       }
       for (a = ai; a; a = a->ai_next) {
@@ -809,7 +928,7 @@ seatMain(
           one = 1;
           if (!(v = realloc(s.lfd, (s.nl + 1) * sizeof (*s.lfd)))) {
             freeaddrinfo(ai);
-            goto done;
+            goto memoryBefore;
           }
           s.lfd = v;
           if ((fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol)) < 0
@@ -825,13 +944,14 @@ seatMain(
            || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) {
             fprintf(stderr, "seat %u: %s:%s: %s\n", s.self, h, pt, strerror(errno));
             freeaddrinfo(ai);
+            rc = KEY_ADDR;
             goto done;
           }
           continue;
         }
         if (!(v = realloc(s.to, (nTo + 1) * sizeof (*s.to)))) {
           freeaddrinfo(ai);
-          goto done;
+          goto memoryBefore;
         }
         s.to = v;
         memcpy(&s.to[nTo].sa, a->ai_addr, a->ai_addrlen);
@@ -843,23 +963,37 @@ seatMain(
   s.at[s.n] = nTo;
   if (!s.nl) {
     fprintf(stderr, "seat %u: binds nothing this host has sockets for\n", s.self);
+    rc = KEY_ADDR;
     goto done;
   }
+  /* the wait is a select, whose sets hold descriptors under FD_SETSIZE:
+   * a listening socket past it refuses the seat; a connection past it,
+   * dialed or accepted, is closed as one that failed */
+  for (k = 0; k < s.nl; ++k)
+    if (s.lfd[k] >= FD_SETSIZE) {
+      fprintf(stderr, "seat %u: descriptor %d at or past FD_SETSIZE (%d), which the wait's select holds\n",
+              s.self, s.lfd[k], FD_SETSIZE);
+      rc = KEY_ADDR;
+      goto done;
+    }
   for (k = 0; k < s.n; ++k)
     if (k != s.self && s.at[k] == s.at[k + 1]) {
       fprintf(stderr, "seat %u: no address it has sockets for reaches seat %u\n", s.self, k);
+      rc = KEY_ADDR;
       goto done;
     }
   /* up: ready; down: the go, once every seat listens */
   if (!writeAll(up, "r", 1) || !readAll(down, &go, 1))
-    goto done;
+    goto linkBefore;
   clock_gettime(CLOCK_MONOTONIC, &now);
   t0 = now;
   c0 = clock();
   workMost = inputMost = 0;
   look = LOOK_MS;
-  if (acGo(s.ac, genesis, USEC(now)))
+  if (acGo(s.ac, genesis, USEC(now))) {
+    fprintf(stderr, "seat %u: acGo refused: a seat undealt, or the framers' memory (ac.h)\n", s.self);
     goto done;
+  }
   if (!s.messages)
     acEnd(s.ac);                        /* nothing to propose: the end from the go */
   for (;;) {
@@ -924,11 +1058,9 @@ seatMain(
       s.pf[s.nl + i].events = POLLIN | (s.c[i].state == C_DIAL || s.c[i].outOff < s.c[i].outLen ? POLLOUT : 0);
     }
     np = s.nl + s.nc;
-    /* nothing ready: the wait, the seat's next due, then its pass */
-    if (poll(s.pf, np, 0) <= 0) {
-      poll(s.pf, np, wait > 1000000L ? 1000 : (wait + 999) / 1000);
-      continue;
-    }
+    /* nothing ready: the wait below, then its pass */
+    if (poll(s.pf, np, 0) <= 0)
+      goto due;
     moved = 0;
     /* each connection in the poll set: a dial done, a frame's rest
      * written, and what came read, frame by frame */
@@ -1158,7 +1290,7 @@ refuse:
         unsigned int ug;                /* accepted, its hello passed */
 
         moved = 1;
-        if (!tune(fd) || !(c = connNew(&s, fd))) {
+        if (fd >= FD_SETSIZE || !tune(fd) || !(c = connNew(&s, fd))) {
           close(fd);
           continue;
         }
@@ -1188,9 +1320,29 @@ refuse:
       if (na < s.n && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR && errno != ECONNABORTED)
         s.pf[i].events = 0;
     }
-    /* ready but nothing moved: the wait, as above */
-    if (!moved)
-      poll(s.pf, np, wait > 1000000L ? 1000 : (wait + 999) / 1000);
+    /* ready but nothing moved: the wait below */
+    if (moved)
+      continue;
+    /* the wait: a select of the poll set's sockets, to read and, where
+     * marked, to write, until one is ready or the timeout ends: the
+     * seat's next due in microseconds, at most a second.  Its sets and
+     * timeout are made anew each time, since a host may change them; one
+     * interrupted, the loop goes on */
+due:
+    FD_ZERO(&rd);
+    FD_ZERO(&wr);
+    for (mx = -1, i = 0; i < np; ++i) {
+      if (s.pf[i].events & POLLIN)
+        FD_SET(s.pf[i].fd, &rd);
+      if (s.pf[i].events & POLLOUT)
+        FD_SET(s.pf[i].fd, &wr);
+      if ((s.pf[i].events & (POLLIN | POLLOUT)) && s.pf[i].fd > mx)
+        mx = s.pf[i].fd;
+    }
+    us = wait > 1000000L ? 1000000L : wait;
+    tv.tv_sec = us / 1000000;
+    tv.tv_usec = us % 1000000;
+    select(mx + 1, &rd, &wr, 0, &tv);
   }
   /* what the connections still hold of a frame, a tick at most to go */
   if (!(v = realloc(s.pf, (s.nl + s.nc) * sizeof (*s.pf))))
@@ -1242,18 +1394,17 @@ refuse:
     /* the instrument: the tick and how late it ran, the passes past it,
      * the patience the physics derived, the abandon declared and the
      * longest agreement against it, those abandoned without a subset,
-     * the most positions live at once, the losses the framer met and
-     * the parity it used, the rows held under names not minted and not
-     * held, the records named and the machines started again from them,
+     * the most positions live at once, the losses the framer met, the
+     * rows held under names not minted and not held, the records named and the machines started again from them,
      * the retention, the parts refused */
     acCounters(s.ac, &c);
     fprintf(Out, "seat %u counters: ticks %u of %u ms, late by at most %lu ms, %u passes past their tick, patience %u, abandon %u,"
            " the longest agreement %u sweeps, agreements abandoned without a subset %u, at most %u positions live;"
-           " lost %u, decodes with no parity to spare %u, refused at the gate %u, by a message's HMAC %u, held already and refused unread %u, HMACs run %u;"
+           " lost %u, refused at the gate %u, by a message's HMAC %u, held already and refused unread %u, HMACs run %u;"
            " held %u, not held %u, naming a record %u, recover legs started %u, retained %u, let go %u;",
            s.self, acTicks(s.ac), acPar(s.ac)->tickMs, c.overUs / 1000, c.passLong,
            acPar(s.ac)->patience, acPar(s.ac)->abandon, c.subsetMost, c.noSubset, c.liveMost,
-           c.loss, c.parityLast, c.igrGate, c.igrAuth, c.copy, c.authRun,
+           c.loss, c.igrGate, c.igrAuth, c.copy, c.authRun,
            c.future, c.aheadFull, c.recorded, c.recoverStarts, c.retained, c.released);
     fprintf(Out, " own value broadcasts alone %u; descriptions alone %u; parts with no machine %u; DISCOVERed %u; kept past the window %u positions, %u members, %u passed, %u now,"
            " %u parts placed, at most %u ticks after their position left the window;"
@@ -1308,8 +1459,18 @@ refuse:
     }
     fflush(Out);
   }
+  goto done;
+memoryBefore:
+  fprintf(stderr, "seat %u: this host's memory refused the example's tables before its go\n", s.self);
+  rc = KEY_MEMORY;
+  goto done;
+linkBefore:
+  fprintf(stderr, "seat %u: its link ended before its go\n", s.self);
+  rc = KEY_LINK;
 done:
-  /* up: the end, and how it went */
+  /* up: the end, and how it went, this seat's own line on its standard
+   * error, buffered under -l, out first */
+  fflush(stderr);
   wipe(e, sizeof (e));
   writeAll(up, &rc, 1);
   acFree(s.ac);
@@ -1347,14 +1508,15 @@ main(
  ,char **argv
 ){
   struct acPar par;
-  unsigned char *mesh;                /* the deal: a secret per ordered pair,
-                                       * (i, k) at (i * n + k) * AC_PSK */
+  unsigned char *mesh;                /* the deal: each unordered pair's secret at both
+                                       * its places, (i, k) and (k, i), at (i * n + k) * AC_PSK */
   char **bindL;                       /* [seat]: what it binds */
   char **reachL;                      /* [from * n + to]: where seat from sends to reach seat to */
   char *cfg;                          /* -o: the configuration's text, the lists pointing into it;
                                        * on this host, the lists themselves */
   char **execL;                       /* [seat]: the command that starts it, or 0 to fork it here */
   const char *cfgName;
+  char *end;
   unsigned char genesis[AC_HASH_MAX];
   unsigned char deal[4 * DEAL_WORDS];
   unsigned char *pubs;
@@ -1365,10 +1527,12 @@ main(
   unsigned int t;
   unsigned int port;
   unsigned int messages;
+  unsigned int longest;
   unsigned int i;
   unsigned int k;
   int opt;
   int rc;
+  int keyed;                          /* every key read: a link's byte after is its seat's cause */
 
   /* descriptors 0, 1 and 2 open, so no pipe made here is one of them */
   while ((opt = open("/dev/null", O_RDWR)) >= 0 && opt < 3)
@@ -1383,19 +1547,41 @@ main(
   par.kdf = &Kdf;
   par.bwLimit = 2500000;
   par.dgramMax = DGRAM_MAX;
+  par.mlsS = 2;
   port = 42000;
   messages = 2;
+  longest = 0;
   cfgName = 0;
   Out = stdout;
-  while ((opt = getopt(argc, argv, "W:L:D:B:A:p:e:o:l")) != -1)
+  while ((opt = getopt(argc, argv, "W:L:S:D:B:d:s:R:A:I:p:e:mo:l")) != -1)
     switch (opt) {
     case 'W': par.bwLimit = atoi(optarg); break;
     case 'L': par.delayMs = atoi(optarg); break;
+    case 'S': par.hostMs = atoi(optarg); break;
     case 'D': par.lossPct = atoi(optarg); break;
     case 'B': par.burstMs = atoi(optarg); break;
+    case 'd':
+      if (!(par.dgramMax = atoi(optarg)))
+        goto usage;
+      break;
+    case 's':
+      if (!(par.mlsS = atoi(optarg)))
+        goto usage;
+      break;
+    case 'R':
+      errno = 0;
+      par.retention = strtoul(optarg, &end, 10);
+      if (*optarg < '0' || *optarg > '9' || errno || *end) {
+        fprintf(stderr, "-R %s: not a count of bytes a long holds here, %lu at the most\n", optarg,
+                (unsigned long)-1);
+        return (1);
+      }
+      break;
     case 'A': par.abandon = atoi(optarg); break;
+    case 'I': par.igrTable = atoi(optarg); break;
     case 'p': port = atoi(optarg); break;
     case 'e': messages = atoi(optarg); break;
+    case 'm': longest = 1; break;
     case 'o': cfgName = optarg; break;
     case 'l':
       /* a seat the operator started: its link standard input and
@@ -1414,19 +1600,24 @@ main(
   t = atoi(argv[optind + 1]);
   par.n = n;
   par.t = t;
-  /* the bandwidth -W's, the loss -D's, the delay -L's, the burst -B's,
-   * the datagram DGRAM_MAX's, the configuration at its defaults; the
+  /* the bandwidth -W's, the loss -D's, the delay -L's, the host's
+   * answer -S's, the burst -B's, the datagram -d's, the signings -s's,
+   * what else configures it at its defaults; the
    * rest derives here for the operator and again, the same, in every
-   * seat.  The abandon is -A's, measured, never derived */
+   * seat.  The abandon is -A's, the deployment's tolerance */
   if (!par.abandon) {
-    fprintf(stderr, "-A is required: at least twice the longest agreement, in sweeps, of a rehearsal with one seat stopped\n");
+    fprintf(stderr, "-A is required: at t > 0 at least 1 + 7 patiences, an agreement with one seat gone, and"
+                    " acSize declares twice it\n");
     goto usage;
   }
   if (acDerive(&par)) {
-    fprintf(stderr, "no seat from N=%u t=%u at an abandon of %u sweeps\n", n, t, par.abandon);
+    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
+            n, t, par.bwLimit, par.delayMs, par.hostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
+            par.retention, par.abandon, par.igrTable);
     return (1);
   }
   rc = 1;
+  keyed = 0;
   mesh = 0;
   bindL = reachL = execL = 0;
   cfg = 0;
@@ -1588,6 +1779,12 @@ badLine:
   PUT32(deal + 28, par.mlsS);
   PUT32(deal + 32, messages);
   PUT32(deal + 36, par.burstMs);
+  PUT32(deal + 40, longest);
+  PUT32(deal + 44, par.retention);
+  PUT32(deal + 48, par.hostMs);
+  PUT32(deal + 52, par.retention >> 16 >> 16);
+  PUT32(deal + 56, par.igrTable);
+  PUT32(deal + 60, LINK_MARK);
   /* every seat a process on two pipes: forked here, or the command its
    * exec line names run with the pipes its standard input and output --
    * ssh to the seat's host, say, which keeps the deal private and the
@@ -1650,11 +1847,26 @@ badLine:
      || !writeAll(down[i], l, 2) || !writeAll(down[i], bindL[i], strlen(bindL[i])))
       goto linkLost;
   }
-  for (i = 0; i < n; ++i)
-    if (!readAll(up[i], pubs + i * par.hashSz, par.hashSz)) {
-      fprintf(stderr, "seat %u gave no key\n", i);
+  for (i = 0; i < n; ++i) {
+    unsigned char f[5];
+    unsigned int got;
+    long r;
+
+    /* the mark as far as it came: none, the link's end; part of it, or
+     * other bytes, another build's */
+    for (got = 0; got < 4; got += r)
+      if ((r = read(up[i], f + got, 4 - got)) <= 0)
+        break;
+    f[4] = KEY_LINK;
+    if (got < 4 || GET32(f) != LINK_MARK || !readAll(up[i], f + 4, 1) || f[4]
+     || !readAll(up[i], pubs + i * par.hashSz, par.hashSz)) {
+      fprintf(stderr, "seat %u gave no key: %s\n", i, !got ? Cause[KEY_LINK] : got < 4 || GET32(f) != LINK_MARK
+              ? "its link does not begin with this build's mark: the operator and its seats run one build"
+              : f[4] < sizeof (Cause) / sizeof (Cause[0]) ? Cause[f[4]] : "a cause this operator does not name");
       goto done;
     }
+  }
+  keyed = 1;
   for (i = 0; i < n; ++i) {
     for (k = 0; k < n; ++k) {
       unsigned char e[ENTRY_LEN(AC_HASH_MAX)];
@@ -1681,8 +1893,10 @@ badLine:
   for (i = 0; i < n; ++i) {
     unsigned char r;
 
+    r = KEY_LINK;
     if (!readAll(up[i], &r, 1) || r != 'r') {
-      fprintf(stderr, "operator: seat %u failed before its go\n", i);
+      fprintf(stderr, "operator: seat %u failed before its go: %s\n", i,
+              r < sizeof (Cause) / sizeof (Cause[0]) ? Cause[r] : "a cause this operator does not name");
       goto done;
     }
   }
@@ -1717,7 +1931,29 @@ badLine:
   }
   goto done;
 linkLost:
-  fprintf(stderr, "operator: seat %u's link failed\n", i);
+  /* a write that met a closed link: what the seat sent up before it
+   * closed says why, the mark and its byte before the keys, its byte
+   * after them, read here as far as it came */
+  {
+    struct pollfd pf;
+    unsigned char f[5];
+    unsigned int want;
+    unsigned int got;
+    long r;
+
+    want = keyed ? 1 : 5;
+    for (got = 0; got < want; got += r) {
+      pf.fd = up[i];
+      pf.events = POLLIN;
+      if (poll(&pf, 1, 1000) <= 0 || (r = read(up[i], f + got, want - got)) <= 0)
+        break;
+    }
+    fprintf(stderr, "operator: seat %u's link failed: %s\n", i, !keyed && got && (got < 4 || GET32(f) != LINK_MARK)
+            ? "its link does not begin with this build's mark: the operator and its seats run one build"
+            : got < want || !f[want - 1] || f[want - 1] == 'r' ? "its link ended"
+            : f[want - 1] < sizeof (Cause) / sizeof (Cause[0]) ? Cause[f[want - 1]]
+            : "a cause this operator does not name");
+  }
 done:
   if (mesh)
     wipe(mesh, (unsigned long)n * n * AC_PSK);
@@ -1739,8 +1975,12 @@ done:
   return (rc);
 
 usage:
-  fprintf(stderr, "usage: acTCP [-W bits_per_s] [-L delay_ms] [-D loss_pct] [-B burst_ms] -A abandon_sweeps [-p baseport] [-e messages] N t\n"
-                  "       acTCP [-W bits_per_s] [-L delay_ms] [-D loss_pct] [-B burst_ms] -A abandon_sweeps [-e messages] -o config N t\n"
+  fprintf(stderr, "usage: acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
+                  " [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]\n"
+                  "             [-p baseport] [-e messages] [-m] N t\n"
+                  "       acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
+                  " [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]\n"
+                  "             [-e messages] [-m] -o config N t\n"
                   "       acTCP -l\n");
   return (1);
 }

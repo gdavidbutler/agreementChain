@@ -19,11 +19,23 @@
  */
 
 #include <string.h>
+#ifdef AC_TEST
+#include <assert.h>
+#endif
 #include "rsec.h"
 #include "rsecFrm.h"
 
-/* a after b on a clock that wraps; a schedule and a pace each stay
- * under a quarter of its range, so every pair compared is within half */
+/* a rule the framer's own checks make true, asserted in the test build */
+#ifdef AC_TEST
+#define TESTASSERT(e) assert(e)
+#else
+#define TESTASSERT(e) ((void)0)
+#endif
+
+/* a after b on a clock that wraps; a message's shards alone and a pace
+ * each stay within a quarter of its range, and a shard due is held at
+ * each Get and Put, so for a caller that calls as the header says every
+ * pair compared is within half */
 #define AFTER(a, b) ((b) - (a) > ~0UL / 2)
 #define QUARTER (~0UL / 4)
 
@@ -48,52 +60,67 @@ rsecFrmShard(
 }
 
 unsigned int
+rsecFrmParity(
+  unsigned int k
+ ,unsigned int lossPct
+){
+  if (lossPct >= 100)
+    return (256);
+  return ((k * lossPct + (100 - lossPct) / 2) / (100 - lossPct));
+}
+
+unsigned int
 rsecFrmMax(
   unsigned int dgramMax
  ,unsigned int tagSize
  ,unsigned int dtgHashSize
- ,unsigned char m
+ ,unsigned int lossPct
 ){
   unsigned int s;
+  unsigned int k;
 
-  if (!(s = rsecFrmShard(dgramMax, tagSize, dtgHashSize)))
+  if (!(s = rsecFrmShard(dgramMax, tagSize, dtgHashSize))
+   || lossPct >= 100)
     return (0);
-  return ((256 - m) * s);
+  /* at one shard the parity is at most 99, so k ends at 1 or more */
+  for (k = 256; k + rsecFrmParity(k, lossPct) > 256; --k);
+  return (k * s);
 }
 
 /*
  * Egress.  A slot holds a message's k + m shards, each a fragment ready
  * but for the gate, stride bytes apart:
  *   [addrlen][addr][tag][k-1][m][si][pad][shard_len_vlq][shard_data]
- * One schedule, sorted by due time, interleaves every slot's shards.
+ * Its shards leave in order, each no earlier than a delay after the Get
+ * that packed the one before it, the first a delay after the Put (at);
+ * the slots with a shard due take turns from a cursor leading a
+ * datagram, one fragment each, so what a message waits is the messages
+ * ahead of it in the turn, never their bytes.  Each Get and each Put
+ * brings an at already past to now.
  */
 struct egrEnt {
   unsigned char *work;  /* 0: a free slot */
   unsigned long delay;  /* microseconds a shard */
   unsigned long putAt;  /* when it was taken */
+  unsigned long at;     /* its next shard no earlier */
+  unsigned long againAt; /* when it was taken again, while again */
   unsigned int stride;
   unsigned int km;
   unsigned int sent;    /* shards packed so far */
-};
-
-struct egrShd {
-  unsigned long ts;     /* due */
-  unsigned int ent;
-  unsigned int shard;
+  unsigned char again;  /* taken again once a shard had left: its shards
+                         * leave once more after its last */
 };
 
 struct egr {
   struct egrEnt *tab;
-  struct egrShd *shd;
   unsigned char *pack;  /* [addrlen][addr][wire], 1 + 255 + dgramMax */
   unsigned char *seen;  /* a slot already in the pack */
-  unsigned long shdCnt;
-  unsigned long shdCap;
   unsigned long lastSent;
   unsigned long lastPackD;  /* the delays packed into the last datagram Sent */
-  unsigned long packAt;     /* when the datagram in hand was got */
+  unsigned long packAt;     /* the last Get of the datagram in hand */
   unsigned long packD;      /* and its packed delays */
   unsigned int maxShard;
+  unsigned int turn;        /* the slot whose turn is next */
   unsigned int packLen;     /* the datagram in hand, 0 none */
   unsigned int packFrg;     /* and its fragments */
   unsigned char hasSent;
@@ -107,7 +134,7 @@ rsecFrmEgrInit(
   struct egr *e;
   unsigned int i;
 
-  if (!x->realloc || !x->free || !x->tableSize
+  if (!x->realloc || !x->free || !x->tableSize || (!x->parity && x->lossPct >= 100)
    || (x->dtgHashSize && !x->dtgHashSign))
     return (0);
   if (!(e = x->realloc(0, sizeof (*e))))
@@ -140,12 +167,37 @@ rsecFrmEgrFini(
     return;
   for (i = 0; i < x->tableSize; ++i)
     x->free(e->tab[i].work);
-  x->free(e->shd);
   x->free(e->seen);
   x->free(e->pack);
   x->free(e->tab);
   x->free(e);
   x->opaque = 0;
+}
+
+int
+rsecFrmEgrAgain(
+  struct rsecFrmEgr *x
+ ,const unsigned char *b
+){
+  struct egr *e;
+  unsigned int prefix;
+  unsigned int i;
+
+  e = x->opaque;
+  prefix = 1 + b[0] + x->tagSize;
+  /* the address's length first, so an entry is compared within its own
+   * bytes; a copy with a shard already gone, and not yet taken again,
+   * is not this message: what has left may have reached its receiver,
+   * which eats what follows as that train's, so the message is a new
+   * copy, after it */
+  for (i = 0; i < x->tableSize; ++i)
+    if (e->tab[i].work && e->tab[i].work[0] == b[0] && !memcmp(e->tab[i].work, b, prefix)) {
+      if (e->tab[i].sent && !e->tab[i].again)
+        return (0);
+      ++x->c.again;
+      return (1);
+    }
+  return (0);
 }
 
 int
@@ -161,7 +213,6 @@ rsecFrmEgrPut(
   struct egr *e;
   unsigned char *work;
   unsigned long delay;
-  unsigned long ts;
   unsigned int prefix;
   unsigned int payLen;
   unsigned int slot;
@@ -176,28 +227,45 @@ rsecFrmEgrPut(
   unsigned int m;
 
   e = x->opaque;
+  /* as Get does: a shard due is held at now */
+  for (i = 0; i < x->tableSize; ++i)
+    if (e->tab[i].work && e->tab[i].sent < e->tab[i].km && !AFTER(e->tab[i].at, now))
+      e->tab[i].at = now;
   if (l < 1)
     return (-1);
   prefix = 1 + b[0] + x->tagSize;
-  if (l < prefix + 5)
+  if (l < prefix + 4)
     return (-1);
-  m = b[prefix];
-  delay = (unsigned long)b[prefix + 1] << 24
-        | (unsigned long)b[prefix + 2] << 16
-        | (unsigned long)b[prefix + 3] << 8
-        | b[prefix + 4];
-  payLen = l - (prefix + 5);
+  delay = (unsigned long)b[prefix] << 24
+        | (unsigned long)b[prefix + 1] << 16
+        | (unsigned long)b[prefix + 2] << 8
+        | b[prefix + 3];
+  payLen = l - (prefix + 4);
   /* in bytes: the ceiling below can wrap within maxShard of UINT_MAX */
   if (payLen > 256 * e->maxShard)
     return (-1);
-  /* the same address and tag still in the table: that message is still
-   * going, and a second train under its tag would feed the one
-   * reassembly at the ingress.  The address's length first, so an entry
-   * is compared within its own bytes */
-  for (i = 0; i < x->tableSize; ++i)
-    if (e->tab[i].work && e->tab[i].work[0] == b[0] && !memcmp(e->tab[i].work, b, prefix)) {
-      ++x->c.again;
-      return (2);
+  /* the parity the rule gives the tag and k, or the declared loss k,
+   * the two within 256 */
+  k = payLen ? (payLen + e->maxShard - 1) / e->maxShard : 1;
+  m = x->parity ? x->parity(x->parityCtx, b + 1 + b[0], k) : rsecFrmParity(k, x->lossPct);
+  if (m > 256 - k)
+    return (-1);
+  km = k + m;
+  /* the same address and tag still in the table, no shard of it gone:
+   * that message, still to go */
+  if (rsecFrmEgrAgain(x, b))
+    return (2);
+  /* or with a shard gone: the copy again, its shards once more after
+   * its last, in its place in the table, so no two trains under the
+   * tag interleave and the receiver meets a repeat (the tag's bytes are
+   * one message's: the copy is the message) */
+  for (slot = 0; slot < x->tableSize; ++slot)
+    if (e->tab[slot].work && e->tab[slot].work[0] == b[0] && !memcmp(e->tab[slot].work, b, prefix)) {
+      e->tab[slot].again = 1;
+      e->tab[slot].againAt = now;
+      e->refused = 0;
+      ++x->c.anew;
+      return (1);
     }
   for (slot = 0; slot < x->tableSize && e->tab[slot].work; ++slot);
   if (slot == x->tableSize) {
@@ -208,14 +276,11 @@ rsecFrmEgrPut(
     return (0);
   }
   e->refused = 0;
-  k = payLen ? (payLen + e->maxShard - 1) / e->maxShard : 1;
-  if ((km = k + m) > 256) {
-    m = 256 - k;
-    km = 256;
-  }
   if (delay && km > QUARTER / delay)
     return (-1);
-  /* the pace is elapsed time: an idle egress never reads a stale send */
+  /* the pace is elapsed time, read within the clock's range: an egress
+   * idle past it reads a pace still running at most its length (the
+   * header's clock) */
   if (e->hasSent && now - e->lastSent >= e->lastPackD)
     e->hasSent = 0;
   /* the message's own shard size, tighter than maxShard */
@@ -231,14 +296,6 @@ rsecFrmEgrPut(
   }
   gap = prefix + 4 + vlqLen;
   stride = gap + sz;
-  if (e->shdCnt + km > e->shdCap) {
-    struct egrShd *t;
-
-    if (!(t = x->realloc(e->shd, (e->shdCnt + km) * sizeof (*e->shd))))
-      return (-1);
-    e->shd = t;
-    e->shdCap = e->shdCnt + km;
-  }
   if (!(work = x->realloc(0, (unsigned long)km * stride)))
     return (-1);
   memcpy(work, b, prefix);
@@ -262,7 +319,7 @@ rsecFrmEgrPut(
       if ((len = payLen - off) > sz)
         len = sz;
       if (len)
-        memcpy(s + gap, b + prefix + 5 + off, len);
+        memcpy(s + gap, b + prefix + 4 + off, len);
       if (len < sz)
         memset(s + gap + len, 0, sz - len);
       dp[i] = s + gap;
@@ -279,30 +336,8 @@ rsecFrmEgrPut(
   e->tab[slot].km = km;
   e->tab[slot].sent = 0;
   e->tab[slot].putAt = now;
-  /* shard i due at now + (i + 1) x delay, after any already due then */
-  for (ts = now, i = 0; i < km; ++i) {
-    unsigned long lo;
-    unsigned long hi;
-
-    ts += delay;
-    lo = 0;
-    hi = e->shdCnt;
-    while (lo < hi) {
-      unsigned long mid;
-
-      mid = lo + (hi - lo) / 2;
-      if (AFTER(e->shd[mid].ts, ts))
-        hi = mid;
-      else
-        lo = mid + 1;
-    }
-    if (lo < e->shdCnt)
-      memmove(e->shd + lo + 1, e->shd + lo, (e->shdCnt - lo) * sizeof (*e->shd));
-    e->shd[lo].ts = ts;
-    e->shd[lo].ent = slot;
-    e->shd[lo].shard = i;
-    ++e->shdCnt;
-  }
+  e->tab[slot].at = now + delay;
+  e->tab[slot].again = 0;
   return (1);
 }
 
@@ -313,15 +348,23 @@ rsecFrmEgrDue(
 ){
   struct egr *e;
   unsigned long t;
+  unsigned int i;
+  int any;
 
   e = x->opaque;
   if (e->packLen) {
     *due = e->packAt;
     return (1);
   }
-  if (!e->shdCnt)
+  /* the earliest a slot's next shard may leave */
+  for (t = 0, any = 0, i = 0; i < x->tableSize; ++i)
+    if (e->tab[i].work && e->tab[i].sent < e->tab[i].km) {
+      if (!any || AFTER(t, e->tab[i].at))
+        t = e->tab[i].at;
+      any = 1;
+    }
+  if (!any)
     return (0);
-  t = e->shd[0].ts;
   if (e->hasSent && AFTER(e->lastSent + e->lastPackD, t))
     t = e->lastSent + e->lastPackD;
   *due = t;
@@ -329,12 +372,13 @@ rsecFrmEgrDue(
 }
 
 /*
- * The pack: the head shard, then every shard due at now to the same
- * address from a slot not yet in it, while there is room for the gate
- * -- a slot is a tag at an address, so no two fragments of a
- * datagram share a tag.  The wait after it is the SUM of the packed
- * shards' delays: a delay is a slice of wire time, and packing lets
- * shards ride early, never for free.
+ * The pack: the next shard of the first slot from the turn with one due
+ * at now, then the next shard of every other slot due at now to the
+ * same address, in turn from it, while there is room for the gate -- a
+ * slot is a tag at an address, so no two fragments of a datagram share
+ * a tag -- and the turn passes to the slot after the first.  The wait
+ * after it is the SUM of the packed shards' delays: a delay is a slice
+ * of wire time, and packing lets shards ride early, never for free.
  */
 unsigned int
 rsecFrmEgrGet(
@@ -344,53 +388,63 @@ rsecFrmEgrGet(
 ){
   struct egr *e;
   unsigned long due;
-  unsigned long si;
   unsigned int wp;
   unsigned int pos;
   unsigned int ei;
+  unsigned int n;
 
   e = x->opaque;
-  if (e->packLen)
+  /* a shard due stays due at now however long it waits for its turn,
+   * so no time here is further back than the last call */
+  for (ei = 0; ei < x->tableSize; ++ei)
+    if (e->tab[ei].work && e->tab[ei].sent < e->tab[ei].km && !AFTER(e->tab[ei].at, now))
+      e->tab[ei].at = now;
+  if (e->packLen) {
+    e->packAt = now;
     goto held;
+  }
   if (e->hasSent && now - e->lastSent >= e->lastPackD)
     e->hasSent = 0;
   if (!rsecFrmEgrDue(x, &due) || AFTER(due, now))
     return (0);
-  ei = e->shd[0].ent;
+  /* a slot due at now: Due's earliest is one */
+  for (ei = e->turn, n = 0; n < x->tableSize; ++n, ei = ei + 1 < x->tableSize ? ei + 1 : 0)
+    if (e->tab[ei].work && e->tab[ei].sent < e->tab[ei].km
+     && !AFTER(e->tab[ei].at, now))
+      break;
+  TESTASSERT(n < x->tableSize);
+  e->turn = ei + 1 < x->tableSize ? ei + 1 : 0;
   wp = 1 + e->tab[ei].work[0];
   memcpy(e->pack, e->tab[ei].work, wp);
   memset(e->seen, 0, x->tableSize);
-  memcpy(e->pack + wp, e->tab[ei].work + (unsigned long)e->shd[0].shard * e->tab[ei].stride + wp, e->tab[ei].stride - wp);
+  memcpy(e->pack + wp, e->tab[ei].work + (unsigned long)e->tab[ei].sent * e->tab[ei].stride + wp, e->tab[ei].stride - wp);
   pos = e->tab[ei].stride;
   e->seen[ei] = 1;
   e->packD = e->tab[ei].delay;
   e->packFrg = 1;
   ++e->tab[ei].sent;
-  if (--e->shdCnt)
-    memmove(e->shd, e->shd + 1, e->shdCnt * sizeof (*e->shd));
-  for (si = 0; si < e->shdCnt && !AFTER(e->shd[si].ts, now);) {
-    unsigned int ej;
+  e->tab[ei].at = now + e->tab[ei].delay;
+  for (ei = e->turn, n = 1; n < x->tableSize; ++n, ei = ei + 1 < x->tableSize ? ei + 1 : 0) {
     unsigned int wj;
     unsigned int fl;
 
-    ej = e->shd[si].ent;
-    wj = 1 + e->tab[ej].work[0];
-    fl = e->tab[ej].stride - wj;
+    if (!e->tab[ei].work || e->tab[ei].sent >= e->tab[ei].km
+     || AFTER(e->tab[ei].at, now))
+      continue;
+    wj = 1 + e->tab[ei].work[0];
+    fl = e->tab[ei].stride - wj;
     if (wj == wp
-     && !memcmp(e->tab[ej].work, e->pack, wp)
-     && !e->seen[ej]
+     && !memcmp(e->tab[ei].work, e->pack, wp)
      && pos + fl + x->dtgHashSize <= wp + x->dgramMax) {
       ++e->packFrg;
-      memcpy(e->pack + pos, e->tab[ej].work + (unsigned long)e->shd[si].shard * e->tab[ej].stride + wj, fl);
+      memcpy(e->pack + pos, e->tab[ei].work + (unsigned long)e->tab[ei].sent * e->tab[ei].stride + wj, fl);
       pos += fl;
-      e->seen[ej] = 1;
-      if ((e->packD += e->tab[ej].delay) > QUARTER)
+      e->seen[ei] = 1;
+      if ((e->packD += e->tab[ei].delay) > QUARTER)
         e->packD = QUARTER;
-      ++e->tab[ej].sent;
-      if (si < --e->shdCnt)
-        memmove(e->shd + si, e->shd + si + 1, (e->shdCnt - si) * sizeof (*e->shd));
-    } else
-      ++si;
+      ++e->tab[ei].sent;
+      e->tab[ei].at = now + e->tab[ei].delay;
+    }
   }
   if (x->dtgHashSize)
     x->dtgHashSign(x->dtgHashCtx, e->pack, e->pack + pos, e->pack + wp, pos - wp);
@@ -419,6 +473,14 @@ rsecFrmEgrSent(
       ++x->c.msg;
       if (now - e->tab[i].putAt > x->c.wait)
         x->c.wait = now - e->tab[i].putAt;
+      /* taken again while it left: from its first shard, a delay on */
+      if (e->tab[i].again) {
+        e->tab[i].again = 0;
+        e->tab[i].sent = 0;
+        e->tab[i].putAt = e->tab[i].againAt;
+        e->tab[i].at = now + e->tab[i].delay;
+        continue;
+      }
       x->free(e->tab[i].work);
       e->tab[i].work = 0;
     }
@@ -430,7 +492,7 @@ rsecFrmEgrSent(
 
 /*
  * Ingress.  A reassembly: blob is the message being assembled, data
- * shards in place behind its [addrlen][addr][tag][rm][um] prefix, and 0
+ * shards in place behind its [addrlen][addr][tag][lost] prefix, and 0
  * once it is delivered; the parity shards and the tag ride in mem.
  */
 struct igrEnt {
@@ -443,7 +505,7 @@ struct igrEnt {
   unsigned int padding;
   unsigned int received;
   unsigned int age;
-  unsigned int prefix;     /* 1 + addrlen + tagSize + 2 */
+  unsigned int prefix;     /* 1 + addrlen + tagSize + 1 */
   unsigned char mark;      /* a train refused from its tag: no blob, no parity,
                             * the tag alone in mem, charged to no sender */
   unsigned char present[256];
@@ -474,7 +536,7 @@ rsecFrmIgrInit(
   unsigned int maxFrg;
 
   if (!x->realloc || !x->free || !x->tableSize || x->tagOwner > x->tagSize
-   || (x->dtgHashSize && !x->dtgHashVrfy))
+   || (!x->parity && x->lossPct >= 100) || (x->dtgHashSize && !x->dtgHashVrfy))
     return (0);
   if (!(g = x->realloc(0, sizeof (*g))))
     return (0);
@@ -591,15 +653,17 @@ rsecFrmIgrPut(
     hl = tagSize + 4 + vlqLen;
     if ((fragEnd = pos + hl + sz) > n)
       goto unparsed;
-    /* the geometry egress derives from a message's length and nothing
-     * else: what a decode and an entry cost is the message's, never a
-     * fragment's to choose.  Padding under k makes the shard size the
-     * message's own, ceil(ml / k) */
+    /* the geometry egress derives from a message's length and tag and
+     * the declaration and nothing else: what a decode and an entry cost
+     * is the message's, never a fragment's to choose.  Padding under k
+     * makes the shard size the message's own, ceil(ml / k), and m is
+     * the parity the rule gives the tag and k, or the loss k */
     {
       unsigned long ml;
 
       ml = (unsigned long)k * sz;
       if (padding >= k || padding > ml
+       || m != (x->parity ? x->parity(x->parityCtx, buf + pos, k) : rsecFrmParity(k, x->lossPct))
        || ((ml -= padding) ? (ml + g->maxShard - 1) / g->maxShard : 1) != k
        || (x->msgMax && ml > x->msgMax)) {
         ++x->c.shape;
@@ -640,9 +704,11 @@ rsecFrmIgrPut(
 
     /* a mismatch evicts: padding counts, since it sets the delivered
      * length, and two same-tag payloads fewer than k bytes apart agree
-     * on k, m and shard size */
+     * on k and shard size.  m is the tag's and k's, checked above, so
+     * under one tag a k agreed is an m agreed */
+    TESTASSERT(!found || g->tab[slot]->k != k || g->tab[slot]->m == m);
     if (found
-     && (g->tab[slot]->k != k || g->tab[slot]->m != m
+     && (g->tab[slot]->k != k
       || g->tab[slot]->shardSize != sz || g->tab[slot]->padding != padding)) {
       i = slot;
       found = 0;
@@ -652,10 +718,16 @@ rsecFrmIgrPut(
     }
 mismatched:
 
-    /* a train delivered or refused whose k + m fragments have come: the
-     * next fragment under its tag can only be a re-send's, a new train */
+    /* a train delivered or refused whose k + m fragments have come, or
+     * that holds this fragment's index already: the fragment can only
+     * be a new send's, since a send carries each index once, so a new
+     * train, asked again and delivered again.  At m = 0 a train of one
+     * fragment leaves only a spent entry, or, refused, no mark, and so
+     * every send of it was always asked and delivered */
     if (found && !g->tab[slot]->blob
-     && g->tab[slot]->received >= g->tab[slot]->k + g->tab[slot]->m) {
+     && (g->tab[slot]->received >= g->tab[slot]->k + g->tab[slot]->m || g->tab[slot]->present[si])) {
+      if (g->tab[slot]->received < g->tab[slot]->k + g->tab[slot]->m)
+        ++x->c.repeat;
       if (x->tagOwner && !g->tab[slot]->mark)
         --g->held[g->tab[slot]->tag[x->tagOwner - 1]];
       x->free(g->tab[slot]);
@@ -665,17 +737,13 @@ mismatched:
     }
 
     /* a train refused: the rest of it is refused unasked, whatever the
-     * caller would say now, and a copy counts nothing toward its end */
+     * caller would say now */
     if (found && g->tab[slot]->mark) {
       ent = g->tab[slot];
       ++x->c.refused;
-      if (ent->present[si])
-        ++x->c.markAgain;
-      else {
-        ent->present[si] = 1;
-        ++ent->received;
-        ent->age = g->age;
-      }
+      ent->present[si] = 1;
+      ++ent->received;
+      ent->age = g->age;
       pos = fragEnd;
       continue;
     }
@@ -685,11 +753,12 @@ mismatched:
      * one in flight, and a decode.  It is asked once a train: a train
      * begun is carried to its end, one delivered eats its stragglers,
      * and one refused is marked, so its other fragments are refused
-     * unasked in whatever order they come.  A mark takes the room of an
-     * entry whose train's fragments have all come, which holds nothing,
-     * else of the mark least recently fed, whose train is then unmarked,
-     * and is charged to no sender: the refusal gives up no train that can
-     * still use its entry.  With no such room it is not kept, and the
+     * unasked in whatever order they come, until a repeat ends it
+     * (above).  A mark takes the room of an entry whose train's
+     * fragments have all come, which holds nothing, else of the mark
+     * least recently fed, whose train is then unmarked, and is charged
+     * to no sender: the refusal gives up no train that can still use
+     * its entry.  With no such room it is not kept, and the
      * train's next fragment is asked again, a new train if taken */
     if (!found && x->tagOk && !x->tagOk(x->tagOkCtx, buf + pos, si)) {
       ++x->c.refused;
@@ -774,7 +843,7 @@ evicted:
       ent->mark = 0;
       ent->received = 0;
       ent->age = g->age;
-      ent->prefix = wp + tagSize + 2;
+      ent->prefix = wp + tagSize + 1;
       memcpy(ent->tag, buf + pos, tagSize);
       memset(ent->present, 0, sizeof (ent->present));
       if (!(ent->blob = x->realloc(0, ent->prefix + (unsigned long)k * sz))) {
@@ -784,7 +853,6 @@ evicted:
       memcpy(ent->blob, adr, wp);
       memcpy(ent->blob + wp, buf + pos, tagSize);
       ent->blob[wp + tagSize] = 0;
-      ent->blob[wp + tagSize + 1] = 0;
       if (slot < g->used)
         memmove(g->tab + slot + 1, g->tab + slot, (g->used - slot) * sizeof (*g->tab));
       g->tab[slot] = ent;
@@ -794,14 +862,12 @@ evicted:
     }
     ent = g->tab[slot];
 
-    /* delivered: a straggler, counted against the train, a copy
-     * toward nothing */
+    /* delivered: a straggler at an index the train has not seen,
+     * counted against it (a repeat ended it above) */
     if (!ent->blob) {
       ++x->c.late;
-      if (!ent->present[si]) {
-        ent->present[si] = 1;
-        ++ent->received;
-      }
+      ent->present[si] = 1;
+      ++ent->received;
       pos = fragEnd;
       continue;
     }
@@ -829,17 +895,14 @@ evicted:
       unsigned char *op[256];
       unsigned char idx[256];
       unsigned char *ws;
-      unsigned char *cp;
       unsigned int ri;
 
-      if (!(ws = x->realloc(0, RS_WORK_SIZE(k) + (unsigned long)dataPresent * sz)))
+      if (!(ws = x->realloc(0, RS_WORK_SIZE(k))))
         goto drop;
-      /* the data shards present are copied out: the output is the blob */
-      cp = ws + RS_WORK_SIZE(k);
+      /* the data shards present are their own output, in the blob */
       for (ri = 0, i = 0; i < k; ++i)
         if (ent->present[i]) {
-          memcpy(cp + (unsigned long)ri * sz, ent->blob + ent->prefix + (unsigned long)i * sz, sz);
-          rp[ri] = cp + (unsigned long)ri * sz;
+          rp[ri] = ent->blob + ent->prefix + (unsigned long)i * sz;
           idx[ri++] = i;
         }
       for (i = k; i < k + ent->m && ri < k; ++i)
@@ -856,8 +919,6 @@ evicted:
       x->free(ws);
       ++x->c.dcd;
     }
-    ent->blob[ent->prefix - 2] = ent->m;
-    ent->blob[ent->prefix - 1] = k - dataPresent;
     g->dlv[g->dlvCnt].b = ent->blob;
     g->dlv[g->dlvCnt++].l = ent->prefix + k * sz - ent->padding;
     ++x->c.msg;
@@ -916,7 +977,6 @@ evict:
       ++x->c.evict;
       if (full)
         ++x->c.evictFull;
-      ent->blob[ent->prefix - 2] = 0;
       ent->blob[ent->prefix - 1] = ent->received;
       g->dlv[g->dlvCnt].b = ent->blob;
       g->dlv[g->dlvCnt++].l = ent->prefix;

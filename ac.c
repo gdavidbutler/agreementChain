@@ -65,7 +65,7 @@
  * liveness, never safety: the papers' agreement properties count what
  * correct seats sent and need no bound on their later silence.  Each
  * re-sends what it owes to the seats not recorded as having it, which
- * is BPR, retry in the face of silence at the tick, the most that can
+ * is BPR, retry in the face of silence at its cadence, the most that can
  * be done about silence, and the ACS seat's own value broadcast among
  * that is the seat's presence at the position.  Those machines are the
  * LIVE WINDOW.  A position folded here whose machines have all
@@ -217,7 +217,7 @@
  * its rows start the others' recover legs toward it from their records,
  * and DISCOVER is its only COMPLETE.  A Byzantine seat can send any row
  * under any name: a seat that never says HOLDING costs every other seat
- * one re-send a tick of what it is owed, for the abandon; a row under a
+ * one re-send a sweep of what it is owed, for the abandon; a row under a
  * name not yet minted costs a held row, L + 1 names of each shape per
  * sender, which the figure holds anyway; one row under C, a class 0 row
  * with no payload will do, launches the next position here once the
@@ -372,18 +372,29 @@
  *                local to the seat.  SUBSET
  *                comes with every member's value accepted here.
  *                A pass: for every live instance, bkr94acsSweep until it
- *                returns 0, and one BRACHA87_SWEEP to each of its legs
- *                and recover legs, and to those of every record.
+ *                returns 0, and one BRACHA87_SWEEP to each of its value
+ *                broadcasts alone, recover legs and exchange legs whose
+ *                cadence from its making or last sweep has come, a tick
+ *                for the first two, legTickMs for the third, and to
+ *                those of every record.
  *                A tick starts a pass; one that falls due inside a pass
  *                starts the next when this one ends, so the seat's tick
  *                count is its pass count.  A position launched under a
- *                tick before is passed over: the tick is one feedback
- *                cycle, so nothing it said can have drawn its answer.
+ *                tick before is passed over: the tick holds a whole
+ *                agreement with no fault, every one-way crossing from
+ *                the launch to the last ACCEPTED (acDerive), so every
+ *                answer its state still waits on can yet arrive with no
+ *                re-send; past that a sweep re-sends what its state
+ *                still owes.
  *   exchange     at SUBSET: for every member X and every S != X one
  *                standalone leg Fig 1 (X, S), initiator S, all started
  *                at that instant, with the deployment's abandon for its
  *                count: a leg re-sends to the seats not recorded as
- *                HOLDING until then.
+ *                HOLDING until then, swept at the legs' cadence, a leg
+ *                tick from its making and from its last sweep: one
+ *                exchange, its sends and its crossings to the last
+ *                ACCEPTED, where a recover leg's, one unit and a
+ *                description to one seat, lies inside a tick.
  *                This seat initiates (X, self) only holding X's unit
  *                under the value this seat accepted for X: v = that
  *                value's apex, and the unit re-masked for each recipient
@@ -503,7 +514,7 @@
  *                unfolded instance.
  *   returning    a seat behind the others' live windows has their
  *                machines gone for its position; its own machines
- *                there re-send at every tick, and each of its rows
+ *                there re-send at every sweep, and each of its rows
  *                lands at a seat holding the position's record as
  *                evidence there, which starts that seat's recover legs
  *                toward it where none runs: point to point, one a
@@ -723,9 +734,46 @@ typedef char acKindsAreBracha87[AC_KIND_INITIAL == BRACHA87_INITIAL && AC_KIND_E
                                   * own, so a split BA ends a phase only when
                                   * the honest coins agree by chance, and the
                                   * ceiling is paid in seats, never in phases */
-#define MSG_MAX       65536      /* a wire message: within what 256 RSEC
-                                  * shards of a ~500-byte datagram carry
-                                  * (acDerive refuses a dgramMax that cannot) */
+
+/*
+ * The one-way crossings a tick charges delayMs for (acDerive): from a
+ * position's launch here, or a leg's making, to the last arrival after
+ * which no sweep of it re-sends anything, with no fault [the ABAP
+ * README; bracha87Fig1.dtc, bracha87Fig4.dtc, bkr94acs.dtc].  Every
+ * round then turns at all n, every seat's sample the same, so every
+ * agreement takes 1 at round 1 on the value's accept, decides it at
+ * round 3, broadcasts one more phase and stops at round 6's turn, which
+ * sends nothing: a chain of Figure 1 broadcasts, the value's and rounds
+ * 1 to 6, each the next's start at its accept here.  To its accept a
+ * broadcast takes its INITIAL, the ECHOes and the READYs, at 2t + 1 of
+ * them; at t = 0 the one READY is this seat's own, accepted on its
+ * hand-back.  The last runs on to the last ACCEPTED at its initiator: at
+ * t > 0 the answer the accept sends; at t = 0 the others' READYs, which
+ * carry no ACCEPTED since the talk frames a step's READY before its
+ * hand-back is fed, and the replies they draw.  An exchange leg is one
+ * broadcast, from its making to the same last ACCEPTED, and the crossing
+ * by which its initiator's SUBSET may follow this seat's, where the leg
+ * is made: each path at most delayMs and no fault, a seat accepts a
+ * broadcast on 2t + 1 READYs already sent, which reach every other seat
+ * within a crossing, so every seat accepts each broadcast, turns each
+ * round and comes to SUBSET within a crossing of any other.  Seats need
+ * not launch together: one with nothing to propose (no acAvailable,
+ * nothing pending, no end) launches a position on the first row of it
+ * another seat's launch sends, a crossing after that launch, so its
+ * value's broadcast, and the agreement on it, starts that crossing
+ * behind; the first launcher ages the position from its own launch, so
+ * the tick counts that crossing.  Each phase more, a split agreement's,
+ * is three rounds more: a fault's, which the patience and the abandon
+ * wait out in sweeps.
+ */
+#define X_LAUNCH    1                    /* another seat's launch to this seat's, on its row */
+#define ACS_CHAIN   7                    /* the value's broadcast, BA rounds 1 to 6 */
+#define X_ACCEPT(t) ((t) ? 3 : 2)        /* INITIAL, ECHO, READY to the accept */
+#define X_QUIET     4                    /* to the last ACCEPTED: an accept and its
+                                          * answer, at t = 0 the READY and its reply */
+#define K_ACS(t)    (X_LAUNCH + (ACS_CHAIN - 1) * X_ACCEPT(t) + X_QUIET)  /* 23, 17 at t = 0 */
+#define X_SPREAD    1                    /* another seat's SUBSET to this seat's */
+#define K_LEG       (X_SPREAD + X_QUIET)     /* 5 */
 
 /*
  * The construction's constants, with the hash roles chosen at run time
@@ -805,8 +853,35 @@ typedef char acPskSized[PSK_SIZE == AC_PSK ? 1 : -1];  /* the header's number is
 #define FED_INITIAL 1
 #define FED_BOTH    2
 
-#define TABLE_SIZE 256           /* in-flight messages a framer paces, both
-                                  * directions */
+/* the egress framer's table, the messages it paces at once: a full one
+ * keeps the send in hand held (heldPut) until a message's last shard is
+ * Sent, which waits on this seat's own pace and socket alone, never on
+ * a peer or a loss: it holds back this seat's own talk and loses
+ * nothing.  The ingress table is the caller's above derive's floor
+ * (acPar's igrTable) */
+#define EGR_TABLE 256
+
+/*
+ * The parity table, every seat's alike, derived once (derive) and kept
+ * in the seat: the parity shards m a train of k data shards leaves
+ * with, by its tag's byte.  A part, and a train of k >= 2 under any
+ * byte, reads its class's column, the value broadcasts' (and the
+ * agreements', which carry none), the exchange legs' or the recover
+ * legs'; a row of one shard, an INITIAL, ECHO or READY, its class's
+ * and kind's.  The rest of the byte, the BA value, a part's name and
+ * the annotations, never moves m, so a
+ * READY whose bits moved, a new message to the framer, takes the parity
+ * its first did
+ */
+#define PAR_TICK 0                       /* k - 1: classes 0 and 1 */
+#define PAR_LEG  256                     /* k - 1: class 2 */
+#define PAR_RCV  512                     /* k - 1: class 3 */
+#define PAR_ROW  768                     /* by class and kind: a row of one shard */
+#define PAR_SZ   780
+#define PARITY(p, b, k) (AC_TAG_KIND(b) != AC_KIND_BESIDE && (k) == 1 \
+  ? (p)[PAR_ROW + 3 * AC_TAG_CLASS(b) + AC_TAG_KIND(b)] \
+  : (p)[(AC_TAG_CLASS(b) == AC_CLS_LEG ? PAR_LEG : AC_TAG_CLASS(b) == AC_CLS_RCV ? PAR_RCV : PAR_TICK) \
+        + (k) - 1])
 
 #define GET32(p)   (((unsigned long)(p)[0] << 24) | ((unsigned long)(p)[1] << 16) | ((unsigned long)(p)[2] << 8) | (p)[3])
 #define PUT32(p, v) ((p)[0] = ((v) >> 24) & 0xff, (p)[1] = ((v) >> 16) & 0xff, (p)[2] = ((v) >> 8) & 0xff, (p)[3] = (v) & 0xff)
@@ -875,8 +950,10 @@ typedef char acPskSized[PSK_SIZE == AC_PSK ? 1 : -1];  /* the header's number is
   ? RM_LEAVES + (N - 1) * (shardLen) : MVAL_LEN + 2 * PfSz + (shardLen))
 
 /* the chain ended here, its last link gone from the live window an
- * abandon ago: nothing new starts */
-#define END_SHUT(V)  ((V)->lastLink && (V)->lastGone && (V)->ticks - (V)->lastGone >= Abandon)
+ * abandon of the exchange legs' sweeps ago: nothing new starts.  What
+ * carries a seat behind to the end is its rows naming a record, and a
+ * seat behind at its exchange says them at the legs' cadence */
+#define END_SHUT(V)  ((V)->lastLink && (V)->lastGone && (V)->legTicks - (V)->lastGone >= Abandon)
 #define MlsPlug      (V->mlsPlug)
 #define SssPlug      (V->sssPlug)
 #define RsecPlug     (V->rsecPlug)
@@ -1554,8 +1631,9 @@ struct recIx {
   struct inst   *kept;
   unsigned long  off;                 /* the newest copy */
   unsigned long  anchor;              /* the first: the position's place in the ring's order */
-  unsigned char  done[1];             /* BITS(N): the seats whose own word says they are owed
-                                       * nothing here (recHeard); then BITS(N): those whose
+  unsigned char  done[1];             /* BITS(N): the seats owed nothing here, by their own
+                                       * word (recHeard) or, where the record holds nothing
+                                       * to carry to one, by that; then BITS(N): those whose
                                        * recover legs here were answered; then BITS(N): those
                                        * this record holds nothing to carry to, its
                                        * description alone owed them (DESC_OWED) */
@@ -1566,8 +1644,15 @@ struct recIx {
  * machines are let go */
 struct gate {
   struct bracha87Fig1 *f;
+  unsigned long swept;                /* when it was made, on the call's clock, or last
+                                       * swept, on its pass's: its sweep is due its
+                                       * cadence after, a leg tick for an exchange leg,
+                                       * a tick for a recover leg or a value broadcast
+                                       * alone */
+  unsigned long made;                 /* an exchange leg: when it was made (legCycMost) */
   unsigned char fed;                  /* FED_NONE, FED_INITIAL or FED_BOTH */
   unsigned char owed;                 /* OWED(kind): taken, not yet said */
+  unsigned char cycled;               /* an exchange leg: its cycle counted */
   unsigned char v[AC_HASH_MAX];       /* the v fed from the INITIAL */
 };
 
@@ -1663,7 +1748,7 @@ struct search {
                                        * shares: it keeps its own only by a PASS */
   unsigned int   kcap;
   unsigned int   tries;
-  unsigned int   partAt;              /* the tick the pool last grew */
+  unsigned int   partAt;              /* the leg tick the pool last grew */
   unsigned char  relaxed;             /* the pass without agreement: at T + 1 shares
                                        * over the new subsets, its candidates kept
                                        * only by a PASS; at the end over every subset */
@@ -1693,6 +1778,8 @@ struct inst {
   struct bkr94acs *a;                 /* the ACS seat, live until the
                                        * position leaves the live window */
   unsigned short  *oAcs;              /* [ba][q][k], k 0..Rounds: OWED, and the values */
+  unsigned char   *aQ;                /* BITS over [ba][q][k]: the instances a sweep step of
+                                       * the ACS seat would re-send of, aQn of them */
   unsigned char   *rAcs;              /* [to], RACS_ROW each: a reply the library returned
                                        * on an arrival from to, owed it alone, a bit at
                                        * 2 (k N^2 + ba N + q) + kind - ECHO, the round
@@ -1747,11 +1834,14 @@ struct inst {
                                        * a bit at 2 ix + kind - ECHO, ix among the 3N^2 */
   unsigned char   *rCopy;             /* copyBudget's, made on the first */
   unsigned int     rcvMem;            /* a recover leg its memory refused: no one's word covers it */
-  unsigned int    *rCopyAt;
+  unsigned int    *rCopyAt;           /* [to] the tick its row was cleared, then [N + to]
+                                       * the leg tick its exchange legs' bits were */
   unsigned long    puts;              /* messages of this instance Put */
   unsigned long    gets;              /* rows and units of it taken */
   unsigned long    nmtUs;             /* when its (n - t)th agreement decided 1 here */
   unsigned long    launchUs;          /* when it launched here */
+  unsigned long    aQUs;              /* its launch to the last input after which its ACS
+                                       * seat owed no re-send, counted (agreeCycMost) */
   unsigned int     num;               /* 1.. : this seat's launch count, the
                                        * position's number in reports and records */
   unsigned int     aOwed;             /* ACS instances owing */
@@ -1769,6 +1859,9 @@ struct inst {
   int              haveSubset;
   int              subsetDue;
   int              acsAbandoned;      /* its agreement let go, its subset had, or at the ceiling */
+  unsigned int     aQn;
+  int              aQd;               /* aQUs counted once */
+  int              aged;              /* a tick past its launch here, as read once (AGED) */
   int              ceiling;           /* abandoned at the round ceiling */
   int              acsSubset;         /* its ACS seat returned SUBSET: here or after a DISCOVER */
   int              ownDue;            /* launched, its value broadcast waits
@@ -1789,7 +1882,9 @@ struct inst {
                                        * the record's copy due */
   unsigned int     endTick;           /* the tick it left the live window */
   unsigned int     lateAt;            /* under a record: the tick the last new part of a
-                                       * unit of its dealer's came, 0 none */
+                                       * unit of its dealer's came, 0 none; the rest comes
+                                       * on its value broadcast's and its recover leg's
+                                       * re-sends, both at the tick */
   unsigned int     lagUntil;          /* -z: the tick its INITIAL is held to */
   unsigned int     rot;               /* members that are rotations */
   unsigned int     noop;              /* members that are noops */
@@ -1802,9 +1897,18 @@ struct inst {
   unsigned char    reported0;               /* the chain's report of this instance is out */
   unsigned char    prev[AC_HASH_MAX];       /* the chain hash at its launch: its name */
 };
+/* a live position a tick past its launch here, the first such read kept:
+ * where a long is 32 bits the clock's difference reads young again past
+ * about 71 minutes, and a position can live longer -- its legs' abandon
+ * of leg ticks past its SUBSET, longer behind one unfolded -- while every
+ * pass reads each live position, at most a tick and its overrun apart,
+ * and a tick is under half the clock (acDerive) */
+#define AGED(I, us) ((I)->aged || ((I)->aged = (us) - (I)->launchUs >= (unsigned long)TickMs * 1000))
 /* a seat's row of reply bits: over the ACS instances, over the legs */
 #define RACS_ROW    BITS(2 * N * N * (Rounds + 1))
 #define RLEG_ROW    BITS(6 * N * N)
+/* a reply bit of an exchange leg's: among the N x N, off the diagonal */
+#define COPY_LEG(b) ((b) < 2 * N * N && (b) / 2 / N != (b) / 2 % N)
 #define RAVAL(in)   ((in)->rAcs + N * RACS_ROW)
 /* the block the tables by X lay over: N pointers, 4N ints, 4N hashes, N
  * mask keys, 12N bytes, the subset's bitmap and the legs' reply bits */
@@ -1916,6 +2020,7 @@ instFree(
   free(in->tab);
   free(in->a);
   free(in->oAcs);
+  free(in->aQ);
   free(in->rAcs);
   free(in->rCopy);
   free(in->rCopyAt);
@@ -2017,6 +2122,9 @@ struct ac {
   unsigned int              flIdle;   /* the stops passed with nothing since the last turn */
   unsigned int              self;
   unsigned int              ticks;    /* this seat's tick count, the trace's stamp */
+  unsigned int              legTicks; /* and the exchange legs' count, a leg tick past the
+                                       * last, read at a tick: what the windows that wait
+                                       * on their sweeps count in; the go the first */
   struct inst             **live;     /* the links whose machines run here, oldest first */
   struct inst             **kept;     /* the assemblies records keep, members under
                                        * threshold at their position's end,
@@ -2079,7 +2187,7 @@ struct ac {
   unsigned int             *hwPos;
   unsigned char            *hwApex;   /* X x HashSz (HWAPEX) */
   unsigned char            *hwSet;
-  struct acCounters           c;
+  struct acCounters         c;
   struct acSeatCounters    *sc;       /* [X]: what this seat counts of X, by the in-tag
                                        * sender or the signer (SEATC) */
   struct rsecFrmEgr         egr;      /* the framers, this seat's alone */
@@ -2142,6 +2250,7 @@ struct ac {
   unsigned char            *rtab;     /* the reports' tables by seat: two of
                                        * N x HashSz, N kinds, four bitmaps */
   unsigned long             lastTickUs;
+  unsigned long             legTickUs;  /* the tick that last stepped legTicks */
   unsigned long             recvNow;  /* message bytes completed from every seat this tick
                                        * so far */
   unsigned long             egrEndUs; /* when what the framer was given has all left, at its pace */
@@ -2194,13 +2303,15 @@ struct ac {
   int                       ended;    /* the caller's end: every value this
                                        * seat signs from here carries it */
   unsigned int              lastLink; /* the position the chain ended at here, 0 for none yet */
-  unsigned int              lastGone; /* the tick that link left the live window, its record the
-                                       * retention's: an abandon from it, rows naming a record
-                                       * start recover legs, then nothing new starts */
+  unsigned int              lastGone; /* the leg tick that link left the live window, its record
+                                       * the retention's: an abandon of leg ticks from it, rows
+                                       * naming a record start recover legs, then nothing new
+                                       * starts */
   int                       quiet;    /* the caller's stop: nothing more is
                                        * said, what the framer holds goes */
   int                       went;     /* acGo given: the seat runs, its first launch made or due */
   int                       launchDue; /* a launch begun and not yet made: its memory refused */
+  unsigned char             par[PAR_SZ]; /* the parity table, derive's */
   unsigned char             sOut[BRACHA87_FIG1_OUT];
   unsigned char             sRecip[BITS(AC_SEATS)];
   unsigned char             sERecip[BITS(AC_SEATS)];
@@ -2345,7 +2456,7 @@ msgMac(
  ,unsigned char *out
 ){
   const struct acPar *S;
-  unsigned char between[5];
+  unsigned char between[4];
 
   S = &V->p;
   memcpy(between, tag + TagSz, gap);
@@ -2371,7 +2482,7 @@ msgMac(
 
 /*
  * The proof, paid only where a message is about to move something: a
- * delivered [tag][rm][um][payload][hmac], len the payload.  A failed
+ * delivered [tag][0][payload][hmac], len the payload.  A failed
  * proof is a counted discard, as a failed gate is: it says nothing of the
  * seat named, what crossed a Byzantine network being no one's word, and it
  * changes nothing for what comes next under that name.
@@ -2394,8 +2505,8 @@ msgAuth(
   S = &V->p;
   from = tag[AC_TAG_SENDER];
   ++V->c.authRun;
-  msgMac(V, from, tag, 2, len, computed);
-  mac = tag + TagSz + 2 + len;
+  msgMac(V, from, tag, 1, len, computed);
+  mac = tag + TagSz + 1 + len;
   for (diff = 0, i = 0; i < HmacSz; ++i)
     diff |= mac[i] ^ computed[i];
   wipe(computed, sizeof (computed));    /* the pair's HMAC over the bytes given */
@@ -2425,14 +2536,16 @@ msgAuth(
 }
 
 /*
- * A copy's one reply a tick: what the row has solicited of this seat
- * this tick toward its sender, a bit, 2 ix + kind - ECHO among the legs
- * and, past them, the instances.  A reply is for a sender that has not
- * heard, and a sender's sweep says so once a tick; what is presented
- * beyond that has no one behind it, whoever sends it.  Made when a
- * position first sees a copy that would be answered, cleared seat by seat
- * as a tick first uses it.  This seat's memory refusing it is a reply
- * lost, the sender's next re-send asking again.
+ * A copy's one reply a sweep of its sender's: what the row has solicited
+ * of this seat toward its sender, a bit, 2 ix + kind - ECHO among the
+ * legs and, past them, the instances.  A reply is for a sender that has
+ * not heard, and a sender's sweep says so once a sweep of its instance's
+ * class: an exchange leg's once a leg tick (COPY_LEG), every other once
+ * a tick; what is presented beyond that has no one behind it, whoever
+ * sends it.  Made when a position first sees a copy that would be
+ * answered, cleared seat by seat as a tick first uses it, an exchange
+ * leg's bits as a leg tick does.  This seat's memory refusing it is a
+ * reply lost, the sender's next re-send asking again.
  */
 static int
 copyBudget(
@@ -2444,21 +2557,32 @@ copyBudget(
   const struct acPar *S;
   unsigned char *row;
   unsigned int rowSz;
+  unsigned int b;
 
   S = &V->p;
   rowSz = RLEG_ROW + (I->rx ? 0 : RACS_ROW);  /* a record's machines are legs alone */
   if (!I->rCopy) {
     if (!(I->rCopy = TESTALLOC(V, AC_MEM_COPY, 0, calloc(N, rowSz))))
       return (0);
-    if (!(I->rCopyAt = TESTALLOC(V, AC_MEM_COPY, 1, calloc(N, sizeof (*I->rCopyAt))))) {
+    if (!(I->rCopyAt = TESTALLOC(V, AC_MEM_COPY, 1, calloc(2 * N, sizeof (*I->rCopyAt))))) {
       free(I->rCopy);
       I->rCopy = 0;
       return (0);
     }
   }
   row = I->rCopy + to * rowSz;
-  if (I->rCopyAt[to] != V->ticks + 1) {
+  if (I->rCopyAt[N + to] != V->legTicks + 1) {
     memset(row, 0, rowSz);
+    I->rCopyAt[N + to] = V->legTicks + 1;
+    I->rCopyAt[to] = V->ticks + 1;
+  } else if (I->rCopyAt[to] != V->ticks + 1) {
+    /* every bit but an exchange leg's: past the N x N legs, and the
+     * value broadcasts alone among them */
+    for (b = 2 * N * N; b & 7; ++b)
+      row[b >> 3] &= ~(1 << (b & 7));
+    memset(row + (b >> 3), 0, rowSz - (b >> 3));
+    for (b = 0; b < N; ++b)
+      row[(2 * (b * N + b)) >> 3] &= ~(3 << ((2 * (b * N + b)) & 7));
     I->rCopyAt[to] = V->ticks + 1;
   }
   if (row[bit >> 3] & (1 << (bit & 7)))
@@ -2472,18 +2596,236 @@ copyBudget(
 }
 
 /*
- * m and d for one message from the declared physics: m the shards this
- * message expects to lose to STEADY loss -- proactive, paid on every
- * transmission, so only where a loss is expected; burst loss is BPR's
- * obligation across ticks and gets no margin -- and d one datagram's
- * wire time at the declared bandwidth, its IP and UDP headers with it,
- * rounded up so a declared cap always paces.  -m / -d override.  Called
- * for every egress message, and wherever a wait is sized from the
- * physics.
+ * A number for the parity's arithmetic, m x 2^e, m 0 or within [2^30,
+ * 2^31): every seat must derive the same table to the bit, on every
+ * width of a long and every floating point unit, since an ingress
+ * refuses a train whose parity is not the one it derives, so the table
+ * is made of integers alone, no intermediate past 32 bits, each result
+ * truncated, where a floating point unit rounds by its own width and
+ * mode; and an exponent that holds the smallest of the binomial's terms
+ * ((1 - p)^256 at p = 0.33 is about 2^-148, its tail's powers far less)
+ */
+struct sf {
+  unsigned long m;
+  long e;
+};
+
+/* x; past 2^31 its low bits dropped, the truncation every result takes;
+ * past 2^32 only where a long is 64 bits, at physics a 32-bit long
+ * refuses (the longest train) */
+static struct sf
+sfU(
+  unsigned long x
+){
+  struct sf r;
+
+  r.m = x;
+  r.e = 0;
+  if (!x)
+    return (r);
+  for (; r.m >= 0x80000000UL; ++r.e)
+    r.m >>= 1;
+  for (; r.m < 0x40000000UL; --r.e)
+    r.m <<= 1;
+  return (r);
+}
+
+/* a x b: the 62-bit product of the mantissas in two words of 32, each
+ * partial product under 2^32 and the carry taken by hand, so a 64-bit
+ * long holds nothing a 32-bit one drops */
+static struct sf
+sfMul(
+  struct sf a
+ ,struct sf b
+){
+  unsigned long ah;
+  unsigned long al;
+  unsigned long bh;
+  unsigned long bl;
+  unsigned long hi;
+  unsigned long lo;
+  unsigned long x;
+  struct sf r;
+
+  if (!a.m || !b.m) {
+    r.m = 0;
+    r.e = 0;
+    return (r);
+  }
+  ah = a.m >> 16;
+  al = a.m & 0xffff;
+  bh = b.m >> 16;
+  bl = b.m & 0xffff;
+  x = ah * bl + al * bh;                /* under 2 x 2^15 x 2^16 */
+  lo = (x & 0xffff) << 16;
+  hi = ah * bh + (x >> 16);
+  x = al * bl;
+  if ((lo = (lo + x) & 0xffffffffUL) < x)
+    ++hi;
+  r.e = a.e + b.e;
+  if (hi >= 0x20000000UL) {
+    r.m = hi << 1 | lo >> 31;
+    r.e += 31;
+  } else {
+    r.m = hi << 2 | lo >> 30;
+    r.e += 30;
+  }
+  return (r);
+}
+
+/* a + b, both at least 0: the smaller's bits below the larger's
+ * dropped */
+static struct sf
+sfAdd(
+  struct sf a
+ ,struct sf b
+){
+  struct sf r;
+
+  if (!b.m)
+    return (a);
+  if (!a.m)
+    return (b);
+  if (a.e < b.e) {
+    r = a;
+    a = b;
+    b = r;
+  }
+  r = a;
+  if (a.e - b.e < 32
+   && (r.m += b.m >> (a.e - b.e)) >= 0x80000000UL) {
+    r.m >>= 1;
+    ++r.e;
+  }
+  return (r);
+}
+
+/* a / d, d in 1..65535: long division to the mantissa's 31 bits */
+static struct sf
+sfDiv(
+  struct sf a
+ ,unsigned long d
+){
+  unsigned long q;
+  unsigned long r;
+  struct sf o;
+
+  o.e = a.e;
+  if (!(q = a.m))
+    return (a);
+  r = q % d;
+  q /= d;
+  for (; q < 0x40000000UL; --o.e) {
+    r <<= 1;
+    q <<= 1;
+    if (r >= d) {
+      r -= d;
+      q |= 1;
+    }
+  }
+  for (; q >= 0x80000000UL; ++o.e)
+    q >>= 1;
+  o.m = q;
+  return (o);
+}
+
+/* a / b, b above 0: the mantissas' quotient by long division to 31
+ * bits, every remainder under 2^32 */
+static struct sf
+sfQuo(
+  struct sf a
+ ,struct sf b
+){
+  unsigned long q;
+  unsigned long r;
+  unsigned int i;
+  struct sf o;
+
+  if (!a.m || !b.m)
+    return (a);
+  for (q = 0, r = a.m, i = 0; i < 31; ++i) {
+    q <<= 1;
+    if (r >= b.m) {
+      r -= b.m;
+      q |= 1;
+    }
+    r <<= 1;
+  }
+  o.e = a.e - b.e - 30;
+  for (; q < 0x40000000UL; --o.e)
+    q <<= 1;
+  for (; q >= 0x80000000UL; ++o.e)
+    q >>= 1;
+  o.m = q;
+  return (o);
+}
+
+/* a < b, both at least 0 */
+static int
+sfLess(
+  struct sf a
+ ,struct sf b
+){
+  if (!a.m || !b.m)
+    return (!a.m && b.m);
+  return (a.e < b.e || (a.e == b.e && a.m < b.m));
+}
+
+/*
+ * P(Bin(c, f) > c - need), f the chance one of c trains fails and g its
+ * complement, each a tail of the binomial summed apart: the terms of
+ * i < need trains through, C(c, i) f^(c - i) g^i, cf C(c, i), f^(c -
+ * need + 1) by squaring and a factor of f a term.  0 where none is
+ * needed.  The parity's redundancy, for a part and for a row alike
+ */
+static struct sf
+sfTail(
+  const struct sf *cf
+ ,unsigned int c
+ ,unsigned int need
+ ,struct sf f
+ ,struct sf g
+){
+  struct sf gp[AC_SEATS];
+  struct sf fp;
+  struct sf b;
+  struct sf x;
+  unsigned int i;
+
+  x = sfU(0);
+  if (!need)
+    return (x);
+  gp[0] = sfU(1);
+  for (i = 1; i < need; ++i)
+    gp[i] = sfMul(gp[i - 1], g);
+  fp = gp[0];
+  b = f;
+  for (i = c - need + 1; i; i >>= 1) {
+    if (i & 1)
+      fp = sfMul(fp, b);
+    b = sfMul(b, b);
+  }
+  for (i = need; i--;) {
+    x = sfAdd(x, sfMul(sfMul(cf[i], fp), gp[i]));
+    fp = sfMul(fp, f);
+  }
+  return (x);
+}
+
+/*
+ * m and d for one message: m from the parity table (derive's), by the
+ * tag's byte and the message's k, or before there is one, in derive's
+ * first pass, the shards the steady loss expects to take
+ * (rsecFrmParity), and d one datagram's wire time at the declared
+ * bandwidth, its IP and UDP headers with it, rounded up so a declared
+ * cap always paces.  -d overrides d.  Called for every egress message,
+ * and wherever a wait is sized from the physics.
  */
 static void
 pace(
   const struct acPar *S
+ ,const unsigned char *par
+ ,unsigned char byte
  ,unsigned int payLen
  ,unsigned int *m
  ,unsigned long *d
@@ -2492,18 +2834,11 @@ pace(
 
   payLen += HmacSz;
   k = (payLen + Shard - 1) / Shard;
-  TESTASSERT(k >= 1);
-  if (ParityShards >= 0)
-    *m = ParityShards;
-  else {
-    unsigned int loss;
-
-    TESTASSERT(S->lossPct < 100);       /* derive refuses the rest */
-    loss = S->lossPct;
-    *m = (k * loss + (100 - loss) / 2) / (100 - loss);
-  }
-  if (k + *m > 256)
-    *m = 256 - k;
+  TESTASSERT(k >= 1 && k <= 256);
+  TESTASSERT(S->lossPct < 100);         /* derive refuses the rest */
+  *m = par ? PARITY(par, byte, k) : rsecFrmParity(k, S->lossPct);
+  TESTASSERT(k + *m <= 256);            /* the table's every m, and the mean rule's in
+                                         * the first pass within PartMax */
   if (ShardDelayUs >= 0)
     *d = ShardDelayUs;
   else {
@@ -2517,10 +2852,27 @@ pace(
 }
 
 /*
+ * The parity callback both framers ask: the table, by the tag's byte
+ * and k
+ */
+static unsigned int
+parityCb(
+  void *ctx
+ ,const unsigned char *tag
+ ,unsigned int k
+){
+  const struct ac *V;
+
+  V = ctx;
+  return (PARITY(V->par, tag[0], k));
+}
+
+/*
  * One message to one recipient: self is a local hand-back onto the
  * queue (never a BESIDE: self feeds its own BESIDE where it needs one),
  * every other the message held in the seat's buffer, its length in
- * hold, for the pass to Put to the egress framer.  The position is
+ * hold, for the pass to Put to the egress framer; a re-send under a
+ * tag the framer still holds is none, nothing held.  The position is
  * named by its name, the chain hash before it; inst is this seat's own
  * count of it, which the hand-back routes by.  The wire boundary,
  * called from every send.
@@ -2561,6 +2913,10 @@ emit(
       }
       ctx->q = grown;
       ctx->qCap = c;
+#ifdef AC_TEST
+      if (ctx->test)
+        ++ctx->test->qGrown;
+#endif
     }
     qm = &ctx->q[ctx->qTail++];
     qm->inst = inst;
@@ -2573,7 +2929,7 @@ emit(
     return;
   }
   ctx->putAt = (ctx->eSweep ? AC_SAID_SWEEP : ctx->eOne ? AC_SAID_REPLY : AC_SAID_FIRST) * 16 + AC_TAG_CLASS(byte) * 4 + AC_TAG_KIND(byte);
-  pace(S, payLen, &m, &d);
+  pace(S, ctx->par, byte, payLen, &m, &d);
   addrLen = 1;                        /* the framer's address: the destination seat */
   p = ctx->obuf;
   *p++ = addrLen;
@@ -2585,7 +2941,6 @@ emit(
   *p++ = ctx->self;
   memcpy(p, name, HashSz);
   p += HashSz;
-  *p++ = m;
   *p++ = (d >> 24) & 0xff;
   *p++ = (d >> 16) & 0xff;
   *p++ = (d >> 8) & 0xff;
@@ -2601,20 +2956,30 @@ emit(
 
     if ((nl = ctx->test->egress(ctx->test->ctx, ctx->eActive && ctx->eI && ctx->eI->rx ? 0 : inst, dest, ctx->obuf + 2, p, payLen)) < 0)
       return;
-    TESTASSERT(nl <= MSG_MAX);
     payLen = nl;
+    TESTASSERT(payLen <= PartMax);
   }
 #endif
-  msgMac(ctx, dest, ctx->obuf + 2, 5, payLen, p + payLen);
+  /* the tag to dest still in the framer with none of it gone, or
+   * taken again already, is that message still to go, a re-send the
+   * same bytes that the framer takes as said: its stop's turn taken, no
+   * proof made for it and nothing held, so the talk goes on to what it
+   * says next.  One with a shard gone the Put takes as its copy again
+   * (rsecFrm.h), so the receiver meets a repeat and answers it */
+  if (rsecFrmEgrAgain(&ctx->egr, ctx->obuf)) {
+    ctx->flGo = 1;
+    return;
+  }
+  msgMac(ctx, dest, ctx->obuf + 2, 4, payLen, p + payLen);
 #ifdef AC_TEST
   if (ctx->test && ctx->test->badMac)
     p[payLen] ^= 1;
   if (ctx->test && ctx->test->noMac) {
-    *hold = 1 + addrLen + TagSz + 5 + payLen;
+    *hold = 1 + addrLen + TagSz + 4 + payLen;
     return;
   }
 #endif
-  *hold = 1 + addrLen + TagSz + 5 + payLen + HmacSz;
+  *hold = 1 + addrLen + TagSz + 4 + payLen + HmacSz;
 }
 
 /*
@@ -3125,8 +3490,9 @@ tagDecide(
     return (TAG_ROW);
   bit += kind == BRACHA87_READY;
 budget:
-  /* what is spent is said in this tick, so nothing is owed a copy */
-  if (!I->rCopy || I->rCopyAt[from] != V->ticks + 1
+  /* what is spent is said in this tick, an exchange leg's in this leg
+   * tick, so nothing is owed a copy */
+  if (!I->rCopy || (COPY_LEG(bit) ? I->rCopyAt[N + from] != V->legTicks + 1 : I->rCopyAt[from] != V->ticks + 1)
    || !(I->rCopy[from * (RLEG_ROW + (I->rx ? 0 : RACS_ROW)) + (bit >> 3)] & (1 << (bit & 7))))
     return (TAG_PASS);
   return (kind == BRACHA87_BESIDE ? TAG_UNIT : TAG_ROW);
@@ -3326,6 +3692,9 @@ seat(
   unsigned char rpKind;
   unsigned char rpVal;
   unsigned int acsSite;
+  unsigned int aqBa;                  /* the ACS instance an input fed, N for none */
+  unsigned int aqQ;
+  unsigned int aqK;
   /* the regions' own cursors: a region is entered from inside loops */
   unsigned int ra;
   unsigned int rj;
@@ -3466,11 +3835,14 @@ launch:
    || !(I->a = TESTALLOC(V, AC_MEM_LAUNCH, 3, calloc(1, bkr94acsSz(N - 1, HashSz - 1, Rounds))))
    || !(I->oAcs = TESTALLOC(V, AC_MEM_LAUNCH, 4, calloc(N * N * (Rounds + 1), sizeof (*I->oAcs))))
    || !(I->rAcs = TESTALLOC(V, AC_MEM_LAUNCH, 5, calloc(N * RACS_ROW + N * N * (Rounds + 1), 1)))
-   || !(I->tab = TESTALLOC(V, AC_MEM_LAUNCH, 6, calloc(1, INST_TAB_SZ)))) {
+   || !(I->tab = TESTALLOC(V, AC_MEM_LAUNCH, 6, calloc(1, INST_TAB_SZ)))
+   || !(I->aQ = TESTALLOC(V, AC_MEM_LAUNCH, 9, calloc(BITS(N * N * (Rounds + 1)), 1)))) {
     free(I->blob);
     free(I->a);
     free(I->oAcs);
     free(I->rAcs);
+    free(I->tab);
+    free(I->aQ);
     free(I);
     goto launchMem;
   }
@@ -4003,12 +4375,13 @@ launchMem:
 
   /* the ask: the caller's message, asked once a launch, into the blob:
    * refused, as at the caller's word of none, where its huffman stream
-   * would not fit the ciphertext bound, T shards of the wire's message.
+   * would not fit the ciphertext bound, T of the wire's longest data
+   * parts.
    * The encoder in the tree writes its input raw behind a length and a
-   * flag whenever coding would not make it shorter, so a message within
-   * MsgMax is never more than six bytes longer as a stream, and the
-   * 1024 bytes of room hold it: only a length past MsgMax, the caller's
-   * error, is refused.  huf.h states no such bound, so the stream is
+   * flag whenever coding would not make it shorter, and MsgMax is the
+   * longest whose raw form fills the room (derive), so a message within
+   * it always fits: only a length past MsgMax, the caller's error, is
+   * refused.  huf.h states no such bound, so the stream is
    * made once here to know, and again at distribute, the same bytes,
    * and no message asked fails there.  None, at the payload slot: the
    * NOOP, which spends a slot all the same, so the context's clock
@@ -4110,6 +4483,11 @@ proposed:
                     coinFn, V, 1);
   TESTASSERT(!pr);                      /* its refusals are parameters derive validated */
   memset(I->oAcs, 0, N * N * (Rounds + 1) * sizeof (*I->oAcs));
+  memset(I->aQ, 0, BITS(N * N * (Rounds + 1)));
+  I->aQn = 0;
+  I->aQd = 0;
+  I->aged = 0;
+  I->aQUs = 0;
   if (UnitFixed + I->own->shardLen > V->c.unitMax)
     V->c.unitMax = UnitFixed + I->own->shardLen;
 #ifdef AC_TEST
@@ -4132,6 +4510,7 @@ ownBroadcast:
   launchStep = 0;
   nacts = bkr94acsBroadcast(I->a, I->own->apex, V->acts);
   acsSite = SITE_LAUNCH;
+  aqBa = N;
 ownLaunch:
   aList = V->acts;
   aCnt = nacts;
@@ -4140,11 +4519,15 @@ runAcsLaunchDone:
   if (launchStep == 0) {
     ++launchStep;
     nacts = bkr94acsInput(I->a, BRACHA87_INITIAL, V->self, V->self, 0, V->self, I->own->apex, 0, V->acts);
+    aqBa = aqQ = V->self;
+    aqK = 0;
     goto ownLaunch;
   }
   if (launchStep == 1) {
     ++launchStep;
     nacts = bkr94acsInput(I->a, BRACHA87_BESIDE, V->self, V->self, 0, V->self, 0, 0, V->acts);
+    aqBa = aqQ = V->self;
+    aqK = 0;
     goto ownLaunch;
   }
   switch (ownSite) {
@@ -4155,8 +4538,7 @@ runAcsLaunchDone:
    * The pass, EV_WORK: what the egress framer has due goes to the
    * caller's send, until the caller refuses one, which then stays due
    * and the caller, who refused it, knows to wait for its socket; the
-   * held message to the framer, which a full table keeps held and a tag
-   * still going there takes as said (a re-send, the same bytes); the
+   * held message to the framer, which a full table keeps held; the
    * tick, when due and no pass is in hand, starts a sweep pass; then
    * the work.  The caller calls at least every tick.
    */
@@ -4185,10 +4567,16 @@ heldPutPassDone:
     if (us - V->lastTickUs - (unsigned long)TickMs * 1000 > V->c.overUs)
       V->c.overUs = us - V->lastTickUs - (unsigned long)TickMs * 1000;
     V->lastTickUs = us;
-    /* the count's 0 is "none" to the ticks it stamps (lastGone, lateAt),
-     * so its wrap passes over it */
+    /* the count's 0 is "none" to the ticks it stamps (lateAt), so its
+     * wrap passes over it, as the legs' does (lastGone), stepped a leg
+     * tick past its last as a leg's sweep is due */
     if (!++V->ticks)
       V->ticks = 1;
+    if (us - V->legTickUs >= (unsigned long)LegTickMs * 1000) {
+      V->legTickUs = us;
+      if (!++V->legTicks)
+        V->legTicks = 1;
+    }
     /* the framer's reckoning, once past, is now: a clock that runs on
      * past half its range while nothing is put would read it ahead */
     if (V->egrEndUs - us > ~0UL / 2)
@@ -4247,7 +4635,7 @@ ownBroadcastLagDone:
     ) {
       V->swPhase = SW_ACS;
       V->sIx = 0;
-      V->sMore = V->nLive && !V->live[0]->acsAbandoned && us - V->live[0]->launchUs >= (unsigned long)TickMs * 1000;
+      V->sMore = V->nLive && !V->live[0]->acsAbandoned && AGED(V->live[0], us);
       V->sN = V->sA = 0;
     }
   }
@@ -4302,14 +4690,14 @@ drain:
       evWin = WIN_NONE;
       evNum = 0;
       evKept = 0;
-      /* ingress: [addrlen][addr][tag][rm][um][payload][hmac], the
+      /* ingress: [addrlen][addr][tag][lost][payload][hmac], the
        * framer's Get carrying the prefix to every message and loss */
-      TESTASSERT(ml >= 1 && ml >= 1u + mb[0] + TagSz + 2u);
+      TESTASSERT(ml >= 1 && ml >= 1u + mb[0] + TagSz + 1u);
       al = mb[0];
       tg = mb + 1 + al;
       evTag = tg;
-      evPl = tg + TagSz + 2;
-      evLen = ml - (1u + al + TagSz + 2u);
+      evPl = tg + TagSz + 1;
+      evLen = ml - (1u + al + TagSz + 1u);
       byte = tg[0];
       evKind = AC_TAG_KIND(byte);
       evValue = AC_TAG_VALUE(byte);
@@ -4323,8 +4711,9 @@ drain:
         goto drain;
       }
 #endif
-      /* the loss notification: rm = 0 with um set, no payload */
-      if (!evLen && !tg[TagSz] && tg[TagSz + 1]) {
+      /* the loss notification: lost set, no payload */
+      if (tg[TagSz]) {
+        TESTASSERT(!evLen);             /* rsecFrm.h: a loss carries none */
         ++V->c.loss;
         if (evKind == BRACHA87_BESIDE)
           ++V->c.lossUnit;
@@ -4343,14 +4732,6 @@ drain:
         V->test->tagMoved = 0;
       }
 #endif
-      /* the decode's parity: the steady loss as this message met it */
-      if (tg[TagSz + 1]) {
-        V->c.parityUsed += tg[TagSz + 1];
-        if (tg[TagSz + 1] > V->c.parityMost)
-          V->c.parityMost = tg[TagSz + 1];
-        if (tg[TagSz + 1] == tg[TagSz])
-          ++V->c.parityLast;
-      }
       /*
        * From here the message is assumed good, a sender's word as it
        * claims, and read for what it would do, since a copy of a message
@@ -4567,6 +4948,11 @@ drain:
               if (!(grown = TESTALLOC(V, AC_MEM_ROW, 0, realloc(V->kept, (V->keptCap ? 2 * V->keptCap : KEPT_FIRST(V)) * sizeof (*grown)))))
                 goto rowMem;
               V->kept = grown;
+#ifdef AC_TEST
+              /* -O k:n: a growth past the first room */
+              if (V->test && V->keptCap)
+                ++V->test->keptGrown;
+#endif
               V->keptCap = V->keptCap ? 2 * V->keptCap : KEPT_FIRST(V);
             }
             kt = 0;
@@ -4662,6 +5048,11 @@ drain:
             if (i == N) {
               /* the legs at their count were heard: nothing is owed it */
               if (recHeard(V, I, evFrom)) {
+#ifdef AC_TEST
+                /* -o's release: this seat's first record of the word */
+                if (V->test && !(rx->done[evFrom >> 3] >> (evFrom & 7) & 1))
+                  trace(V, I->num, "%u owed nothing, held with the record: its word", evFrom);
+#endif
                 rx->done[evFrom >> 3] |= 1 << (evFrom & 7);
                 ++V->c.copy;
                 ++SEATC(V, evFrom).resent;
@@ -4896,6 +5287,7 @@ arrivalDone:
        * this seat (bracha87Fig1.h) */
       pr = bracha87Fig1Init(g->f, 1, 0, HashSz - 1, 1, 0, 0, Abandon, 1);
       TESTASSERT(!pr);
+      g->swept = us;
       pr = bracha87Fig1Initiator(g->f, VAL(I, i));
       TESTASSERT(!pr);
       ++rcvMade;
@@ -4924,6 +5316,11 @@ rcvLegDone:
      * the position it is at asks again */
     TESTASSERT(I->rx);                  /* rcvLaunch's instance is a record's, kept */
     if (!rcvMade) {
+#ifdef AC_TEST
+      /* -o's release: this seat's first record of it */
+      if (V->test && !(I->rx->done[evFrom >> 3] >> (evFrom & 7) & 1))
+        trace(V, I->num, "%u owed nothing, held with the record: nothing to carry it", evFrom);
+#endif
       I->rx->done[evFrom >> 3] |= 1 << (evFrom & 7);
       I->rx->done[2 * BITS(N) + (evFrom >> 3)] |= 1 << (evFrom & 7);
       DESC_AT(V, evFrom) = V->ticks + 1;
@@ -5040,6 +5437,8 @@ handbackDone:
             }
             pr = bracha87Fig1Init(gg->f, N - 1, MaxByz, HashSz - 1, MaxByz + 1, j, V->self, Abandon, 1);
             TESTASSERT(!pr);            /* its refusals are parameters derive validated */
+            gg->swept = gg->made = us;
+            gg->cycled = 0;
             ++I->legCnt;
             if (j != V->self)
               continue;
@@ -5266,7 +5665,7 @@ legsMem:
         }
       }
       if (added)
-        s->partAt = V->ticks;
+        s->partAt = V->legTicks;
       TESTASSERT(!I->verdict[x]);         /* a verdict ends the search, above */
       if (s->cs < kk || s->cd < kk) {
         s->owed = 0;                  /* no search is owed under threshold */
@@ -6106,6 +6505,9 @@ legsMem:
 #ifdef AC_TEST
               if (V->test && !V->c.recCopy && !V->c.recCopyNoRoom && (t < h + need || h + recLen > Retention))
                 ++V->test->walkWrap;
+              /* and any copy's step past the retention's end */
+              if (V->test && t > Retention - REC_HDR)
+                ++V->test->walkEnd;
 #endif
               t = 0;
             }
@@ -6208,11 +6610,14 @@ recCopyRoomDone:
        * and an abandon past the last part that added anything: the last
        * pass the position leaving would have given it, for a seat whose
        * launch waits on its report, and a part no faulty dealer dealt never
-       * comes.  A copy of a part adds nothing, so none holds this off */
+       * comes.  A copy of a part adds nothing, so none holds this off.  The
+       * parts still to come come on the other seats' legs, the exchange
+       * legs' at their own cadence the slowest, so the abandon is of
+       * their sweeps, in leg ticks */
       for (i = 0; i < N; ++i)
         if (I->srch[i].kept && !I->srch[i].final && !I->srch[i].owed && !I->verdict[i]
          && I->srch[i].cs >= Threshold && I->srch[i].cd >= Threshold
-         && V->ticks - I->srch[i].partAt >= Abandon) {
+         && V->legTicks - I->srch[i].partAt >= Abandon) {
           I->srch[i].final = 1;
           I->asmDue[i] = 1;
           trace(V, I->num, "an abandon past %u's last part, at threshold: the search's last pass over what is held", i);
@@ -6244,8 +6649,14 @@ recCopyRoomDone:
         for (j = 0; j < N; ++j) {
           if (j == V->self)
             continue;
-          if (recHeard(V, I, j))
+          if (recHeard(V, I, j)) {
+#ifdef AC_TEST
+            /* -o's release: this seat's first record of the word */
+            if (V->test && !(I->rx->done[j >> 3] >> (j & 7) & 1))
+              trace(V, I->num, "%u owed nothing, held with the record: its word", j);
+#endif
             I->rx->done[j >> 3] |= 1 << (j & 7);
+          }
           for (i = 0; i < N && !RIN(I, i, j).f; ++i)
             ;
           if (i < N)
@@ -6283,7 +6694,10 @@ recCopyRoomDone:
      * lets a position go.
      */
     /* the oldest link leaves once it has folded here and every machine
-     * of it has abandoned: its record to the ring */
+     * of it has abandoned, each at its count of its own class's sweeps:
+     * the ACS seat's at the tick, an exchange leg's at the legs'
+     * cadence, so a link lives an abandon of leg ticks past its SUBSET
+     * here: its record to the ring */
     if (V->nLive && V->live[0]->stepped && V->live[0]->acsAbandoned
      && V->live[0]->legGone == V->live[0]->legCnt) {
       struct inst *in;
@@ -6364,6 +6778,11 @@ recCopyRoomDone:
               goto leaveMem;
             }
             V->kept = grown;
+#ifdef AC_TEST
+            /* -O k:n: a growth past the first room */
+            if (V->test && V->keptCap)
+              ++V->test->keptGrown;
+#endif
             V->keptCap = V->keptCap ? 2 * V->keptCap : KEPT_FIRST(V);
           }
           if (!(rx = TESTALLOC(V, AC_MEM_OWN, 2, calloc(1, sizeof (*rx) + 3 * BITS(N))))
@@ -6527,6 +6946,7 @@ recRoomDone:
             *k = *in;
             k->a = 0;
             k->oAcs = 0;
+            k->aQ = 0;
             k->rAcs = 0;
             k->rCopy = 0;
             k->rCopyAt = 0;
@@ -6667,6 +7087,7 @@ ownAlone:
       }
       pr = bracha87Fig1Init(g->f, N - 1, MaxByz, HashSz - 1, MaxByz + 1, V->self, V->self, Abandon, 1);
       TESTASSERT(!pr);                  /* its refusals are parameters derive validated */
+      g->swept = us;
       pr = bracha87Fig1Initiator(g->f, I->own->apex);
       TESTASSERT(!pr);                  /* the initiator, once, at its start */
       ++I->legCnt;
@@ -6708,8 +7129,8 @@ ownAloneDone:
      * holds it as it holds a launch: a seat that cannot have the
      * message is slow, not stopped */
     if (V->lastLink && !V->nLive && !V->lastGone) {
-      TESTASSERT(V->ticks);             /* its legs abandoned at their count, past a tick */
-      V->lastGone = V->ticks;
+      TESTASSERT(V->legTicks);          /* the go's the first */
+      V->lastGone = V->legTicks;
       trace(V, V->lastLink, "the last link gone from the live window: its record carries a seat behind for an abandon");
     }
     if (!V->quiet && END_SHUT(V) && !V->nKept) {
@@ -6816,7 +7237,7 @@ launchNone:
            : bracha87Fig1Value(inst, V->eKind == BRACHA87_INITIAL ? BRACHA87_INITIAL_ALL
                                    : V->eKind == BRACHA87_ECHO ? BRACHA87_ECHO_ALL : BRACHA87_READY_ALL);
         TESTASSERT(cv || V->eCls == AC_CLS_ACS);
-        while (V->eJ < N && !V->held) {
+        while (V->eJ < N && !V->held && !V->quiet) {
           rj = V->eJ;
           /* the unit, beside the INITIAL that just left for this seat:
            * its sign part, then, for a payload, its data part */
@@ -7125,8 +7546,13 @@ keyWalkTalkDone:
           rr[sx >> 3] &= ~(1 << (sx & 7));
           --V->eI->rDueG[V->fl];
           V->eG = &V->eI->leg[sx >> 1];
-          if (!V->eG->f || (bracha87Fig1State(V->eG->f) & BRACHA87_F1_ABANDONED))
+          if (!V->eG->f || (bracha87Fig1State(V->eG->f) & BRACHA87_F1_ABANDONED)) {
+#ifdef AC_TEST
+            if (V->test && V->eG->f)
+              ++V->test->replySkipped;
+#endif
             continue;
+          }
           V->eKind = BRACHA87_ECHO + (sx & 1);
           V->eTo = V->fl;
           V->eOne = 1;
@@ -7275,7 +7701,11 @@ acsNamed:
         if (!V->sMore) {
           V->swPhase = SW_F1;
           V->sI = 0;
-          if (V->sIx < V->nLive && us - V->live[V->sIx]->launchUs < (unsigned long)TickMs * 1000) {
+          /* a position launched under a tick before, its legs passed over
+           * with its ACS seat: the tick is its value broadcast's
+           * cadence, and no exchange leg of it is due, each a leg tick
+           * from its making (swept) */
+          if (V->sIx < V->nLive && !AGED(V->live[V->sIx], us)) {
             V->sI = 3 * N * N;
             ++V->c.sweepYoung;
           }
@@ -7354,8 +7784,7 @@ runAcsSweepDone:
           V->sN = V->sA = 0;
           if (++V->sIx < V->nLive + V->nKept) {
             V->swPhase = SW_ACS;
-            V->sMore = V->sIx < V->nLive && !V->live[V->sIx]->acsAbandoned
-                    && us - V->live[V->sIx]->launchUs >= (unsigned long)TickMs * 1000;
+            V->sMore = V->sIx < V->nLive && !V->live[V->sIx]->acsAbandoned && AGED(V->live[V->sIx], us);
           } else {
             /* the pass's end is work: the position's end waits for it,
              * and a pass over stopped seats takes no step that would
@@ -7384,6 +7813,26 @@ runAcsSweepDone:
         V->sN = V->sA = 0;
         if (!V->sG->f || V->eI->gone)
           continue;
+        /* a leg at its class's cadence, counted from its making: the
+         * caller's cadence, the sweeps counted from Init
+         * (bracha87Fig1.h); an exchange leg's the legs', a recover leg's
+         * and X's own value broadcast alone's the tick, so none is said
+         * again before what it said can have been answered.  Due its
+         * cadence past its stamp, read on the pass's own, the tick that
+         * started it (lastTickUs, written only between passes), so its
+         * turn falls at whole passes however many of the caller's calls
+         * a pass spans, and a sweep stamps the pass's.  A leg made inside
+         * this pass bears its making's call, past the pass's stamp, where
+         * that difference wraps and reads due: the call's clock holds it
+         * its cadence from its making */
+        {
+          unsigned long cad;
+
+          cad = (unsigned long)(V->sCls == AC_CLS_LEG ? LegTickMs : TickMs) * 1000;
+          if (V->lastTickUs - V->sG->swept < cad || us - V->sG->swept < cad)
+            continue;
+          V->sG->swept = V->lastTickUs;
+        }
         I = V->eI;
         g = V->sG;
         fX = V->sX;
@@ -7459,12 +7908,15 @@ ownBroadcastTalkDone:
   return;
 
   /*
-   * The held message to the framer, which a full table keeps held and a
-   * tag still going there takes as said (a re-send, the same bytes).  A
-   * message taken ends the framer's sending its wire time later, its
-   * shards and parity each at its pace.  From the talk, the talk again
+   * The held message to the framer, which a full table keeps held; its
+   * tag is none there unsent, nor taken again, which emit asked before
+   * it proved the message, and nothing is Put while it is held.  A
+   * message taken ends the framer's sending its wire time later, its shards and
+   * parity each at its pace.  From the talk, the talk again
    * while the framer has less than the tick's own send ahead of it --
-   * the tick less the delays there and back -- so the wire is still
+   * the tick less what derive adds for the host's answers and the
+   * path's crossings (talkUs), so the framer holds one step's send
+   * whatever the path -- so the wire is still
    * busy when the caller next calls, and what is said leaves within one
    * step of being said: a pass ends on the wire, and a reply waits
    * behind no more than the tick budgets and the turns ahead of it at
@@ -7489,6 +7941,7 @@ heldPut:
   }
 #endif
   if ((pr = TESTCALL(V, AC_MEM_PUT, 0, -1, rsecFrmEgrPut(&V->egr, V->obuf, V->held, us)))) {
+    TESTASSERT(pr != 2);                /* emit asked: none unsent, nor taken again */
     if (pr < 0)
       ++V->c.frmRefused;
     else if (pr == 1) {
@@ -7501,11 +7954,16 @@ heldPut:
         ++V->heldI->puts;
       if (V->heldUnit)
         ++V->c.unitSent;
-      pw = ((V->held - 7 - TagSz + Shard - 1) / Shard + V->obuf[2 + TagSz]) * GET32(V->obuf + 3 + TagSz);
-      /* every message ends in its HMAC, so a shard or more; but the
-       * harness's of no bytes and no proof (-b 16384), which the framer
-       * carries as one empty fragment */
+      /* the message's k shards behind [addrlen][addr][tag][delay], and
+       * the parity the framer gives them under its tag, each at the
+       * delay.  Every message ends in its HMAC, so a shard or more; but
+       * the harness's of no bytes and no proof (-b 16384), which the
+       * framer carries as one empty fragment and its parity at k 1 */
+      pw = (V->held - 6 - TagSz + Shard - 1) / Shard;
       TESTASSERT(pw >= 1 || (V->test && V->test->noMac));
+      if (!pw)
+        pw = 1;
+      pw = (pw + PARITY(V->par, V->obuf[2], pw)) * GET32(V->obuf + 2 + TagSz);
       if (V->egrEndUs - us > ~0UL / 2)
         V->egrEndUs = us;
       V->egrEndUs += pw;
@@ -7551,6 +8009,9 @@ dispatch:
 rowGateAcs:
     ++V->c.inAcs;
     nacts = bkr94acsInput(I->a, evKind, evX, evS, evRound, evFrom, &evValue8, evAnnot, V->acts);
+    aqBa = evX;
+    aqQ = evS;
+    aqK = evRound;
     aList = V->acts;
     aCnt = nacts;
     acsSite = SITE_DISPATCH;
@@ -7619,6 +8080,8 @@ rowGateDist:
         SEATC(V, evFrom).rttMost = us - V->rttUs[evFrom];
     }
     nacts = bkr94acsInput(I->a, evKind, evX, evX, 0, evFrom, evPl, evAnnot, V->acts);
+    aqBa = aqQ = evX;
+    aqK = 0;
     /* evX's value accepted here: how late, in this seat's sweeps past
      * the (n - t)th 1, whether patience still waited on it or not */
     if (evAuth && !(I->acc[evX] & 1) && bkr94acsValue(I->a, evX)) {
@@ -7736,6 +8199,8 @@ rowGateDist:
       pr = evCls == AC_CLS_RCV ? bracha87Fig1Init(g->f, 1, 0, HashSz - 1, 1, 0, 1, Abandon, 1)
                                : bracha87Fig1Init(g->f, N - 1, MaxByz, HashSz - 1, MaxByz + 1, evS, V->self, Abandon, 1);
       TESTASSERT(!pr);
+      g->swept = g->made = us;
+      g->cycled = 0;
       ++I->legCnt;
       trace(V, I->num, "leg (X=%u S=%u) opened here", evX, evS);
     }
@@ -7897,6 +8362,8 @@ distAfter:
     I->dist[evX].fedBeside = 1;
     trace(V, I->num, "dist X=%u: the held unit fed beside the INITIAL", evX);
     nacts = bkr94acsInput(I->a, BRACHA87_BESIDE, evX, evX, 0, evX, 0, 0, V->acts);
+    aqBa = aqQ = evX;
+    aqK = 0;
     aList = V->acts;
     aCnt = nacts;
     acsSite = SITE_BESIDE;
@@ -7964,12 +8431,15 @@ unitIn:
       stashLen = &e->stashLen;
     }
     if (evValue == AC_PART_DATA) {
-      if (evLen < 1 || evLen > ShardMax
+      /* the framer takes no message past PartMax and its proof, and a
+       * data part is ShardMax at most */
+      TESTASSERT(evLen <= ShardMax);
+      if (evLen < 1
        || (heldApex && (uDist ? d->kind : e->kind))) {
         ++V->c.unitBad[AC_UNIT_LEN];
         ++SEATC(V, evFrom).unitBad[AC_UNIT_LEN];
         trace(V, I->num, "shard of %u%s refused: %s", evX, fromS,
-              evLen < 1 || evLen > ShardMax ? "length" : "none rides beside a rotation or a noop");
+              evLen < 1 ? "length" : "none rides beside a rotation or a noop");
         goto dispatchReturn;
       }
       if (!heldApex) {
@@ -8456,6 +8926,8 @@ keyWalkUnitDone:
       if (I->a && d->held && I->dist[evX].fedBeside && !I->acsAbandoned
        && copyBudget(V, I, evFrom, 8 * RLEG_ROW + 2 * (evX * N + evX))) {
         nacts = bkr94acsInput(I->a, BRACHA87_BESIDE, evX, evX, 0, evFrom, 0, 0, V->acts);
+        aqBa = aqQ = evX;
+        aqK = 0;
         aList = V->acts;
         aCnt = nacts;
         acsSite = SITE_DISPATCH;
@@ -8687,6 +9159,33 @@ runF1Answered:
       ++I->gOwed;
     g->owed |= OWED(act == BRACHA87_ECHO_ALL ? BRACHA87_ECHO : BRACHA87_READY);
   }
+  /* an exchange leg's cycle, its making to the event after which this
+   * seat owes it nothing a sweep would re-send to anyone (legCycMost):
+   * no step's send owed, accepted, so no ECHO re-send
+   * (bracha87Fig1EchoRecipient), every process recorded as having
+   * accepted, so no READY re-send (bracha87Fig1Recipient), and at its
+   * initiator every process recorded as holding the INITIAL, so no
+   * INITIAL re-send (bracha87Fig1Holder), each recorded for good.  Read
+   * on every arrival and hand-back, never on a sweep, which records
+   * none of it */
+  if (f1site != SITE_SWEEP && !g->cycled && !g->owed && (bracha87Fig1State(g->f) & BRACHA87_F1_ACCEPTED)) {
+    unsigned int gi;
+    unsigned int p;
+
+    gi = g - I->leg;
+    if (gi < N * N && gi / N != gi % N) {
+      for (p = 0; p < N && !bracha87Fig1Recipient(g->f, p)
+                  && (!(bracha87Fig1State(g->f) & BRACHA87_F1_INITIATOR) || bracha87Fig1Holder(g->f, p)); ++p)
+        ;
+      if (p == N) {
+        g->cycled = 1;
+        ++V->c.legCycs;
+        V->c.legCycSum += us - g->made;
+        if (us - g->made > V->c.legCycMost)
+          V->c.legCycMost = us - g->made;
+      }
+    }
+  }
   switch (f1site) {
   case SITE_LAUNCH:   goto launchLegDone;
   case SITE_RCV:      goto rcvLegDone;
@@ -8858,6 +9357,76 @@ runAcsAnswered:
       ++I->aOwed;
     I->oAcs[oi] = (I->oAcs[oi] & ~(3 << OWED_VAL(act->act))) | OWED(act->act)
              | (act->value << OWED_VAL(act->act));
+  }
+  /*
+   * The agreement's cycle (agreeCycMost): its launch to the input after
+   * which a sweep step of its ACS seat would re-send nothing, the step
+   * being each instance's bracha87Fig1 sweep (bkr94acs.c): its INITIAL
+   * at its initiator while a process is not recorded as holding it, its
+   * ECHO from its echo until its accept, its READY from its ready while
+   * a process is not recorded as having accepted.  An instance comes to
+   * owe only by a first send, which the seat returns as a SEND_* action
+   * naming it, from an input, its broadcast or a sweep's turns, and stops
+   * only by what an input to that instance records; so the instances
+   * named here and the one the input fed are the only ones whose answer
+   * can have moved, and aQ keeps every other's.  An input that takes
+   * the count to 0 is the cycle so far: a later turn can owe again, and
+   * the next such input replaces it.  Nothing once the seat is let go
+   */
+  if (I->aQ && !I->acsAbandoned) {
+    unsigned int qa;
+    unsigned int qn;
+    unsigned int qi;
+    unsigned int qb;
+    unsigned int qq;
+    unsigned int qk;
+    unsigned int st;
+    unsigned int p;
+    const struct bracha87Fig1 *qf;
+    int owes;
+
+    for (qn = I->aQn, qa = 0; qa <= aCnt; ++qa) {
+      if (qa < aCnt) {
+        if (aList[qa].act > BKR94ACS_SEND_READY)
+          continue;
+        qb = aList[qa].ba;
+        qq = aList[qa].q;
+        qk = aList[qa].k;
+      } else if (acsSite == SITE_SWEEP || aqBa >= N)
+        break;
+      else {
+        qb = aqBa;
+        qq = aqQ;
+        qk = aqK;
+      }
+      owes = 0;
+      if ((qf = bkr94acsInstance(I->a, qb, qq, qk))) {
+        st = bracha87Fig1State(qf);
+        owes = (st & BRACHA87_F1_ECHOED) && !(st & BRACHA87_F1_ACCEPTED);
+        for (p = 0; !owes && p < N; ++p)
+          owes = ((st & BRACHA87_F1_RDSENT) && bracha87Fig1Recipient(qf, p))
+              || ((st & BRACHA87_F1_INITIATOR) && !bracha87Fig1Holder(qf, p));
+      }
+      qi = (qb * N + qq) * (Rounds + 1) + qk;
+      if (owes && !(I->aQ[qi >> 3] & (1 << (qi & 7)))) {
+        I->aQ[qi >> 3] |= 1 << (qi & 7);
+        ++I->aQn;
+      } else if (!owes && (I->aQ[qi >> 3] & (1 << (qi & 7)))) {
+        I->aQ[qi >> 3] &= ~(1 << (qi & 7));
+        --I->aQn;
+      }
+    }
+    if (acsSite != SITE_SWEEP && qn && !I->aQn) {
+      if (!I->aQd) {
+        I->aQd = 1;
+        ++V->c.agreeCycs;
+      } else
+        V->c.agreeCycSum -= I->aQUs;
+      I->aQUs = us - I->launchUs;
+      V->c.agreeCycSum += I->aQUs;
+      if (I->aQUs > V->c.agreeCycMost)
+        V->c.agreeCycMost = I->aQUs;
+    }
   }
   switch (acsSite) {
   case SITE_SWEEP:    goto runAcsSweepDone;
@@ -9067,10 +9636,20 @@ void acFree(struct ac *);
 static int
 derive(
   struct acPar *S
+ ,unsigned char *par
 ){
   mlsHsh_t pl;
   mlsCtx_t v;
+  const unsigned char *pp;
+  struct sf tickU;
+  struct sf legU;
   unsigned long train;
+  unsigned long trainL;
+  unsigned int tick0;
+  unsigned int leg0;
+  unsigned int kMax;
+  int tickSat;
+  int legSat;
 
   /* a zero takes the default: the datagram 1232 bytes (IPv6's least
    * MTU less its headers), 16 MiB of retention, 4 signings a context */
@@ -9128,37 +9707,129 @@ derive(
   TESTASSERT(SigLen && mlsPrSz(&v) && mlsWaSz(&v));
   PfSz = sssMkPfSz(SignH, N - 1);
   TESTASSERT(PfSz && PfSz == rsecMkPfSz(SignH, N - 1) && PfSz <= PROOF_MAX);
-  /* the longest message a proposal admits, which the wire bounds and
-   * the caller cannot know: a unit is two messages, the sign part and
-   * one shard, each at most MSG_MAX; the padded ciphertext, k x the
-   * shard, is at most one message, so a shard is at most MSG_MAX / T, a
-   * distribute past it refuses and a shard implying more is refused at
-   * ingress; the message is the one whose ciphertext at distribute's
-   * huffman cap (the message plus 1024) is exactly that.  The longest
-   * message any seat makes is that data part, the sign part or, with a
-   * narrow sign role and many seats, a description */
-  UnitFixed = 3 * HashSz + SigLen + MVAL_LEN + 2 * PfSz;
-  if (UnitFixed > MSG_MAX)
+  /* the longest message any seat makes or takes, alike at every seat,
+   * from the datagram and the parity, which every seat derives alike:
+   * the most of the framer's shards k whose parity, and every fewer
+   * shards' parity, leaves k + m within the 256 the code takes, on every
+   * class a data part rides, the message's proof among them
+   * [rsecFrm.h].  A shard of the ciphertext is one message, so it is
+   * that long at most and the padded ciphertext, k x the shard, T of
+   * them.  The longest message a proposal admits is the longest whose
+   * stream fits that as if nothing in it compressed: the encoder's raw
+   * form, the length's VLQ (7 bits a byte, each continued byte one less,
+   * as huf.c writes it), a 0 and the message, so the caller is told one
+   * length and the compression's win is the wire's alone.  A sign part
+   * or a description no message holds -- the proofs and the bitmap grow
+   * with n -- refuses the configuration.
+   *
+   * Two passes, the same at every seat.  The ticks count the trains' wire
+   * time, a train's wire time its parity, and the parity (below) the tick of
+   * the class that re-sends the train: so the first pass gives every train
+   * the shards the steady loss expects to take of it (rsecFrmParity) and
+   * derives the ticks from those, the table is derived from those ticks, or
+   * where one is the longest its field holds from the step it could not
+   * hold, and the second pass derives the longest message, the ingress
+   * table's floor, the record and the ticks again from the table.  What the
+   * first pass refuses stays refused */
+  if (!(Shard = rsecFrmShard(DgramMax, TagSz, GATE_SIZE)))
     return (-1);
-  ShardMax = MSG_MAX / Threshold;
-  PartMax = UnitFixed > ShardMax ? UnitFixed : ShardMax;
-  if (PartMax < DESC_MAX)
-    PartMax = DESC_MAX;
-  TESTASSERT(ShardMax * Threshold > 1024);  /* MSG_MAX / T x T >= 65536 - 85 */
-  MsgMax = ShardMax * Threshold - 1024;
+  pp = 0;
+  kMax = 0;
+  tickSat = legSat = 0;
+  tickU = legU = sfU(0);
+  tick0 = TickMs;
+  leg0 = LegTickMs;
+pass:
+  if ((ShardMax = pp ? kMax * Shard : rsecFrmMax(DgramMax, TagSz, GATE_SIZE, S->lossPct)) <= HmacSz)
+    return (-1);
+  ShardMax -= HmacSz;
+  UnitFixed = 3 * HashSz + SigLen + MVAL_LEN + 2 * PfSz;
+  if (UnitFixed > ShardMax || DESC_MAX > ShardMax)
+    return (-1);
+  PartMax = ShardMax;
+  if (!pp)
+    goto physics;
+  /* The ingress table's floor, one position's exchange at this seat and
+   * what each sender's egress holds besides: the trains of more than one
+   * shard each other seat has in flight here under the position's name at
+   * once, a re-send under its tag the same entry.  A sender's own value
+   * broadcast's unit, beside its INITIAL to every seat, and at its fold a
+   * leg (X, s) for every other member X, its unit beside its INITIAL to
+   * every seat but X, N - 2 here: N - 1 units, each its sign part, a
+   * payload's UnitFixed the longest, and its data part, a shard of the
+   * ciphertext, ShardMax the longest.  Or, toward this seat returning, a
+   * recover leg of each member but this seat, its own among them, N - 1,
+   * each the unit and the position's description, DESC_MAX the longest; a
+   * description alone, from a record holding nothing to carry, in place of
+   * those.  A sender is live at the position or holds its record, one or
+   * the other, so the recovery's N - 1 units and descriptions bound both,
+   * and a copy of a record is the retention's, made of parts already
+   * counted here.  So N - 1 senders, each part with its message's proof, a
+   * part a train that holds its entry while a fragment of it is to come, a
+   * train of more than one fragment: of two shards or more, or with
+   * parity, at the most a class it rides gives it.  And the sweeps: each
+   * re-Puts what a seat is still owed, every live position's at once, so
+   * more positions than one land here together, as many as a sender's
+   * egress holds, which sends a fragment a message a turn, each after a
+   * turn of every other message there: so every message a sender's egress
+   * holds at once, EGR_TABLE of them, may be a train in flight to this
+   * seat, beside the parts, whatever the loss, the datagram or the pace.
+   * A row with parity, delivered at its first fragment, whose parity was
+   * lost holds its entry until it is evicted, a delivered entry, the first
+   * its sender gives up: that floor bounds the trains in flight, not what
+   * is left of them.  And one entry more: every message takes an entry, a
+   * train of one shard and no parity delivered at its first fragment,
+   * never in flight and spent at once, the next one's room, but on a table
+   * full of trains in flight it evicts one.  So the floor is no caller's
+   * to size: a caller's table above it only holds more of what is left.
+   * Its table a pointer an entry, within what a size_t counts */
+  {
+    unsigned int u;
+    unsigned int k;
+
+    k = (UnitFixed + HmacSz + Shard - 1) / Shard;
+    u = k + pp[PAR_TICK + k - 1] > 1 || k + pp[PAR_LEG + k - 1] > 1 || k + pp[PAR_RCV + k - 1] > 1;
+    k = (ShardMax + HmacSz + Shard - 1) / Shard;
+    u += k + pp[PAR_TICK + k - 1] > 1 || k + pp[PAR_LEG + k - 1] > 1 || k + pp[PAR_RCV + k - 1] > 1;
+    k = (DESC_MAX + HmacSz + Shard - 1) / Shard;
+    u += k + pp[PAR_RCV + k - 1] > 1;
+    TESTASSERT(u);                      /* the data part two shards or more, or with parity */
+    u = (N - 1) * ((N - 1) * u + EGR_TABLE) + 1;
+    if (!S->igrTable)
+      S->igrTable = u;
+    if (S->igrTable < u || S->igrTable * sizeof (unsigned char *) / sizeof (unsigned char *) != S->igrTable)
+      return (-1);
+  }
+  {
+    unsigned int n;
+    unsigned int l;
+
+    /* the fewest VLQ bytes n whose message, the room less n and the 0,
+     * takes no more than n: the longest message */
+    for (n = 1; ; ++n) {
+      unsigned int b;
+      unsigned int v;
+
+      l = ShardMax * Threshold - 1 - n;
+      for (v = l, b = 1; v >>= 7; ++b)
+        --v;
+      if (b <= n)
+        break;
+    }
+    MsgMax = l;
+  }
   /* the longest record a position can leave: a row entry for every
    * value broadcast, a payload at the wire's bound from every member
    * and this seat's own to every recipient; the retention holds at
    * least one, so a record always fits, and a retention of the default
-   * refuses the widest memberships at the widest suite */
+   * refuses a membership past 28 seats at the default datagram, no
+   * loss and rmd128's sign role: the operator's to size */
   RecMax = REC_HDR
          + (N - 1) * (RM_HDR + SigLen + MVAL_LEN + 2 * PfSz + ShardMax)
          + RM_HDR + SigLen + RM_LEAVES + (N - 1) * ShardMax;
   if (Retention < RecMax)
     return (-1);
-  if (!(Shard = rsecFrmShard(DgramMax, TagSz, GATE_SIZE))
-   || rsecFrmMax(DgramMax, TagSz, GATE_SIZE, 0) < MSG_MAX + HmacSz)
-    return (-1);
+physics:
   /* a datagram whose wire time pace's microsecond bits would wrap (none
    * where a long is 64 bits, past 508 bytes where it is 32), or whose
    * pace at the bandwidth is past the framer's four bytes */
@@ -9169,95 +9840,553 @@ derive(
   /* the longest train, a message's k + m datagrams at its pace, past
    * the quarter of a long the framer paces a message within: none where
    * a long is 64 bits, a train past about 18 minutes where it is 32.  A
-   * datagram's pace follows its message's own shard, so the longest is
-   * the longest message's or, its k + m no fewer, the one of full
-   * shards a datagram short of it */
+   * datagram's pace follows its message's own shard and the parity
+   * grows with k, so the longest is the longest message's, every shard
+   * of it full */
   {
     unsigned int k;
     unsigned int m;
     unsigned long d;
 
     k = (PartMax + HmacSz + Shard - 1) / Shard;
-    pace(S, PartMax, &m, &d);
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_DIST, AC_KIND_BESIDE, AC_PART_DATA), PartMax, &m, &d);
     TESTASSERT(d);                      /* a pacing of 0 refused above; the bandwidth's a ceiling */
     if (k + m > (unsigned long)-1 / 4 / d)
       return (-1);
     train = (k + m) * d;
-    if (k > 1) {
-      pace(S, (k - 1) * Shard - HmacSz, &m, &d);
-      TESTASSERT(d);
-      if (k - 1 + m > (unsigned long)-1 / 4 / d)
-        return (-1);
-      if (train < (k - 1 + m) * d)
-        train = (k - 1 + m) * d;
-    }
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_LEG, AC_KIND_BESIDE, AC_PART_DATA), PartMax, &m, &d);
+    if (k + m > (unsigned long)-1 / 4 / d)
+      return (-1);
+    trainL = (k + m) * d;
   }
-  if (!TickMs) {
+  {
     unsigned int m;
     unsigned int mVal;
     unsigned long d;
     unsigned long dVal;
     unsigned long unit;
+    unsigned long unitL;
     unsigned long val;
-    unsigned long tick;
+    unsigned long valE;
+    unsigned long valL;
 
-    /* One feedback cycle at the declared physics: what this seat says
-     * in one step and what comes back.  The step is one broadcast's
-     * INITIAL with the sign part beside it (a payload's signed header,
-     * signature, masked share and proofs; a rotation's and a noop's are
-     * shorter), each datagram its shards and its parity, to the N - 1
-     * other seats at the declared bandwidth; then the delay there, the
-     * ECHO of its v from each, and the delay back.  The tick is a
-     * clock, never a budget: a pass carries what the sweep owes, every
-     * instance of every live position, the legs a SUBSET starts at once
-     * and a payload's shards among it, paced at the bandwidth, and one
-     * that carries more than the tick runs past it, and the next tick
-     * starts when it ends (passLong counts them), which is how the tick
-     * follows the load without a declaration of it.  Patience and the
-     * abandon, counted in sweeps, stretch with it.  A tick past what
-     * TickMs holds is the longest it holds.  The datagrams, the unit's
-     * and the value's, each paced at its d, summed in milliseconds by
-     * d's quotient and remainder, so no product passes what a long
-     * holds where it is 32 bits */
-    pace(S, UnitFixed, &m, &d);
+    /* the datagrams of the sign part to the N - 1 other seats, and of a
+     * value broadcast's row to them, each paced at its d, and of an
+     * exchange leg's, at its class's parity */
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_DIST, AC_KIND_BESIDE, AC_PART_SIGN), UnitFixed, &m, &d);
     unit = (unsigned long)(N - 1) * ((UnitFixed + HmacSz + Shard - 1) / Shard + m);
-    pace(S, HashSz, &mVal, &dVal);
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_LEG, AC_KIND_BESIDE, AC_PART_SIGN), UnitFixed, &m, &d);
+    unitL = (unsigned long)(N - 1) * ((UnitFixed + HmacSz + Shard - 1) / Shard + m);
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_LEG, AC_KIND_INITIAL, 0), HashSz, &mVal, &dVal);
+    valL = 1 + mVal;
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_LEG, AC_KIND_ECHO, 0), HashSz, &mVal, &dVal);
+    valL += (unsigned long)N * (1 + mVal);
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_LEG, AC_KIND_READY, 0), HashSz, &mVal, &dVal);
+    valL = (unsigned long)(N - 1) * (valL + (unsigned long)N * (1 + mVal));
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_DIST, AC_KIND_ECHO, 0), HashSz, &mVal, &dVal);
+    valE = (unsigned long)(N - 1) * (1 + mVal);
+    pace(S, pp, AC_TAG_BYTE(AC_CLS_DIST, AC_KIND_INITIAL, 0), HashSz, &mVal, &dVal);
     val = (unsigned long)(N - 1) * (1 + mVal);
-    tick = (unit * (d % 1000) + val * (dVal % 1000)) / 1000 + val * (dVal % 1000) / 1000;
-    TickMs = (unsigned int)-1;
-    if (d / 1000 && unit > (TickMs - tick) / (d / 1000))
-      goto longest;
-    tick += unit * (d / 1000);
-    if (dVal / 1000 && val > (TickMs - tick) / 2 / (dVal / 1000))
-      goto longest;
-    tick += 2 * val * (dVal / 1000);
-    if (S->delayMs > (TickMs - tick) / 2)
-      goto longest;
-    TickMs = tick + 2UL * S->delayMs;
+    if (!TickMs) {
+      unsigned long tick;
+
+      /* A whole agreement at the declared physics, since a seat ages a
+       * position from its launch: a pass passes over one under a tick
+       * old and re-sends what its state owes at every tick past that, so
+       * a tick short of the agreement re-sends at each tick the
+       * agreement runs past it what cannot yet have been answered.  The
+       * tick is one step's send, the host's answer there and back, and
+       * the path's delay at every one-way crossing from the launch to
+       * the last ACCEPTED (K_ACS), with no fault.  The step is one
+       * broadcast's INITIAL with its unit beside it, the sign part (a
+       * payload's signed header, signature, masked share and proofs; a
+       * rotation's and a noop's are shorter) and the data part, which
+       * may be as long as the framer's longest message (the train
+       * above), each datagram its shards and its parity, to the N - 1
+       * other seats at the declared bandwidth, and the ECHO of its v from
+       * each.  A seat ECHOes only once it holds the whole unit, and both
+       * parts leave on this seat's one egress, so the longest train is
+       * summed with the sign part's, never in place of it.  Where no
+       * path is crossed the agreement's cycle is the step's send and the
+       * hosts' answers, twice hostMs, the figure a host measures of
+       * itself.  The tick is a clock, never a budget: a pass
+       * carries what the sweep owes, every instance of every live
+       * position; the talk Puts only while the framer has less than the
+       * tick's own send ahead of it, so a backlog there holds the pass,
+       * and a pass that runs past its tick has the next tick start when
+       * it ends (passLong counts them).  The exchange legs a SUBSET
+       * starts at once are their own step, swept at their own cadence
+       * (below); a recover leg's step, one unit and a description to one
+       * seat, lies inside this one, so recover legs ride the tick.
+       * Patience and the abandon, counted in sweeps, stretch with a
+       * pass.  A tick past what TickMs holds is the longest it holds.
+       * The datagrams, the sign part's, the longest train's and the
+       * value's INITIAL and ECHO rows, each kind at its own parity,
+       * summed in milliseconds by d's quotient and remainder, so no
+       * product passes what a long holds where it is 32 bits */
+      tick = (unit * (d % 1000) + (N - 1) * (train % 1000) + val * (dVal % 1000)) / 1000
+           + valE * (dVal % 1000) / 1000;
+      TickMs = (unsigned int)-1;
+      if (d / 1000 && unit > (TickMs - tick) / (d / 1000))
+        goto longest;
+      tick += unit * (d / 1000);
+      if (train / 1000 && N - 1 > (TickMs - tick) / (train / 1000))
+        goto longest;
+      tick += (N - 1) * (train / 1000);
+      if (dVal / 1000 && val + valE > (TickMs - tick) / (dVal / 1000))
+        goto longest;
+      tick += (val + valE) * (dVal / 1000);
+      if (S->hostMs > (TickMs - tick) / 2)
+        goto longest;
+      tick += 2UL * S->hostMs;
+      if (S->delayMs > (TickMs - tick) / K_ACS(MaxByz))
+        goto longest;
+      TickMs = tick + K_ACS(MaxByz) * S->delayMs;
 longest:
-    if (TickMs < 50)
-      TickMs = 50;
+      /* where the tick is the longest it holds, the parity table's wait
+       * for a sweep is the step it could not hold, microseconds in the
+       * soft float, which nothing saturates: the seat's sweep comes at
+       * the longest tick, but what it re-sends is answered no sooner
+       * than the step's send ends */
+      if (!pp && TickMs == (unsigned int)-1) {
+        tickSat = 1;
+        tickU = sfAdd(sfAdd(sfMul(sfU(unit), sfU(d)), sfMul(sfU(N - 1), sfU(train))),
+                      sfMul(sfAdd(sfU(val), sfU(valE)), sfU(dVal)));
+        tickU = sfAdd(tickU, sfAdd(sfMul(sfU(2000), sfU(S->hostMs)),
+                                   sfMul(sfU(1000UL * K_ACS(MaxByz)), sfU(S->delayMs))));
+      }
+      if (TickMs < 50)
+        TickMs = 50;
+    }
+    /* The exchange legs' cadence: one exchange at the declared physics,
+     * derived whether the tick is or not.  The SUBSET
+     * starts every exchange leg of its members at once, each a
+     * broadcast among all N seats, so this seat says, at the most, in
+     * each of the N - 1 legs it initiates, the INITIAL to the N - 1
+     * other seats and its unit beside it, the sign part and the data
+     * part, to the N - 2 of them that are not the member, which holds
+     * its own: N - 2 of the step above's unit and of its N - 1 trains;
+     * and in each of the N (N - 1) legs it takes part in, its ECHO and
+     * its READY to the N - 1 other seats, its own to itself a hand-back
+     * and never the wire's.  (N - 1)^2 INITIALs and N (N - 1)^2 ECHOs
+     * and as many READYs, each kind at its own parity, are N - 1 sends
+     * of the INITIAL, N ECHOs and N READYs to the N - 1; then the host's
+     * answer there and back, and the path's delay at each one-way
+     * crossing from a leg's making here to its last ACCEPTED, its
+     * initiator's SUBSET among them (K_LEG).  They share
+     * this seat's one egress, whose turns finish them together, so a
+     * leg's HOLDING comes back only once the whole exchange has left: a
+     * tick shorter re-sends what cannot yet have been answered.  Each
+     * term, c things of w microseconds, summed in milliseconds by w's quotient
+     * and c's thousands, the microseconds under a millisecond summed
+     * across the terms before the one division, so the sum is the
+     * floor of the microseconds' own and no product passes what a long
+     * holds where it is 32 bits.  Past what LegTickMs holds the longest
+     * it holds, as the tick's, which the half-clock check below refuses
+     * where a long is 32 bits; a tick at the least, as a set one must
+     * be (below) */
+    if (!LegTickMs) {
+      unsigned long c;
+      unsigned long k;
+      unsigned long w;
+      unsigned long r;
+      unsigned long leg;
+      unsigned int i;
+
+      LegTickMs = (unsigned int)-1;
+      for (leg = r = 0, i = 0; i < 3; ++i) {
+        if (!i) {
+          c = unitL;
+          k = N - 2;
+          w = d;
+        } else if (i == 1) {
+          c = N - 1;
+          k = N - 2;
+          w = trainL;
+        } else {
+          c = valL;
+          k = N - 1;
+          w = dVal;
+        }
+        if (c > (unsigned long)-1 / k)
+          goto legLongest;
+        c *= k;
+        if (w / 1000 && c > (LegTickMs - leg) / (w / 1000))
+          goto legLongest;
+        leg += c * (w / 1000);
+        if (w % 1000 && c / 1000 > (LegTickMs - leg) / (w % 1000))
+          goto legLongest;
+        leg += c / 1000 * (w % 1000);
+        r += c % 1000 * (w % 1000);
+      }
+      if (r / 1000 > LegTickMs - leg)
+        goto legLongest;
+      leg += r / 1000;
+      if (S->hostMs > (LegTickMs - leg) / 2)
+        goto legLongest;
+      leg += 2UL * S->hostMs;
+      if (S->delayMs > (LegTickMs - leg) / K_LEG)
+        goto legLongest;
+      LegTickMs = leg + K_LEG * S->delayMs;
+legLongest:
+      /* and the exchange's, as the tick's */
+      if (!pp && LegTickMs == (unsigned int)-1) {
+        legSat = 1;
+        legU = sfAdd(sfAdd(sfMul(sfMul(sfU(unitL), sfU(N - 2)), sfU(d)),
+                           sfMul(sfMul(sfU(N - 1), sfU(N - 2)), sfU(trainL))),
+                     sfMul(sfMul(sfU(valL), sfU(N - 1)), sfU(dVal)));
+        legU = sfAdd(legU, sfAdd(sfMul(sfU(2000), sfU(S->hostMs)), sfMul(sfU(1000UL * K_LEG), sfU(S->delayMs))));
+      }
+      if (LegTickMs < TickMs)
+        LegTickMs = TickMs;
+    }
   }
+  /*
+   * The parity table, from the first pass's ticks (or their steps,
+   * below, where one is the longest it holds).  Parity is bandwidth
+   * spent for latency: a train the framer cannot decode is re-sent whole
+   * by BPR at its class's next sweep, while its redundant shards cost
+   * only the wire, the framer dropping them at the ingress.  So m is
+   * chosen per class of train, the same at every seat: the m, k + m
+   * within 256, least of the expected time to deliver,
+   *
+   *   E = r (k + m) s (1 + F) + W + P x R,
+   *
+   * f the chance a train fails under independent loss at lossPct,
+   * P(Bin(k + m, p) > m), s one datagram's wire time at the bandwidth,
+   * its headers counted (a full one a part's, a row's its own).  A
+   * sender owes each of its r recipients the train, all on its one
+   * egress, and where BPR's re-send retires on each recipient's own
+   * word each whose train fails, F, is sent it whole again; R is the
+   * sweep of the train's class (the exchange legs' leg tick, the others'
+   * the tick; where one is the longest its field holds, the step it
+   * could not hold, in the soft float; the legs' at least the tick's)
+   * and P the chance the count the train is read toward goes short at
+   * that sweep.  Never of the Byzantine budget: with patience a
+   * seat waits for all n before it goes on at n - t, so a count's spare
+   * is what is left once t of the others are written off, of c = n - 1
+   * - t sources, P(Bin(c, f) > c - need).  The least m of equal times.
+   *
+   * A part, or any train of k >= 2, by its class's column: it gates its
+   * recipient's ECHO with its INITIAL (the beside flag), E - 1 of the
+   * others, and a member's message is assembled from T of the units it
+   * is sent, each its sign part, which carries its share, and its data
+   * part, its shard, so need is the larger, at n = 3, t = 0 T = 2 = n - 1
+   * and every part needed; a recover leg's own gate, 1 of 1, delays
+   * only that leg's re-send, which F prices, and its returner waits on T
+   * of the n - 1 - t legs, so its need is T.  The recipients a value
+   * broadcast's n - 1, a leg's n - 2 (not its member), a recover leg's
+   * its one returner.  A part leaves beside an INITIAL, whose loss also
+   * has the initiator send the recipient the unit again (no HOLDING), so
+   * F is the part's f or its INITIAL's, and P the part's own, the
+   * INITIAL's wait its row's.
+   *
+   * A row of one shard, by class and kind, r the n - 1 others: an ECHO
+   * is read toward more than (n + t) / 2 echoes, E, need E - 1 of the
+   * others, and a READY toward 2t + 1, need 2t; an INITIAL gates the
+   * recipient's ECHO, as an ECHO's need, and that of a broadcast with a
+   * part beside it (classes 1 to 3) with the part, so its loss has the
+   * initiator send the unit again: W, its f the unit's wire time to the
+   * part's recipients, sign part, data part and, on a recover leg, the
+   * description, each its first pass's train.  A re-send retires on its
+   * recipient's own word and on nothing else, and three words ride the
+   * ECHOes and READYs that no other seat can carry for their sender, so
+   * a word has no spare at any t: a READY's that its sender has accepted
+   * (and holds its recipient's accept), one of one beside its count,
+   * which at t = 0 needs nothing; an ECHO's to its initiator that it
+   * holds the INITIAL and what rode beside it (HOLDING), whose loss has
+   * the initiator send it the unit again, W at that one recipient, until
+   * the recipient sees the INITIAL sent again and its answer comes: its
+   * framer delivers a re-send only at a fragment at an index its first
+   * train held (rsecFrm.h), so the term is f W / (seen (1 - f)), seen
+   * from the INITIAL's own m, in a second pass of the rows once that m
+   * is had.  An ECHO is said again to every seat until this seat's
+   * accept, whatever arrived, so its F is 0; an INITIAL and a READY are
+   * said again to the recipient whose word has not come.  A recover leg
+   * is n = 2, t = 0.  The rows first, since a part reads its INITIAL's f
+   * and the HOLDING ECHO its seen.
+   *
+   * A train of k data shards fits where its least E is short of the 256
+   * the code takes and no less than a shard fewer's.  rsec takes k + m
+   * <= 256, and no tighter bound; short of it is the test on the least
+   * E's m, which the cap would otherwise have chosen: at the cap more
+   * parity might have done better, and where a train is long enough, or
+   * its class's sweep soon enough, that no parity under the cap pays for
+   * itself, E counting one retry, the least falls, the train given up to
+   * the sweep.  The longest message (above) is the most k every fewer of
+   * which fits on every column.  With no loss f is 0 everywhere and so
+   * is m, and every k fits.  The table is s, R, p, n, t, T and the first
+   * pass's lengths alone, so every seat derives it alike.  The
+   * binomial's terms run in one row of the triangle from k + m = 1 to
+   * 256, its tails summed as positive terms from the ends, never 1 less
+   * a sum; a column stops at the m where its wire time alone passes its
+   * least E, since E only grows past it.
+   */
+  if (!pp) {
+    struct sf dp[257];
+    struct sf lo[257];
+    struct sf best[3][257];
+    struct sf cf[AC_SEATS];
+    struct sf rowBest[PAR_SZ - PAR_ROW];
+    struct sf r[3];
+    struct sf fI[3];
+    struct sf wU[3];
+    struct sf w1;
+    struct sf sn[3];
+    struct sf one;
+    struct sf pr;
+    struct sf qr;
+    struct sf s;
+    struct sf sr;
+    struct sf up;
+    struct sf lb;
+    struct sf x;
+    struct sf e;
+    unsigned long sd;
+    unsigned int left;
+    unsigned int nn;
+    unsigned int mm;
+    unsigned int k;
+    unsigned int i;
+    unsigned int w;
+    unsigned int c;
+    unsigned int need;
+    unsigned int ph;
+    unsigned int nr;
+    int xs;
+    unsigned char st[3][257];         /* 0 none, 1 a least E, 2 the least */
+    unsigned char rowSt[PAR_SZ - PAR_ROW];
+
+    memset(par, 0, PAR_SZ);
+    kMax = 256;
+    if (S->lossPct) {
+      one = sfU(1);
+      pr = sfDiv(sfU(S->lossPct), 100);
+      qr = sfDiv(sfU(100 - S->lossPct), 100);
+      /* a full datagram's wire time, a part's shard; a row's its own,
+       * its value and its proof */
+      if (ShardDelayUs >= 0)
+        sd = ShardDelayUs;
+      else {
+        sd = (IPUDP_HDR + DgramMax) * 8000000UL;
+        sd = sd / BwLimit + (sd % BwLimit != 0);
+      }
+      s = sfU(sd);
+      if (ShardDelayUs < 0) {
+        sd = (IPUDP_HDR + DgramMax - Shard + HashSz + HmacSz) * 8000000UL;
+        sd = sd / BwLimit + (sd % BwLimit != 0);
+      }
+      sr = sfU(sd);
+      /* each sweep's wait, the tick's and the leg tick's, or where one is
+       * the longest it holds the step it could not (above), the legs'
+       * at least the tick's */
+      r[0] = r[2] = tickSat ? tickU : sfMul(sfU(TickMs), sfU(1000));
+      r[1] = legSat ? legU : sfMul(sfU(LegTickMs), sfU(1000));
+      if (sfLess(r[1], r[0]))
+        r[1] = r[0];
+      /* the unit an INITIAL's loss has sent again, in its first pass's
+       * trains, to each recipient of its part: the sign part and the
+       * longest data part, a value broadcast's to the n - 1 others, a
+       * leg's to the n - 2 but the member, a recover leg's with the
+       * description to its one returner */
+      k = (UnitFixed + HmacSz + Shard - 1) / Shard;
+      i = k + rsecFrmParity(k, S->lossPct);
+      k = (PartMax + HmacSz + Shard - 1) / Shard;
+      i += k + rsecFrmParity(k, S->lossPct);
+      wU[0] = sfMul(sfU((N - 1) * i), s);
+      wU[1] = sfMul(sfU((N - 2) * i), s);
+      w1 = sfMul(sfU(i), s);
+      k = (DESC_MAX + HmacSz + Shard - 1) / Shard;
+      i += k + rsecFrmParity(k, S->lossPct);
+      wU[2] = sfMul(sfU(i), s);
+      /* C(n - 1 - t, i), every i */
+      c = N - 1 - MaxByz;
+      cf[0] = one;
+      for (i = 1; i <= c; ++i)
+        cf[i] = sfDiv(sfMul(cf[i - 1], sfU(c - i + 1)), i);
+      memset(st, 0, sizeof (st));
+      memset(rowSt, 0, sizeof (rowSt));
+      for (ph = 0; ph < 3; ++ph) {
+        dp[0] = one;
+        for (i = 1; i < sizeof (dp) / sizeof (dp[0]); ++i)
+          dp[i] = sfU(0);
+        /* the second pass of the rows: the ECHOes to an initiator that
+         * carry HOLDING alone, their W at the chance the INITIAL sent
+         * again is seen (below) */
+        if (ph == 1)
+          for (w = 0; w < sizeof (rowSt); ++w)
+            rowSt[w] = w / 3 && w % 3 == AC_KIND_ECHO ? 0 : 2;
+        left = ph == 2 ? 3 * (sizeof (st[0]) - 1) : ph ? 3 : sizeof (rowSt);
+        for (nn = 1; nn < sizeof (dp) / sizeof (dp[0]) && left; ++nn) {
+          /* the row nn of the triangle, P(Bin(nn, p) = j), and its
+           * lower tails, P(Bin(nn, p) <= j) */
+          for (i = nn; i; --i)
+            dp[i] = sfAdd(sfMul(dp[i], qr), sfMul(dp[i - 1], pr));
+          dp[0] = sfMul(dp[0], qr);
+          lo[0] = dp[0];
+          for (i = 1; i < nn; ++i)
+            lo[i] = sfAdd(lo[i - 1], dp[i]);
+          /* every k + m = nn, m from nn - 1 down, up its upper tail f */
+          up = sfU(0);
+          for (mm = nn; mm--;) {
+            up = sfAdd(up, dp[mm + 1]);
+            k = nn - mm;
+            if (ph < 2) {
+              if (k > 1)
+                continue;
+              /* the rows, class by kind; a recover leg's n = 2, t = 0 */
+              for (w = 0; w < sizeof (rowSt); ++w) {
+                if (rowSt[w] > 1)
+                  continue;
+                nr = w / 3 == AC_CLS_RCV ? 2 : N;
+                lb = sfMul(sfU((nr - 1) * nn), sr);
+                if (rowSt[w] && !sfLess(lb, rowBest[w])) {
+                  rowSt[w] = 2;
+                  --left;
+                  continue;
+                }
+                /* c of n - 1 - t, need E - 1 = (n + t) / 2, the ECHOes
+                 * an INITIAL gates as an ECHO counts them, or 2t; C(1,
+                 * 0) is cf's too.  A READY carries this seat's word that
+                 * it has accepted, which retires its recipient's re-sends
+                 * to this seat and which no other seat can carry for it:
+                 * a leg of its own, one of one, beside the count */
+                i = w / 3 == AC_CLS_RCV ? 0 : MaxByz;
+                c = nr - 1 - i;
+                need = w % 3 == AC_KIND_READY ? 2 * i : (nr + i) / 2;
+                x = sfTail(cf, c, need, up, lo[mm]);
+                if (w % 3 == AC_KIND_READY)
+                  x = sfAdd(x, up);
+                /* an ECHO is said again to every seat until this
+                 * seat's accept, whatever arrived, so its loss costs no
+                 * re-send of its own; an INITIAL and a READY are said
+                 * again to the recipient whose word has not come */
+                e = sfAdd(w % 3 == AC_KIND_ECHO ? lb : sfMul(lb, sfAdd(one, up)),
+                          sfMul(x, r[w / 3 == AC_CLS_LEG]));
+                /* the unit an INITIAL's loss has sent again, to each of
+                 * its recipients, and an ECHO's to its initiator, which
+                 * carries this seat's word that it holds the INITIAL and
+                 * what rode beside it (HOLDING), lost the initiator's
+                 * reason to send it all again */
+                if (w / 3 && w % 3 == AC_KIND_INITIAL)
+                  e = sfAdd(e, sfMul(up, wU[w / 3 - 1]));
+                if (w / 3 && w % 3 == AC_KIND_ECHO)
+                  e = sfAdd(e, ph ? sfQuo(sfMul(up, w / 3 == AC_CLS_RCV ? wU[2] : w1), sfMul(sn[w / 3 - 1], lo[mm]))
+                                  : sfMul(up, w / 3 == AC_CLS_RCV ? wU[2] : w1));
+                if (!rowSt[w] || sfLess(e, rowBest[w])) {
+                  rowBest[w] = e;
+                  par[PAR_ROW + w] = mm;
+                  rowSt[w] = 1;
+                }
+              }
+              continue;
+            }
+            /* the columns: the value broadcasts' unit to the n - 1
+             * others, a leg's to the n - 2 but its member, a recover
+             * leg's to its returner */
+            for (xs = 0, w = 0; w < 3; ++w) {
+              if (st[w][k] > 1)
+                continue;
+              lb = sfMul(sfU((w == 2 ? 1 : w ? N - 2 : N - 1) * nn), s);
+              if (st[w][k] && !sfLess(lb, best[w][k])) {
+                st[w][k] = 2;
+                --left;
+                continue;
+              }
+              /* a part gates its recipient's ECHO with its INITIAL, E - 1
+               * of the others, and its member's message needs T units: at
+               * n = 3, t = 0, E - 1 is 1 and T 2, every part needed; a
+               * recover leg's own gate delays only its re-send, which F
+               * prices, and its returner waits on T of the legs */
+              if (xs != 1 + (w == 2)) {
+                x = sfTail(cf, N - 1 - MaxByz, w != 2 && (N + MaxByz) / 2 > Threshold ? (N + MaxByz) / 2 : Threshold,
+                           up, lo[mm]);
+                xs = 1 + (w == 2);
+              }
+              e = sfAdd(sfMul(lb, sfAdd(one, sfAdd(up, sfMul(fI[w], lo[mm])))), sfMul(x, r[w]));
+              if (!st[w][k] || sfLess(e, best[w][k])) {
+                best[w][k] = e;
+                par[256 * w + k - 1] = mm;
+                st[w][k] = 1;
+              }
+            }
+          }
+        }
+        /* a part's INITIAL's f, its class's; and the chance that
+         * INITIAL sent again is seen by a receiver that holds it: its
+         * framer delivers a train again only at a fragment at an index
+         * it holds (rsecFrm.h), so of the c = 1 + m its first send
+         * carried, J held, the next send is seen unless those J are all
+         * lost, 1 - p^J, J >= 1 since it was delivered: the sum over
+         * j < c lost of P(j) (1 - p^(c - j)) over 1 - p^c, each 1 - p^x
+         * the positive q (1 + p + ... + p^(x - 1)) */
+        for (w = 0; !ph && w < 3; ++w) {
+          struct sf pw[257];
+          struct sf lt[257];
+          struct sf sum;
+          struct sf nrm;
+          unsigned int j;
+
+          for (fI[w] = pr, i = par[PAR_ROW + 3 * (w + 1) + AC_KIND_INITIAL]; i; --i)
+            fI[w] = sfMul(fI[w], pr);
+          c = 1 + par[PAR_ROW + 3 * (w + 1) + AC_KIND_INITIAL];
+          lt[0] = one;
+          for (i = 1; i <= c; ++i)
+            lt[i] = sfU(0);
+          for (j = 1; j <= c; ++j) {
+            for (i = j; i; --i)
+              lt[i] = sfAdd(sfMul(lt[i], qr), sfMul(lt[i - 1], pr));
+            lt[0] = sfMul(lt[0], qr);
+          }
+          /* pw[x] = 1 - p^x, positive terms */
+          pw[0] = sfU(0);
+          for (sum = qr, i = 1; i <= c; ++i) {
+            pw[i] = i == 1 ? qr : sfAdd(pw[i - 1], sum);
+            sum = sfMul(sum, pr);
+          }
+          for (nrm = pw[c], sum = sfU(0), i = 0; i < c; ++i)
+            sum = sfAdd(sum, sfMul(lt[i], pw[c - i]));
+          sn[w] = sfQuo(sum, nrm);
+        }
+      }
+      for (kMax = 0; kMax < 256; ++kMax) {
+        for (w = 0; w < 3 && par[256 * w + kMax] < 255 - kMax
+                    && (!kMax || par[256 * w + kMax] >= par[256 * w + kMax - 1]); ++w)
+          ;
+        if (w < 3)
+          break;
+      }
+    }
+    pp = par;
+    TickMs = tick0;
+    LegTickMs = leg0;
+    goto pass;
+  }
+  if (trainL > train)
+    train = trainL;
   /* a tick whose microseconds, with the longest train the talk's last
    * Put leaves ahead of it, pass half the seat's clock, which its
    * differences would read as already due: none where a long is 64
    * bits, past about 35 minutes where it is 32 */
-  if (((unsigned long)-1 / 2 - train) / 1000 < TickMs)
+  if (((unsigned long)-1 / 2 - train) / 1000 < TickMs
+   || ((unsigned long)-1 / 2 - train) / 1000 < LegTickMs)
+    return (-1);
+  if (LegTickMs < TickMs)
     return (-1);
   /* the patience, in sweeps, a seat waits for all n before it goes on
    * at n - t, so as not to spend the Byzantine budget against an honest
    * laggard: an honest seat's row of a round arrives here within one
    * feedback cycle of this seat's own while that seat's pass fits its
-   * tick -- its round turned at most a delay after this seat's, its
-   * send is paced within its pass, and the row crosses in a delay --
-   * which is the tick above; and the sweep that first counts the round
+   * tick -- its round turned at most a delay and a host's answer after
+   * this seat's, its send is paced within its pass, and the row crosses
+   * in a delay -- which the tick above holds, a whole agreement's
+   * crossings; and the sweep that first counts the round
    * may come at once, the round having started inside a pass.  One
    * partial sweep and one tick.  A seat whose pass runs past its tick
    * is late by what the pass carries, and this seat's own passes,
    * stretched by its own load, are the only measure it has of that.  A
    * row lost past its parity is BPR's: re-sent in the sender's next
-   * pass, and the parity counters say how often the declared loss was
-   * met.  A sweep that re-sends is a sweep that made no progress, so to
+   * pass.  A sweep that re-sends is a sweep that made no progress, so to
    * those two the sweeps the declared loss retries: the steady loss's,
    * a wait reading about three rows of every other seat's broadcast,
    * 3(n - 1) of a datagram each, a row lost only with all m + 1 of its
@@ -9273,7 +10402,12 @@ longest:
 
     Patience = 2;
     if (S->lossPct) {
-      pace(S, 1, &m, &d);
+      /* the least parity of the agreement's rows a wait reads, the row
+       * lost likeliest: at t = 0 no READY but a seat's own is read */
+      pace(S, par, AC_TAG_BYTE(AC_CLS_ACS, AC_KIND_ECHO, 0), 1, &m, &d);
+      for (j = AC_KIND_INITIAL; j <= (MaxByz ? AC_KIND_READY : AC_KIND_ECHO); ++j)
+        if (par[PAR_ROW + 3 * AC_CLS_ACS + j] < m)
+          m = par[PAR_ROW + 3 * AC_CLS_ACS + j];
       for (x = 3UL * (N - 1) * 100 * 100; ; ++Patience) {
         for (j = 0; j <= m && x > 100; ++j)
           x = (x * S->lossPct + 99) / 100;
@@ -9305,42 +10439,73 @@ longest:
   return (0);
 }
 
+/* what acDerive and acInit derive from: nothing the caller left in the
+ * derived fields */
+#define DERIVE_FROM(S) ((S)->shardDelayUs = -1, (S)->tickMs = (S)->legTickMs = (S)->patience = (S)->rounds = 0)
+
 int
 acDerive(
   struct acPar *S
 ){
+  unsigned char par[PAR_SZ];
+
   if (!S)
     return (-1);
-  ParityShards = -1;
-  ShardDelayUs = -1;
-  TickMs = Patience = Rounds = 0;
-  return (derive(S));
+  DERIVE_FROM(S);
+  return (derive(S, par));
+}
+
+int
+acParity(
+  const struct ac *V
+ ,unsigned int cls
+ ,unsigned int kind
+ ,unsigned int k
+){
+  if (!V || cls > 3 || kind > 3 || k < 1 || k > 256)
+    return (-1);
+  return (PARITY(V->par, AC_TAG_BYTE(cls, kind, 0), k));
 }
 
 #ifdef AC_TEST
+/* and acTestDerive, acTestInit and acTestPace: the knobs standing where
+ * they are set */
+#define DERIVE_KNOBS(S, t) ((S)->shardDelayUs = (t)->shardDelayUs, (S)->tickMs = (t)->tickMs, \
+  (S)->legTickMs = (t)->legTickMs, (S)->patience = (t)->patience, (S)->rounds = (t)->rounds)
+
 int
 acTestDerive(
   struct acPar *S
  ,const struct acTest *t
 ){
+  unsigned char par[PAR_SZ];
+
   if (!S || !t)
     return (-1);
-  ParityShards = t->parity;
-  ShardDelayUs = t->shardDelayUs;
-  TickMs = t->tickMs;
-  Patience = t->patience;
-  Rounds = t->rounds;
-  return (derive(S));
+  DERIVE_KNOBS(S, t);
+  return (derive(S, par));
 }
 
-void
+int
 acTestPace(
   const struct acPar *S
+ ,const struct acTest *t
+ ,unsigned char byte
  ,unsigned int payLen
  ,unsigned int *m
  ,unsigned long *d
 ){
-  pace(S, payLen, m, d);
+  struct acPar q;
+  unsigned char par[PAR_SZ];
+
+  if (!S || !t)
+    return (-1);
+  q = *S;
+  DERIVE_KNOBS(&q, t);
+  if (derive(&q, par) || payLen + q.hmacSz > 256 * q.shard)
+    return (-1);
+  pace(&q, par, byte, payLen, m, d);
+  return (0);
 }
 #endif
 
@@ -9397,7 +10562,7 @@ make(
    || !(V->rtab = TESTALLOC(V, AC_MEM_MAKE, 12, malloc(RT_SZ(V))))
    || !(V->rowTick = TESTALLOC(V, AC_MEM_MAKE, 13, calloc(3 * N, sizeof (*V->rowTick))))
    || !(V->descTo = TESTALLOC(V, AC_MEM_MAKE, 14, calloc(N, sizeof (*V->descTo))))
-   || !(V->obuf = TESTALLOC(V, AC_MEM_MAKE, 15, malloc(1 + 1 + TagSz + 5 + MSG_MAX + HmacSz)))
+   || !(V->obuf = TESTALLOC(V, AC_MEM_MAKE, 15, malloc(1 + 1 + TagSz + 4 + PartMax + HmacSz)))
    || !(V->egrTab = TESTALLOC(V, AC_MEM_MAKE, 16, calloc(1, PSKTAB_SZ)))
    || !(V->igrTab = TESTALLOC(V, AC_MEM_MAKE, 17, calloc(1, PSKTAB_SZ))))
     goto fail;
@@ -9455,7 +10620,11 @@ make(
   V->ahName.len = V->recName.len = HashSz - 1;
   V->ahShape.len = AC_TAG_NAME - 1 + HashSz;
   V->swPhase = SW_IDLE;
-  V->talkUs = (S->delayMs <= (TickMs - 1) / 2 ? TickMs - 2 * S->delayMs : TickMs) * 1000UL;
+  /* the tick's own send: the tick less the host's answers and the
+   * path's crossings derive adds to the step's send, or the whole tick
+   * where a tick set short of them leaves none */
+  V->talkUs = (S->hostMs <= (TickMs - 1) / 2 && S->delayMs <= (TickMs - 1 - 2 * S->hostMs) / K_ACS(MaxByz)
+               ? TickMs - 2 * S->hostMs - K_ACS(MaxByz) * S->delayMs : TickMs) * 1000UL;
   return (V);
 
 fail:
@@ -9482,7 +10651,8 @@ acInit(
   V->cbs = *cb;
   V->cb = &V->cbs;
   V->self = par->self;
-  if (acDerive(&V->p)) {
+  DERIVE_FROM(&V->p);
+  if (derive(&V->p, V->par)) {
     acFree(V);
     return (0);
   }
@@ -9511,7 +10681,8 @@ acTestInit(
   V->cb = &V->cbs;
   V->self = par->self;
   V->test = t;
-  if (acTestDerive(&V->p, t)) {
+  DERIVE_KNOBS(&V->p, t);
+  if (derive(&V->p, V->par)) {
     acFree(V);
     return (0);
   }
@@ -9587,7 +10758,8 @@ acGo(
   V->egr.free = V->igr.free = free;
   V->egr.dgramMax = V->igr.dgramMax = DgramMax;
   V->egr.tagSize = V->igr.tagSize = TagSz;
-  V->egr.tableSize = V->igr.tableSize = TABLE_SIZE;
+  V->egr.tableSize = EGR_TABLE;
+  V->igr.tableSize = S->igrTable;
 #ifdef AC_TEST
   if (V->test && V->test->tableSize)
     V->igr.tableSize = V->test->tableSize;
@@ -9596,6 +10768,10 @@ acGo(
    * seat that opens messages it never finishes evicts its own */
   V->igr.tagOwner = 1 + AC_TAG_SENDER;
   V->egr.dtgHashSize = V->igr.dtgHashSize = GATE_SIZE;
+  /* every train's parity the table's, by its tag's byte and k, so the
+   * egress gives each the class's and the ingress refuses another */
+  V->egr.parity = V->igr.parity = parityCb;
+  V->egr.parityCtx = V->igr.parityCtx = V;
   V->egr.dtgHashCtx = V->egrTab;
   V->egr.dtgHashSign = gateSignCb;
   V->igr.dtgHashCtx = V->igrTab;
@@ -9618,7 +10794,8 @@ acGo(
   }
   wipe(V->psk, N * PSK_SIZE);
   memcpy(V->chain, genesis, HashSz);
-  V->lastTickUs = nowUs;
+  V->lastTickUs = V->legTickUs = nowUs;
+  V->legTicks = 1;
   /* nothing given the framer yet: all of it has left, on this clock,
    * whatever value it starts at */
   V->egrEndUs = nowUs;
@@ -9736,9 +10913,11 @@ acTicks(
 
 /*
  * The caller has a message to propose: with no position in hand here,
- * one launches in the work, at the pass in hand from a callback or at
- * the next pass otherwise, and its input is asked of the caller
- * (propose) where the signing context leaves it a payload slot.  With
+ * one launches in the work an acInput or acWork ends in, the call in
+ * hand's where this comes from one of its callbacks, else the next
+ * one's, once every member of the last position folded has its
+ * verdict, and its input is asked of the caller (propose) where the
+ * signing context leaves it a payload slot.  With
  * one in hand nothing is done and nothing is kept: its chain report is
  * where the caller learns what became of its proposal and decides what
  * to propose next.

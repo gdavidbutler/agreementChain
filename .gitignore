@@ -54,7 +54,10 @@ dkms.conf
 # Local Executables
 acUDP
 acTCP
+acSize
 acTest
+testDealer
+testSeat
 rsecFrmTest
 cryptoMule/assemble
 cryptoMule/catchup

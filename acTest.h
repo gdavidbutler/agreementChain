@@ -133,6 +133,7 @@
 #define Threshold    (S->T)
 #define Shard        (S->shard)
 #define TickMs       (S->tickMs)
+#define LegTickMs    (S->legTickMs)
 #define Patience     (S->patience)
 #define Rounds       (S->rounds)
 #define Abandon      (S->abandon)
@@ -141,7 +142,6 @@
 #define MlsS         (S->mlsS)
 #define DgramMax     (S->dgramMax)
 #define BwLimit      (S->bwLimit)
-#define ParityShards (S->parity)
 #define ShardDelayUs (S->shardDelayUs)
 #define HashSz       (S->hashSz)
 #define SignH        (S->signH)
@@ -180,9 +180,9 @@
  * on; a
  * dealer's fault, a laggard's hold, the memory's refusals and -8's full
  * framer act inside the seat.  A knob set stands where
- * the derivation would: the parity (-1 derives it per message), the
- * inter-shard pacing (-1 derives it, 0 is refused), the tick, the patience and the
- * round ceiling (0 derives each).
+ * the derivation would: the inter-shard pacing (-1 derives it, 0 is
+ * refused), the tick, the patience and the round ceiling (0 derives
+ * each).
  */
 struct acTest {
   void *ctx;
@@ -201,8 +201,13 @@ struct acTest {
                                          * record is placed at, the retention wrapping
                                          * right after it, as a record too long for the
                                          * room past a shorter one leaves it */
-  int parity;
-  unsigned int tickMs;
+  unsigned int tickMs;                  /* the tick; 0: derived.  Set, the parity's
+                                         * cadence of classes 0, 1 and 3 too, where a
+                                         * seat derives it from its first pass's */
+  unsigned int legTickMs;               /* the exchange legs' cadence; 0: derived from the
+                                         * physics, raised to the tick, tickMs set or not;
+                                         * set, a tick at least or the derive refuses, and
+                                         * the parity's cadence of class 2 */
   unsigned int patience;
   unsigned int rounds;
   unsigned int fault;
@@ -225,7 +230,8 @@ struct acTest {
                                          * k of path p, past its first */
   unsigned int memAgainP;               /* that path */
   unsigned int memAgainK;               /* and site */
-  unsigned int tableSize;               /* -L :n: 0, or the ingress framer's table, n entries */
+  unsigned int tableSize;               /* -L :n: 0, or the ingress framer's table, n entries,
+                                         * in place of igrTable, its floor or not */
   unsigned int qCap;                    /* -O q:n: 0, or the hand-back queue's first room, n entries */
   unsigned int keptFirst;               /* -O k:n: 0, or the kept table's first room, n entries */
   unsigned int hufShort;                /* -O h:k: 0, or k: every distribution's stream past its
@@ -329,6 +335,13 @@ struct acTest {
                                          * the retention's start where the step decides:
                                          * the wrap met inside the room, or the room
                                          * going on from the start */
+  unsigned int walkEnd;                 /* a copy's room walk stepping past the
+                                         * retention's end to its start, any copy's */
+  unsigned int qGrown;                  /* the hand-back queue grown, in any run (-O q:n's judge) */
+  unsigned int keptGrown;               /* the kept table grown past its first room, in any
+                                         * run (-O k:n's judge) */
+  unsigned int replySkipped;            /* a leg's reply owed when the leg is at its
+                                         * count, passed over at the egress */
   unsigned char rcvAgainFrom[AC_SEATS / 8]; /* rcvAgain's initiators, a bit a seat */
 };
 
@@ -340,10 +353,15 @@ int acTestDerive(struct acPar *, const struct acTest *);
 struct ac *acTestInit(const struct acPar *, const struct acCb *, struct acTest *);
 
 /* the parity shards and the inter-shard pacing a message of payLen
- * bytes leaves with, from derived parameters, the knobs standing where
- * they were set: the shards it expects to lose to the steady loss, and
- * one datagram's wire time at the bandwidth, in microseconds */
-void acTestPace(const struct acPar *, unsigned int payLen, unsigned int *m, unsigned long *d);
+ * bytes, its proof with it in at most 256 shards, leaves with under a
+ * tag whose first byte is byte, from derived parameters and the knobs
+ * they were derived at: the parity a seat acTestInit made of them
+ * derives (acParity), its classes' cadences the knobs' tickMs and
+ * legTickMs where they are set, and one datagram's wire time at the
+ * bandwidth, in microseconds.  0, or -1 where they make no seat or
+ * payLen passes 256 shards */
+int acTestPace(const struct acPar *, const struct acTest *, unsigned char byte, unsigned int payLen, unsigned int *m,
+               unsigned long *d);
 
 /* the framers' counters, copied into those not null */
 void acTestCounters(const struct ac *, struct rsecFrmEgrCtrs *, struct rsecFrmIgrCtrs *);
