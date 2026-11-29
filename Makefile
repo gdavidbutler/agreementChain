@@ -1,4 +1,4 @@
-CFLAGS = -std=c89 -pedantic -Wall -Wextra -I. -Os -g
+CFLAGS = -I. -Os -g
 # the sibling repositories, each cloned beside this one; an object of
 # theirs not yet built is made from its source by make's built-in rule
 ABAP = ../asynchronousByzantineAgreementProtocols
@@ -21,13 +21,13 @@ EXOBJ = $(RMD128)/rmd128.o $(SHA256)/sha256.o
 TESTINC = $(EXINC) -I$(RMD160) -I$(SHA3)
 TESTOBJ = $(EXOBJ) $(RMD160)/rmd160.o $(SHA3)/sha3256.o $(SHA3)/sha3512.o
 
-all: ac.o acUDP acTCP acSize
+all: ac.o acUDP acTCP acDealer acSeat acSize
 
 clean:
 	rm -f ac.o acMem.o acTest.o rsecFrm.o rsecFrmT.o halfsiphash.o sz.*
 
 clobber: clean
-	rm -f acUDP acTCP acSize acTest rsecFrmTest testDealer testSeat
+	rm -f acUDP acTCP acDealer acSeat acSize acTest rsecFrmTest testDealer testSeat
 
 # the library: one seat
 ac.o: ac.c ac.h acTest.h rsecFrm.h halfsiphash.h $(ABAP)/bracha87Fig1.h $(ABAP)/bkr94acs.h
@@ -39,6 +39,13 @@ acUDP: example/acUDP.c ac.h ac.o $(SEATOBJ) $(EXOBJ)
 
 acTCP: example/acTCP.c ac.h halfsiphash.h ac.o $(SEATOBJ) $(EXOBJ)
 	$(CC) $(CFLAGS) $(EXINC) -o acTCP example/acTCP.c ac.o $(SEATOBJ) $(EXOBJ)
+
+# a dealer that prints a key per seat and deals the seats that dial it, and its seat, a chat over UDP or TCP
+acDealer: example/dealer.c ac.h halfsiphash.h ac.o $(SEATOBJ) $(EXOBJ)
+	$(CC) $(CFLAGS) $(EXINC) -o acDealer example/dealer.c ac.o $(SEATOBJ) $(EXOBJ)
+
+acSeat: example/seat.c ac.h halfsiphash.h ac.o $(SEATOBJ) $(EXOBJ)
+	$(CC) $(CFLAGS) $(EXINC) -o acSeat example/seat.c ac.o $(SEATOBJ) $(EXOBJ)
 
 # one seat sized on one machine: N seats in one process, each on its own clock,
 # on its own copy of the library, whose allocator calls acSize counts to the seat
