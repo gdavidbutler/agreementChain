@@ -134,11 +134,13 @@
  * acUDP takes them, each dealt to every seat alike, so the line pasted
  * after the dealer's own options deals what the sizing printed: a
  * declaration combined from every host's acSize, as the README's
- * "Deploying" says, or one host's for a try on one host.  The seats'
- * suites are built in, acUDP's, rmd128 the sign role and sha256 the kdf
- * role, acSize's defaults, so the sizing is run without -H or -k.  With
- * no declaration the defaults are acUDP's: -W 2500000, -d 1232, or
- * acTCP's 4096 under -T, -s 2, the rest 0 or derived, -A required.
+ * "Deploying" says, or one host's for a try on one host; the chat is
+ * sized at a typed line's length, acSize's -u 256 (the README says
+ * why).  The seats' suites are built in, acUDP's, rmd128 the sign role
+ * and sha256 the kdf role, acSize's defaults, so the sizing is run
+ * without -H or -k.  With no declaration the defaults are acUDP's:
+ * -W 2500000, -d 1232, or acTCP's 4096 under -T, -s 2, the rest 0 or
+ * derived, -A required.
  */
 
 #include <stdio.h>

@@ -68,12 +68,14 @@
  * can cost the host more.  A seat is sized at one address: a seat dealt
  * several (acUDP's configuration) takes every datagram once at each,
  * and its senders send it once to each.  Every seat proposes the same
- * count of messages (-e), each the longest the seats admit, of bytes
- * nothing compresses, and calls the end once its own are agreed; a run
- * goes on until every seat has folded the chain's end and closed every
- * exchange and agreement it took part in, so what a sweep would send
- * after the end is in it too.  The loss declared sizes the parity and
- * the longest message, and the confirm under it drops datagrams at it.
+ * count of messages (-e), each the longest the seats admit, or -u's
+ * where given (in the measures, the shorter of it and what the seats
+ * admit there), of bytes nothing compresses, and calls the end once
+ * its own are agreed; a run goes on until every seat has folded the
+ * chain's end and closed every exchange and agreement it took part in,
+ * so what a sweep would send after the end is in it too.  The loss
+ * declared sizes the parity and the longest message, and the confirm
+ * under it drops datagrams at it.
  *
  * The runs:
  *
@@ -112,10 +114,12 @@
  *     measure's repair data is what the loss sizes at its answer, which
  *     no tick reaches: more than the declaration's tick gives a train, so
  *     its cycles, and the -S they set, are longer than the deployment's,
- *     and that -S is kept, past the edge on the safe side.  -W falls at
- *     the measure, once, to what the slowest seat keeps, and at the
- *     confirm under the declared loss (below), each step printed as it is
- *     taken, and -S only grows;
+ *     and that -S is kept, past the edge on the safe side; where its
+ *     seats propose another length than the confirms' (their own
+ *     longest, or -u's cut to it), the confirms' own cycles raise -S
+ *     where they need it.  -W falls at the measure, once, to what
+ *     the slowest seat keeps, and at the confirm under the declared
+ *     loss (below), each step printed as it is taken, and -S only grows;
  *     else, or on a loss, the declaration does not fit this host, and
  *     none is printed but the figures the run measured: never a -W that
  *     did not run clean.
@@ -144,16 +148,16 @@
  *     steps down to that once, measured again and confirmed there.
  *
  * What the operator knows goes in, and what each host gives comes out:
- * first what a message of the longest the seats admit, incompressible,
- * costs here, distributed, received, exchanged and assembled: how many
- * the slowest seat processes a second over and over, from all the CPU
- * it took over the messages its folds carried, its own and the others',
- * in the run -W is declared from (the confirm under the declared loss,
- * its re-sends among it, where -D is given), and every bit it sent and
- * took in on the wire for them (bandwidth); and how long one takes, the
- * host's answer, and of the last trial run (under the declared loss
- * where one ran) a message's ticks from its link's launch to its
- * assembly and its longest cycles (latency); then what this host
+ * first what a message of the longest the seats admit, or of -u's bytes,
+ * incompressible, costs here, distributed, received, exchanged and
+ * assembled: how many the slowest seat processes a second over and over,
+ * from all the CPU it took over the messages its folds carried, its own
+ * and the others', in the run -W is declared from (the confirm under the
+ * declared loss, its re-sends among it, where -D is given), and every
+ * bit it sent and took in on the wire for them (bandwidth); and how long
+ * one takes, the host's answer, and of the last trial run (under the
+ * declared loss where one ran) a message's ticks from its link's launch
+ * to its assembly and its longest cycles (latency); then what this host
  * sustains, in bits a second, the least of the -W given and what its
  * slowest seat's work keeps, where its lossless confirms ran clean and
  * its confirm under the declared loss delivered every message; the
@@ -162,64 +166,65 @@
  * most in the last confirms, what it held it for, most often an arrival
  * completing a link and the assembly of the messages waiting on it, the
  * cryptographic work, and, apart, the call that launches a rotation,
- * which makes the next signing key (here every seat's go, charged to
- * the run, so -W errs low by its share), and the most bytes the other
- * n - 1 seats can send it meanwhile at -W, (n - 1) x -W / 8 x the
- * longer; the socket must hold those bytes until the loop reads it
- * again, or the caller reads the socket on its own thread and hands what
- * arrives to the thread that calls the seat (the library has no thread,
- * and acSize never reads a socket's buffer); the largest message a seat
- * can propose, of bytes nothing compresses; the signings each signing
- * key gives and that key's memory, two keys a seat; the least memory a
- * seat of this deployment needs with no seat away; and what a seat away
- * costs the others' retention at this host's figures.  The memory is
- * each seat's own: acSize builds its own copy of the library whose
- * allocator calls are its own (the Makefile), each block counted to the
- * seat whose call is in hand, at the bytes the allocator gives it (where
- * the system gives no such figure, the memory is not measured).  The
- * least memory bounds the largest seat at its peak, inside a call,
- * under a steady load of messages (the formula is at the declaration
- * below), from what the confirms measured: a seat as made, what a call
- * holds while it works, the bytes one position and two live hold and
- * each more past one adds (the first two often the rotation and a
- * payload at its peak), and the positions live at once, each kept going
- * an abandon of exchange sweeps past its subset while the next come a
- * position's time apart.  The abandon declared at t > 0 is twice the
- * least the seats accept, 1 + 7 patiences: an agreement with one seat
- * gone runs every patience out in full (ac.h acPar.abandon), so twice
- * the longest such agreement, derived, never rehearsed.  The retention
- * declared is one record of the longest, the least the seats accept:
- * how long a seat can be away is what a retention buys, the operator's
- * to size by the README's reckoning from the figures here.
+ * which makes the next signing key (here every seat's go, charged to the
+ * run, so -W errs low by its share), and the most bytes the other n - 1
+ * seats can send it meanwhile at -W, (n - 1) x -W / 8 x the longer; the
+ * socket must hold those bytes until the loop reads it again, or the
+ * caller reads the socket on its own thread and hands what arrives to
+ * the thread that calls the seat (the library has no thread, and acSize
+ * never reads a socket's buffer); the largest message a seat can
+ * propose, of bytes nothing compresses; the signings each signing key
+ * gives and that key's memory, two keys a seat; the least memory a seat
+ * of this deployment needs with no seat away; and what a seat away costs
+ * the others' retention at this host's figures.  The memory is each
+ * seat's own: acSize builds its own copy of the library whose allocator
+ * calls are its own (the Makefile), each block counted to the seat whose
+ * call is in hand, at the bytes the allocator gives it (where the system
+ * gives no such figure, the memory is not measured).  The least memory
+ * bounds the largest seat at its peak, inside a call, under a steady
+ * load of messages (the formula is at the declaration below), from what
+ * the confirms measured: a seat as made, what a call holds while it
+ * works, the bytes one position and two live hold and each more past one
+ * adds (the first two often the rotation and a payload at its peak), and
+ * the positions live at once, each kept going an abandon of exchange
+ * sweeps past its subset while the next come a position's time
+ * apart.  The abandon declared at t > 0 is twice the least the seats
+ * accept, 1 + 7 patiences: an agreement with one seat gone runs every
+ * patience out in full (ac.h acPar.abandon), so twice the longest such
+ * agreement, derived, never rehearsed.  The retention declared is one
+ * record of the longest, the least the seats accept: how long a seat can
+ * be away is what a retention buys, the operator's to size by the
+ * README's reckoning from the figures here.
  *
- * The operator runs acSize on every host considered with the same
- * inputs (n, t, -W, -P, -D, -B, -d, -H, -k, -s and -e, the messages,
- * which set the cycles measured) and takes the least -W any host
- * printed; then again on every host with -W that least, since a host's
- * answer is measured at the bandwidth its seats run at and grows as the
- * bandwidth falls, and takes the least -W, the largest -S and the
+ * The operator runs acSize on every host considered with the same inputs
+ * (n, t, -W, -P, -D, -B, -d, -H, -k, -s, -e and -u where given, the
+ * messages, which set the cycles measured) and takes the least -W any
+ * host printed; then again on every host with -W that least, since a
+ * host's answer is measured at the bandwidth its seats run at and grows
+ * as the bandwidth falls, and takes the least -W, the largest -S and the
  * largest -A any run of either pass printed, the conservative side of
  * each, since a second run's -W can step down again by its loss's share
  * and its -S scatters (the -L, half the round trip, is every host's, and
  * the -I dealt 0, derive's floor at the figures dealt, which the parity
  * moves with the tick); the memory and the retention at those combined
- * figures are the README's to reckon from what the second runs print.
- * Besides the declare: line, which the examples take, the burst (-B,
- * where one is given) and the signings (-s, mlsS) on it with the rest
- * of what was sized, acSize prints every field of acPar a caller sets
- * (ac.h), in its own names, for an application's acInit: every seat is
- * dealt the same but self, its own number from the deal.  To size a
+ * figures are the README's to reckon from what the second runs
+ * print.  Besides the declare: line, which the examples take, the burst
+ * (-B, where one is given) and the signings (-s, mlsS) on it with the
+ * rest of what was sized, acSize prints every field of acPar a caller
+ * sets (ac.h), in its own names, for an application's acInit: every seat
+ * is dealt the same but self, its own number from the deal.  To size a
  * host that runs several seats of a membership at once, run as many
  * copies of acSize at once as the host has cores and take the least -W
  * and the largest -S of them, the same rule: their contention scales
- * each one's figures.  A run's
- * virtual clock is seconds to minutes of a deployment's; its own time
- * here is the seats' CPU, summed: one core at its full.
+ * each one's figures.  A run's virtual clock is seconds to minutes of a
+ * deployment's; its own time here is the seats' CPU, summed: one core at
+ * its full.
  *
  * Usage:
  *   ./acSize [-W bits_per_s] [-P round_trip_ms] [-D loss_pct]
  *            [-B burst_ms] [-d dgram_bytes] [-H sign_hash] [-k kdf_hash]
- *            [-s signings_power] [-e messages] [-Z seed] [-v] N t
+ *            [-s signings_power] [-e messages] [-u message_bytes]
+ *            [-Z seed] [-v] N t
  *
  * -W the most every host can send to every other at once, bits a
  * second, IP and UDP headers counted: the least uplink along any path
@@ -237,8 +242,19 @@
  * (rmd128, sha256, sha3256 or sha3512; default rmd128) and -k the kdf
  * role's (any of those or rmd160; default sha256); -s the signings a
  * key, a power of two, 1 to 8 (default 8: 256); -e the messages each
- * seat proposes (default 3), the same in every run; -Z seeds the draw
- * by which the confirm under the declared loss drops datagrams (default
+ * seat proposes (default 3), the same in every run; -u the bytes of
+ * every message each proposes, at least 1 (default the longest each
+ * run's seats admit): past what the seats admit at these inputs with
+ * no loss, at a confirm's -W and answer, or at the declaration's -W,
+ * answer and path, the sizing refuses, and the measures' seats, whose
+ * answer no tick reaches, propose the shorter of it and what they
+ * admit; the declaration, and the figures measured for it, are for
+ * -u's load, every message of -u's bytes, one position after another:
+ * a longer message, up to what the seats admit, may take cycles its
+ * -S, and at t = 0 under a loss its -A, do not cover, and messages
+ * shorter still, coming faster, are another load (more positions live,
+ * more CPU a byte), for a sizing of their own; -Z seeds the draw by
+ * which the confirm under the declared loss drops datagrams (default
  * 0), so that sizings of one host at one -Z see the same draws and at
  * others other ones; -v what each run measured and a line a seat.
  * Where a long is 32 bits a seat's byte count wraps at 4 GiB, minutes
@@ -598,6 +614,9 @@ static unsigned long LookNs;
 static unsigned long LongNs;
 /* the run's bandwidth, bits/s: a datagram's own time on the wire */
 static unsigned int Bps;
+/* -u, the bytes of every message a seat proposes; 0 not given, each
+ * the longest its seats admit */
+static unsigned int MsgLen;
 /* the confirm under the declared loss: whether this run is it, the
  * loss, percent, the mean burst, ms, half the -B declared, the longest
  * (0 none: the steady loss, as is a loss of BURSTDROP or more, send1's
@@ -931,9 +950,9 @@ random1(
   arc4random_buf(b, l);
 }
 
-/* max bytes of a generator's, the seat and the message its seed, so
- * the same bytes again where a subset left the message out; the
- * application's CPU, not the seat's */
+/* max bytes of a generator's, or -u's where it is shorter, the seat
+ * and the message its seed, so the same bytes again where a subset
+ * left the message out; the application's CPU, not the seat's */
 static unsigned int
 propose(
   void *ctx
@@ -949,6 +968,8 @@ propose(
   if (!s->messages)
     return (0);
   c0 = cpuUs();
+  if (MsgLen && MsgLen < max)
+    max = MsgLen;
   r = (((s->self + 1UL) * 2654435761UL ^ (s->messages + 1UL) * 40503UL)
      & 0xffffffffUL) | 1;
   for (len = 0; len < max; ++len) {
@@ -1112,6 +1133,7 @@ main(
   unsigned int undone;
   unsigned int capped;
   unsigned int messages;
+  unsigned int bwLen;                 /* the bandwidth line's message, bytes */
   unsigned int seed;                  /* -Z: the loss's draws, its confirms' each */
   unsigned int phase;                 /* 0 measure, 1 measure again, 2 confirm, 3 the confirm under the
                                        * declared loss */
@@ -1160,7 +1182,7 @@ main(
   verbose = 0;
   aLeast = aRun = 0;
   nlAgr = nlLeg = 0;
-  while ((opt = getopt(argc, argv, "W:P:D:B:d:H:k:s:e:Z:v")) != -1) {
+  while ((opt = getopt(argc, argv, "W:P:D:B:d:H:k:s:e:u:Z:v")) != -1) {
     switch (opt) {
     case 'W': uip = &par.bwLimit; break;
     case 'P': uip = 0; break;
@@ -1169,6 +1191,7 @@ main(
     case 'd': uip = &par.dgramMax; break;
     case 's': uip = &par.mlsS; break;
     case 'e': uip = &messages; break;
+    case 'u': uip = &MsgLen; break;
     case 'Z': uip = &seed; break;
     case 'v': verbose = 1; continue;
     case 'H':
@@ -1190,7 +1213,7 @@ main(
 digitsOption:
     if (opt == 'P')
       roundTrip = u;
-    else if ((*uip = u) != u || (opt == 's' && (!u || u > 8)))
+    else if ((*uip = u) != u || (opt == 's' && (!u || u > 8)) || (opt == 'u' && !u))
       goto usage;
   }
   if (argc - optind != 2 || !messages)
@@ -1238,6 +1261,23 @@ leastStart:
     printf("no declaration: the path's delay, half the -P %lu given, with the wire's own send, passes the longest"
            " wait before a re-send a seat holds, %u ms, or what a seat's clock holds\n", roundTrip, UINT_MAX);
     return (1);
+  }
+  /* -u past the longest message the seats admit at these inputs and
+   * no loss, the longest at any -W, answer or path: a loss's parity
+   * shortens it by what those make of the ticks, and the runs' and the
+   * declaration's checks below are at their own */
+  if (MsgLen) {
+    struct acPar q;
+
+    q = par;
+    q.lossPct = 0;
+    q.retention = ULONG_MAX;
+    q.abandon = 100000;
+    if (!acDerive(&q) && MsgLen > q.msgMax) {
+      printf("no declaration: -u %u is past the longest message the seats admit at these inputs with no loss, %u"
+             " bytes\n", MsgLen, q.msgMax);
+      return (1);
+    }
   }
   /* on the loopback, IPv4 first and IPv6 where a call on IPv4 fails
    * before it is timed: a datagram's system calls, a send and a receive,
@@ -1602,9 +1642,15 @@ closed:
     fprintf(stderr, "acSize: acUDP's loop could not be timed on the loopback\n");
     return (1);
   }
-  printf("acSize N=%u t=%u -W %u -P %lu -D %u -B %u -d %u -H %s -k %s -s %u -e %u: each seat proposes %u message%s of"
-         " %u bytes\n", N, par.t, wGiven, roundTrip, par.lossPct, par.burstMs, par.dgramMax, par.sign->name,
-         par.kdf->name, par.mlsS, messages, messages, messages == 1 ? "" : "s", p.msgMax);
+  printf("acSize N=%u t=%u -W %u -P %lu -D %u -B %u -d %u -H %s -k %s -s %u -e %u", N, par.t, wGiven, roundTrip,
+         par.lossPct, par.burstMs, par.dgramMax, par.sign->name, par.kdf->name, par.mlsS, messages);
+  if (MsgLen)
+    printf(" -u %u", MsgLen);
+  printf(": each seat proposes %u message%s of %u byte%s", messages, messages == 1 ? "" : "s",
+         MsgLen ? MsgLen : p.msgMax, MsgLen == 1 ? "" : "s");
+  if (MsgLen && par.lossPct)
+    printf(" (in the measures, at an answer no tick reaches, the shorter of that and what their seats admit)");
+  printf("\n");
   if (timed == 2)
     printf("  timed on IPv6: on the IPv4 loopback, %s failed%s%s\n", famCall[0] ? famCall[0] : "socket",
            famErr[0] ? ": " : "", famErr[0] ? strerror(famErr[0]) : "");
@@ -1878,6 +1924,15 @@ leastRun:
   p.retention = par.retention;
   if (acDerive(&p))
     goto runRefused;
+  /* a confirm proposes -u whole, so none runs where its seats admit
+   * less, which under a loss moves with its answer; the measures'
+   * seats, at an answer no tick reaches, propose the shorter of what
+   * they admit and -u */
+  if (phase >= 2 && MsgLen > p.msgMax) {
+    printf("no declaration: -u %u is past the longest message the seats admit at -W %u -S %u, %u bytes\n", MsgLen, w,
+           par.hostMs, p.msgMax);
+    return (1);
+  }
   /* a seat not done that has run this many ticks since its last fold
    * has stopped each instance it held, its exchanges' at their own
    * tick: it will not be done */
@@ -2915,6 +2970,13 @@ leastDecl:
            UINT_MAX);
     return (1);
   }
+  /* -u at the declaration: the path's delay too, which the runs did
+   * not carry, and an -S a last confirm raised unconfirmed */
+  if (MsgLen > p.msgMax) {
+    printf("no declaration: -u %u is past the longest message the seats admit at -W %u -L %u -S %u, %u bytes\n",
+           MsgLen, p.bwLimit, p.delayMs, p.hostMs, p.msgMax);
+    return (1);
+  }
   /* the memory a seat needs at least, no seat away, each figure the
    * largest seat's over the confirms, its ring out:
    *   base, the seat as made, dealt and gone: its tables and its two
@@ -2970,21 +3032,22 @@ leastDecl:
    * the operator's own sizing of a partition reads.  The reasons behind
    * a figure are -v's */
   printf("this host, for this deployment:\n");
-  /* first what a message of the longest the seats admit, incompressible,
-   * costs here: the messages the slowest seat's folds carried (its own
-   * and the others', each distributed, received, exchanged and
-   * assembled) over all the CPU it spent, acUDP's system calls and the
-   * protocol's own traffic among it, and every bit the seat sent and
-   * took in on the wire for them, each message's share of both, the
-   * larger at that rate the -W it implies; then the latency, the host's
-   * answer and the last confirm's longest cycles */
+  /* first what a message of the longest the seats admit, or of -u's
+   * bytes, incompressible, costs here: the messages the slowest seat's
+   * folds carried (its own and the others', each distributed, received,
+   * exchanged and assembled) over all the CPU it spent, acUDP's system
+   * calls and the protocol's own traffic among it, and every bit the
+   * seat sent and took in on the wire for them, each message's share of
+   * both, the larger at that rate the -W it implies; then the latency,
+   * the host's answer and the last confirm's longest cycles */
+  bwLen = MsgLen ? MsgLen : p.msgMax;
   if (msgCount && msgCpu)
-    printf("  bandwidth: a message of %u bytes, incompressible, distributed, received, exchanged and assembled: this"
+    printf("  bandwidth: a message of %u byte%s, incompressible, distributed, received, exchanged and assembled: this"
            " host's slowest seat processes %.2f a second over and over, %.0f message bits/s (%lu messages, its own"
            " and the others', %lu ms of CPU each, over %lu links); on the wire, IP and UDP headers and the"
            " protocol's own traffic counted, %.0f bits a message sent and %.0f taken in: %.0f bits/s the larger"
-           " way\n", p.msgMax, msgCount * 1e6 / msgCpu, msgCount * 8e6 * p.msgMax / msgCpu, msgCount,
-           msgCpu / msgCount / 1000, msgPos, msgSent * 8.0 / msgCount, msgIn * 8.0 / msgCount, msgWire);
+           " way\n", bwLen, bwLen == 1 ? "" : "s", msgCount * 1e6 / msgCpu, msgCount * 8e6 * bwLen / msgCpu,
+           msgCount, msgCpu / msgCount / 1000, msgPos, msgSent * 8.0 / msgCount, msgIn * 8.0 / msgCount, msgWire);
   if (msgCount && msgCpu && lossRan && nlCount)
     printf("     under the declared loss, %u%% of datagrams lost (%lu dropped in the run): of the bytes the slowest"
            " seat said, %.1f%% were re-sends of what the loss took; with no loss %.0f bits a message sent and %.0f"
@@ -3072,7 +3135,11 @@ leastDecl:
       printf("  an exchange: each seat passing the others its share of every message a link of the chain carries;"
              " agreeing a link crosses the path many times over, as an exchange does\n");
   }
-  printf("  the largest message: %u bytes, incompressible\n", p.msgMax);
+  printf("  the largest message: %u bytes, incompressible", p.msgMax);
+  if (MsgLen)
+    printf("; the confirms proposed every message at %u byte%s (-u), and the declaration is for that load%s", MsgLen,
+           MsgLen == 1 ? "" : "s", MsgLen < p.msgMax ? ", not the largest" : "");
+  printf("\n");
   printf("  signings per signing key: %u: one hands over to the next key, the other %u sign this seat's messages, a"
          " message or an empty turn each; a seat holds two keys, the one in use and the next, %lu bytes each\n",
          1U << p.mlsS, (1U << p.mlsS) - 1, key);
@@ -3171,7 +3238,8 @@ leastDecl:
   if (lWhich)
     printf(", and %g%% more for how runs scatter\n", 100.0 / CYCSPREAD);
   else
-    printf("none: this host's answers fit the time on the wire alone\n");
+    printf("none: this host's answers fit the time on the wire alone%s\n", MsgLen ? ", the largest message's, which the"
+           " tick holds at any -u" : "");
   if (lFrom == 1)
     printf("     measured by a trial run of the declaration that sent again, whose re-sends may stretch it: long, the"
            " safe way\n");
@@ -3212,8 +3280,8 @@ leastDecl:
     printf("  -A %u: the least the seats accepted in the last confirm at -W %u: at t = 0 no seat may be away\n",
            p.abandon, w);
   printf("combine hosts:\n");
-  printf("  1. run acSize on every host considered with the same -W, -P, -D, -B, -d, -H, -k, -s, -e, n and t, and"
-         " take the least -W (bwLimit) any host printed\n");
+  printf("  1. run acSize on every host considered with the same -W, -P, -D, -B, -d, -H, -k, -s, -e%s, n and t, and"
+         " take the least -W (bwLimit) any host printed\n", MsgLen ? ", -u" : "");
   printf("  2. run it again on every host with -W that least, since a host's answer grows as the bandwidth falls,"
          " and take the least -W (bwLimit), the largest -S (hostMs) and the largest -A (abandon) any run of either"
          " pass printed; the -L (delayMs), half the round trip, is every host's; deal -I 0 (igrTable), the floor"
@@ -3330,7 +3398,8 @@ digits:
 
 usage:
   fprintf(stderr, "usage: acSize [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-H sign_hash] [-k kdf_hash] [-s signings_power] [-e messages] [-Z seed] [-v] N t\n"
+                  " [-H sign_hash] [-k kdf_hash] [-s signings_power] [-e messages] [-u message_bytes] [-Z seed] [-v]"
+                  " N t\n"
                   "  hashes: rmd128, rmd160 (kdf only), sha256, sha3256, sha3512\n");
   return (1);
 }

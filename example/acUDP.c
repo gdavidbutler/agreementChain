@@ -179,14 +179,15 @@
  * in flight at once, so no host's pace sizes it (ac.h's igrTable).  -e
  * is the messages each seat proposes (default 2).  -m makes each of
  * them the longest the seats admit, of bytes nothing compresses: the
- * load the declaration is sized for, so the counters read what the
- * hosts and the network do under it, and each message report gives the
- * message's length in place of its text.  The harness (test/ac.c)
- * declares -L, -S and -D as the example does and also makes -L's delay
- * and the loss, shaped into bursts where there are any; its -B is their
- * mean, and it declares twice that as the longest; its -F is the -d
- * here and its -m the -I, whose default there is the floor too; its -e
- * is the end's step, and its -n the positions before the end.
+ * load a declaration is sized for where acSize is not given its -u, so
+ * the counters read what the hosts and the network do under it, and
+ * each message report gives the message's length in place of its
+ * text.  The harness (test/ac.c) declares -L, -S and -D as the example
+ * does and also makes -L's delay and the loss, shaped into bursts where
+ * there are any; its -B is their mean, and it declares twice that as
+ * the longest; its -F is the -d here and its -m the -I, whose default
+ * there is the floor too; its -e is the end's step, and its -n the
+ * positions before the end.
  */
 
 #include <stdio.h>
