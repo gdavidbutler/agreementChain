@@ -24,24 +24,25 @@
  * starts the seats (test/seat.c) through each host's command, deals
  * them, and gathers what they report into a summary.
  *
- * The operator's inputs are acSize's: the memory a host gives its seat
- * (-M), the datagram (-d), the least uplink along any path (-W), the
- * loss (-D), the longest burst of loss (-B), the longest round trip
- * (-P), the messages each seat proposes (-e), n and t.  The dealer runs
+ * The operator's inputs are acSize's: the datagram (-d), the least
+ * uplink along any path (-W), the loss (-D), the longest burst of loss
+ * (-B), the longest round trip (-P), the signings a key (-s), the
+ * messages each seat proposes (-e) and, where the load is shorter than
+ * the seats admit, its length (-u), n and t.  The seats' suites are
+ * built in, rmd128 the sign role and sha256 the kdf role, acSize's
+ * defaults, so the sizing is run without -H or -k.  The dealer runs
  * acSize on every host a seat runs on, at once, through that host's
- * command, with those inputs, and combines the declarations as acSize's
- * "combine hosts" steps say: the least -W, the largest -S, -A and -I,
- * the -L every host prints alike.  Then it runs acSize again on every
- * host at the combined -W, -S and -A (no -A where no host named one),
- * and again while a rerun prints a larger -S or -A, or a smaller -W,
- * than it was given, or refuses and names the figure it needs ("rerun
- * with", "needs -S", "accept -A"), taking that figure, ROUNDS rounds at
- * the most.  The last round, which every host declares, gives the
- * largest -I, the least -R, and the -L, -D, -d, -B and -s, which every
- * host must print alike.  A host that refuses and names no figure, or
- * prints no declaration, stops the dealer with that host's own reason.
- * What it prints, in the operator's words, is each host's figures from
- * its first round, what it sustains and the latency it adds, beside the
+ * command, with those inputs, and takes the least -W any host
+ * declared; then again on every host at that -W, and combines the
+ * declarations of both rounds as the README's "Combining the hosts"
+ * says: the least -W, the largest -S and the largest -A, the -L, -D,
+ * -d, -B and -s every host prints alike, and -I 0, the floor each seat
+ * derives at the figures dealt.  The retention is -R, the operator's,
+ * else the largest any host's second round printed, one record of the
+ * longest, the least a seat accepts.  A host that declares nothing in
+ * either round stops the dealer with that host's own reason.  What it
+ * prints, in the operator's words, is each host's figures from its
+ * first round, what it sustains and the latency it adds, beside the
  * declaration, and which host set each figure.  The seats' queue, where
  * a seat's reader holds what arrives while one call holds the seat, is
  * -Q bytes, else twice the most any host's acSize says the other seats
@@ -121,19 +122,23 @@
  *
  * Usage:
  *   ./testDealer [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
- *              [-M memory_bytes] [-e messages] [-S host_ms] [-A abandon] [-Q queue_bytes] [-m] [-l ms]
- *              [-v] -o config N t
+ *              [-s signings_power] [-e messages] [-u message_bytes | -m] [-R retention_bytes]
+ *              [-Q queue_bytes] [-l ms] [-v] -o config N t
  *   ./testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms] [-D loss_pct]
  *              [-B burst_ms] [-d dgram_bytes] [-R retention_bytes] [-I igr_entries]
- *              [-Q queue_bytes] [-e messages] [-m] [-l ms] [-v] -o config N t
+ *              [-s signings_power] [-e messages] [-u message_bytes | -m] [-Q queue_bytes] [-l ms]
+ *              [-v] -o config N t
  *
- * -S and -A go to acSize as given, which confirms them; with -k they,
- * -I and -R are the declaration, -L half of -P, rounded up as acSize
- * rounds it, and the signings 8.  -m
- * makes each message a seat proposes the longest the seats admit, of
- * bytes nothing compresses, the load acSize sizes for; else each is a
- * short text.  -l is the seats' period of counters (default 30000 ms,
- * 0 for none but the last).  -v prints every acSize run's output.
+ * -S, -A and -I are acSize's to measure, or the floor's: only -k
+ * declares them as given, with -L half of -P, rounded up as acSize
+ * rounds it, -d 1232 where none is given, -s 8 (acSize's default)
+ * where none is given, and the retention -R, 0 (ac.h's 16 MiB) where
+ * none is given.  -u makes each message a seat proposes -u's bytes,
+ * the load acSize sizes for at that -u, and -m each the longest the
+ * seats admit, the load acSize sizes for with no -u, each of bytes
+ * nothing compresses; else each is a short text.  -l is the seats'
+ * period of counters (default 30000 ms, 0 for none but the last).  -v
+ * prints every acSize run's output.
  */
 
 #include <stdio.h>
@@ -151,7 +156,7 @@
 #include "ac.h"
 
 /* the link's mark, the deal's words and the frames: seat.c's head */
-#define LINK_MARK  0x61634435UL
+#define LINK_MARK  0x61634436UL
 #define DEAL_WORDS 18
 #define ENTRY_LEN(hashSz) (1 + AC_PSK + (hashSz) + 2)
 #define FRAME_MAX  (1UL << 20)
@@ -220,8 +225,6 @@
 #define PID_SAY    "'echo testDealer-pid $$ 1>&2 && exec'"
 /* the seats' queue at the most, bytes, a figure a 32-bit host allocates */
 #define QUEUE_MAX  (256UL << 20)
-/* the rounds of acSize at the most: each moves a figure one way only */
-#define ROUNDS     6
 /* the most of a host's acSize output kept */
 #define OUT_MAX    (4UL << 20)
 
@@ -244,6 +247,7 @@ static const char *const Cause[] = {
 , "acGo refused it: a seat undealt, or the framers' memory"
 , "its reader thread, its pipes or its mutex refused"
 , "the datagram dealt passes what its queue's 2-byte lengths carry"
+, "the message's length dealt (-u) passes what the seats admit at the figures dealt (msgMax)"
 };
 
 /* a host: its command, and what its acSize printed */
@@ -265,7 +269,6 @@ struct host {
   int                 efd;            /* its standard error */
   int                 st;
   int                 declared;       /* this round printed a declare: line */
-  int                 named;          /* its refusal named the figures r* */
   int                 used;           /* a seat runs on it */
   unsigned int        W;              /* this round's declare: line, by acSize's letters */
   unsigned int        L;
@@ -281,9 +284,6 @@ struct host {
   unsigned int        fA;
   unsigned int        fI;
   unsigned int        adds;
-  unsigned int        rW;             /* those a refusal names */
-  unsigned int        rS;
-  unsigned int        rA;
 };
 
 /* a seat, as the dealer sees it through its link */
@@ -439,8 +439,9 @@ spawn(
   return (p);
 }
 
-/* the other hosts a seat runs on whose figure, of the first round or for
- * -I and -R the last, is v, the one the declaration took from host h */
+/* the other hosts a seat runs on whose figure is v, the one the
+ * declaration took from host h: -W, -S and -A of either round, -R of the
+ * second */
 static unsigned int
 alike(
   const struct host *hs
@@ -454,9 +455,9 @@ alike(
   unsigned int c;
 
   for (c = i = 0; i < nh; ++i) {
-    x = which == 'W' ? hs[i].fW : which == 'S' ? hs[i].fS : which == 'A' ? hs[i].fA : which == 'I' ? hs[i].I
-      : hs[i].R;
-    if (i != h && hs[i].used && x == v)
+    x = which == 'W' ? hs[i].fW : which == 'S' ? hs[i].fS : which == 'A' ? hs[i].fA : hs[i].R;
+    if (i != h && hs[i].used && (x == v || (which == 'W' ? hs[i].W : which == 'S' ? hs[i].S : which == 'A' ? hs[i].A
+                                                                                          : hs[i].R) == v))
       ++c;
   }
   return (c);
@@ -508,8 +509,7 @@ main(
   char *cfg;
   char *cmd;
   const char *cfgName;
-  char inputs[256];                   /* the operator's inputs, as acSize's options */
-  char given[64];                     /* -W, -S and -A given */
+  char inputs[256];                   /* the operator's inputs, as acSize's options, but -W */
   unsigned char genesis[AC_HASH_MAX];
   unsigned char deal[4 * DEAL_WORDS];
   unsigned long retention;
@@ -530,11 +530,13 @@ main(
   unsigned int loss;                  /* -D, */
   unsigned int dg;                    /* -d */
   unsigned int sg;                    /* and -s */
-  unsigned int wHost;                 /* the host that set each */
+  unsigned int wHost;                 /* the host that set each, */
   unsigned int sHost;
   unsigned int aHost;
-  unsigned int iHost;
   unsigned int rHost;
+  unsigned int wRound;                /* and in which round */
+  unsigned int sRound;
+  unsigned int aRound;
   unsigned int oW;                    /* the options given */
   unsigned int oP;
   unsigned int oD;
@@ -544,14 +546,16 @@ main(
   unsigned int oA;
   unsigned int oI;
   unsigned int oe;
+  unsigned int os;
+  unsigned int ou;
   unsigned int ol;
   unsigned long qBytes;               /* the seats' queue: -Q, else from acSize's figure */
   unsigned int round;
+  unsigned int msgLen;                /* each message's bytes: 0 a short text, ~0 the longest the seats admit */
   unsigned int hashSz;
   int opt;
   int rc;
   int keep;
-  int longest;
   int verbose;
   int setW;
   int setP;
@@ -563,6 +567,8 @@ main(
   int setI;
   int setR;
   int sete;
+  int sets;
+  int setu;
   int keyed;
 
   /* descriptors 0, 1 and 2 open, so no pipe made here is one of them */
@@ -583,22 +589,25 @@ main(
     sigaction(SIGTERM, &sa, 0);
   }
   setvbuf(stdout, 0, _IOLBF, 0);
-  keep = longest = verbose = 0;
-  setW = setP = setD = setB = setd = setS = setA = setI = setR = sete = 0;
-  oW = oP = oD = oB = od = oS = oA = oI = oe = 0;
+  keep = verbose = 0;
+  msgLen = 0;
+  setW = setP = setD = setB = setd = setS = setA = setI = setR = sete = sets = setu = 0;
+  oW = oP = oD = oB = od = oS = oA = oI = oe = os = ou = 0;
   ol = 30000;
   retention = 0;
   qBytes = 0;
   cfgName = 0;
   inputs[0] = 0;
-  while ((opt = getopt(argc, argv, "W:P:D:B:d:M:e:S:A:I:R:Q:kml:vo:")) != -1)
+  while ((opt = getopt(argc, argv, "W:P:D:B:d:s:e:u:S:A:I:R:Q:kml:vo:")) != -1)
     switch (opt) {
     case 'W': if (!count(optarg, &oW) || !oW) goto usage; setW = 1; break;
     case 'P': if (!count(optarg, &oP)) goto usage; setP = 1; break;
     case 'D': if (!count(optarg, &oD)) goto usage; setD = 1; break;
     case 'B': if (!count(optarg, &oB)) goto usage; setB = 1; break;
     case 'd': if (!count(optarg, &od) || !od) goto usage; setd = 1; break;
+    case 's': if (!count(optarg, &os) || os < 1 || os > 8) goto usage; sets = 1; break;
     case 'e': if (!count(optarg, &oe)) goto usage; sete = 1; break;
+    case 'u': if (!count(optarg, &ou) || !ou || ou == ~0U) goto usage; setu = 1; break;
     case 'S': if (!count(optarg, &oS)) goto usage; setS = 1; break;
     case 'A': if (!count(optarg, &oA) || !oA) goto usage; setA = 1; break;
     case 'I': if (!count(optarg, &oI)) goto usage; setI = 1; break;
@@ -612,26 +621,18 @@ main(
         qBytes = x;
       }
       break;
-    case 'M':
     case 'R':
       {
-        unsigned long x;
         char *e;
 
         errno = 0;
-        if (*optarg < '0' || *optarg > '9' || (x = strtoul(optarg, &e, 10), *e) || errno)
+        if (*optarg < '0' || *optarg > '9' || (retention = strtoul(optarg, &e, 10), *e) || errno)
           goto usage;
-        if (opt == 'R') {
-          retention = x;
-          setR = 1;
-        } else if (strstr(inputs, "-M"))
-          goto usage;
-        else
-          sprintf(inputs + strlen(inputs), " -M %lu", x);
+        setR = 1;
       }
       break;
     case 'k': keep = 1; break;
-    case 'm': longest = 1; break;
+    case 'm': msgLen = ~0U; break;
     case 'v': verbose = 1; break;
     case 'o': cfgName = optarg; break;
     default:  goto usage;
@@ -639,14 +640,20 @@ main(
   if (argc - optind != 2 || !cfgName || !count(argv[optind], &n) || !count(argv[optind + 1], &t)
    || n < 3 || n > AC_SEATS)
     goto usage;
-  if (keep && (!setW || !setA || strstr(inputs, "-M"))) {
-    fprintf(stderr, "-k declares what it is given: -W and -A are required, -M is acSize's\n");
+  if (keep && (!setW || !setA)) {
+    fprintf(stderr, "-k declares what it is given: -W and -A are required\n");
     goto usage;
   }
-  if (!keep && (setI || setR)) {
-    fprintf(stderr, "-I and -R are acSize's to find; only -k declares them as given\n");
+  if (!keep && (setS || setA || setI)) {
+    fprintf(stderr, "-S and -A are acSize's to measure and -I the floor's; only -k declares them as given\n");
     goto usage;
   }
+  if (setu && msgLen) {
+    fprintf(stderr, "-u and -m each say every message's length: one of them\n");
+    goto usage;
+  }
+  if (setu)
+    msgLen = ou;
   if (setP)
     sprintf(inputs + strlen(inputs), " -P %u", oP);
   if (setD)
@@ -655,15 +662,12 @@ main(
     sprintf(inputs + strlen(inputs), " -B %u", oB);
   if (setd)
     sprintf(inputs + strlen(inputs), " -d %u", od);
+  if (sets)
+    sprintf(inputs + strlen(inputs), " -s %u", os);
   if (sete)
     sprintf(inputs + strlen(inputs), " -e %u", oe);
-  given[0] = 0;
-  if (setW)
-    sprintf(given + strlen(given), " -W %u", oW);
-  if (setS)
-    sprintf(given + strlen(given), " -S %u", oS);
-  if (setA)
-    sprintf(given + strlen(given), " -A %u", oA);
+  if (setu)
+    sprintf(inputs + strlen(inputs), " -u %u", ou);
   rc = 1;
   keyed = 0;
   hs = 0;
@@ -846,8 +850,8 @@ badLine:
         }
     }
     for (k = 0, i = 0; i < nh; ++i)
-      if (hs[i].used && strlen(hs[i].cmd) + 64 + strlen(inputs) + strlen(given) + 64 > k)
-        k = strlen(hs[i].cmd) + 64 + strlen(inputs) + strlen(given) + 64;
+      if (hs[i].used && strlen(hs[i].cmd) + 64 + strlen(inputs) + 64 > k)
+        k = strlen(hs[i].cmd) + 64 + strlen(inputs) + 64;
     for (i = 0; i < n; ++i)
       if (ss[i].rest && strlen(hs[ss[i].host].cmd) + strlen(ss[i].rest) + 64 > k)
         k = strlen(hs[ss[i].host].cmd) + strlen(ss[i].rest) + 64;
@@ -876,7 +880,7 @@ badLine:
     burst = oB;
     loss = oD;
     dg = setd ? od : 1232;
-    sg = 8;
+    sg = sets ? os : 8;
     printf("the declaration given (-k), no host sized: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u"
            " %u %u\n", bw, delay, hostMs, loss, dg, retention, abandon, igr, burst, sg, n, t);
     sizeMs = 0;
@@ -884,11 +888,13 @@ badLine:
   }
 
   /*
-   * The sizing: acSize on every host a seat runs on, at once, then the
-   * combine, then the reruns, as the combine's steps say.
+   * The sizing: acSize on every host a seat runs on, at once, at the
+   * inputs; then again on every host at the least -W the first round
+   * declared; then the combine, as the README's "Combining the hosts"
+   * says.
    */
-  bw = hostMs = abandon = igr = delay = burst = loss = dg = sg = 0;
-  wHost = sHost = aHost = iHost = rHost = 0;
+  bw = delay = burst = loss = dg = sg = 0;
+  wHost = rHost = 0;
   round = 0;
 sizeRound:
   if (Stop) {
@@ -901,19 +907,14 @@ sizeRound:
       continue;
     /* the host's shell says its process, which exec makes acSize's, on
      * acSize's standard error, so an interrupt can end it there */
-    if (round == 1)
-      sprintf(cmd, "%s " PID_SAY " ./acSize%s%s %u %u", hs[i].cmd, given, inputs, n, t);
-    else if (abandon)
-      sprintf(cmd, "%s " PID_SAY " ./acSize -W %u -S %u -A %u%s %u %u", hs[i].cmd, bw, hostMs, abandon, inputs,
-              n, t);
+    if (round == 1 && !setW)
+      sprintf(cmd, "%s " PID_SAY " ./acSize%s %u %u", hs[i].cmd, inputs, n, t);
     else
-      /* no host has yet named an -A: the rerun finds its own */
-      sprintf(cmd, "%s " PID_SAY " ./acSize -W %u -S %u%s %u %u", hs[i].cmd, bw, hostMs, inputs, n, t);
+      sprintf(cmd, "%s " PID_SAY " ./acSize -W %u%s %u %u", hs[i].cmd, round == 1 ? oW : bw, inputs, n, t);
     printf("size round %u, %s: %s\n", round, hs[i].name, strstr(cmd, "./acSize"));
     hs[i].outLen = hs[i].errLen = 0;
     hs[i].rpid = 0;
-    hs[i].declared = hs[i].named = 0;
-    hs[i].rW = hs[i].rS = hs[i].rA = 0;
+    hs[i].declared = 0;
     hs[i].hold = 0;
     hs[i].why = 0;
     if ((hs[i].pid = spawn(cmd, &hs[i].fd, 0, &hs[i].efd)) < 0) {
@@ -991,7 +992,6 @@ sizeRound:
   for (i = 0; i < nh; ++i) {
     char *p;
     char *q;
-    unsigned int ranW;                /* the -W a refusal says it ran at */
 
     if (!hs[i].used)
       continue;
@@ -1019,8 +1019,8 @@ sizeRound:
       printf("---\n");
     }
     /* the last declare: line, by option letter; what it sustains and
-     * adds; else its own reason, and any figure that reason names */
-    for (ranW = 0, p = hs[i].out; p && *p; p = q) {
+     * adds; else its own reason */
+    for (p = hs[i].out; p && *p; p = q) {
       if ((q = strchr(p, '\n')))
         *q++ = 0;
       if (!strncmp(p, "declare:", 8)) {
@@ -1065,27 +1065,6 @@ sizeRound:
       else if (!hs[i].why && (!strncmp(p, "no declaration:", 15) || !strncmp(p, "no seat from", 12)
                            || !strncmp(p, "usage:", 6) || !strncmp(p, "acSize:", 7)))
         hs[i].why = p;
-      /* a refusal naming the figures to run again at, or the -S or the
-       * -A the host needs, the rest those it ran at */
-      {
-        char *c;
-
-        if (!strncmp(p, "no declaration:", 15) && (c = strstr(p, " at -W ")))
-          sscanf(c + 7, "%u", &ranW);
-        if ((c = strstr(p, "rerun with -W "))
-         && sscanf(c, "rerun with -W %u -S %u -A %u", &hs[i].rW, &hs[i].rS, &hs[i].rA) == 3)
-          hs[i].named = 1;
-        else if (((c = strstr(p, "slowest work needs -S ")) && sscanf(c + 22, "%u", &hs[i].rS) == 1)
-              || ((c = strstr(p, "the seats accept -A ")) && sscanf(c + 20, "%u", &hs[i].rA) == 1)) {
-          if (!hs[i].rW)
-            hs[i].rW = ranW ? ranW : round > 1 ? bw : setW ? oW : 0;
-          if (!hs[i].rS)
-            hs[i].rS = round > 1 ? hostMs : oS;
-          if (!hs[i].rA)
-            hs[i].rA = round > 1 ? abandon : oA;
-          hs[i].named = 1;
-        }
-      }
       if (q)
         q[-1] = '\n';
     }
@@ -1099,195 +1078,142 @@ sizeRound:
       hs[i].fA = hs[i].A;
       hs[i].fI = hs[i].I;
       hs[i].fR = hs[i].R;
-    } else if (round == 1 && hs[i].named) {
-      hs[i].fI = 0;
-      hs[i].fR = 0;
-      hs[i].fW = hs[i].rW;
-      hs[i].fS = hs[i].rS;
-      hs[i].fA = hs[i].rA;
     }
   }
-  /* a host that declared nothing and named no figure stops the dealer
-   * with its own reason */
+  /* a host that declared nothing stops the dealer with its own reason:
+   * acSize names no figure to run again at */
   for (k = 0, i = 0; i < nh; ++i) {
-    if (!hs[i].used || hs[i].declared || hs[i].named)
+    if (!hs[i].used || hs[i].declared)
       continue;
     if (*hs[i].why)
-      printf("%s declares nothing: %s\n", hs[i].name, hs[i].why);
+      printf("%s declares nothing in round %u: %s\n", hs[i].name, round, hs[i].why);
     else
-      printf("%s declares nothing, and gives no reason: its acSize %s %d; its last words:\n%s\n", hs[i].name,
-             WIFEXITED(hs[i].st) ? "exited" : "ended by signal",
+      printf("%s declares nothing in round %u, and gives no reason: its acSize %s %d; its last words:\n%s\n",
+             hs[i].name, round, WIFEXITED(hs[i].st) ? "exited" : "ended by signal",
              WIFEXITED(hs[i].st) ? WEXITSTATUS(hs[i].st) : WIFSIGNALED(hs[i].st) ? WTERMSIG(hs[i].st) : 0,
              hs[i].out ? hs[i].out + (hs[i].outLen > 600 ? hs[i].outLen - 600 : 0) : "(no output)");
     k = 1;
   }
   if (k)
     goto done;
-  if (round == 1) {
-    /* the combine: the least -W, the largest -S, -A and -I, a host that
-     * refused naming its figures counted at them; the -L every host's
-     * alike, and the -D, -d, -B and -s too, its inputs' */
-    j = 0;
-    bw = setW ? oW : UINT_MAX;
-    hostMs = oS;
-    abandon = oA;
-    for (k = 1, i = 0; i < nh; ++i) {
-      if (!hs[i].used)
-        continue;
-      if (hs[i].fW && hs[i].fW <= bw) {
-        bw = hs[i].fW;
-        wHost = i;
-      }
-      if (hs[i].fS >= hostMs) {
-        hostMs = hs[i].fS;
-        sHost = i;
-      }
-      if (hs[i].fA >= abandon) {
-        abandon = hs[i].fA;
-        aHost = i;
-      }
-      if (!hs[i].declared)
-        continue;
-      if (hs[i].I >= igr) {
-        igr = hs[i].I;
-        iHost = i;
-      }
-      if (k) {
-        delay = hs[i].L;
-        loss = hs[i].D;
-        dg = hs[i].d;
-        burst = hs[i].B;
-        sg = hs[i].s;
-        k = 0;
-        j = i;
-        continue;
-      }
-      if (hs[i].L != delay || hs[i].D != loss || hs[i].d != dg || hs[i].B != burst || hs[i].s != sg) {
-        printf("%s declares -L %u -D %u -d %u -B %u -s %u where %s declares -L %u -D %u -d %u -B %u -s %u: the"
-               " hosts were not given the same inputs\n", hs[i].name, hs[i].L, hs[i].D, hs[i].d, hs[i].B, hs[i].s,
-               hs[j].name, delay, loss, dg, burst, sg);
-        goto done;
-      }
-    }
-    /* every host refused, naming its figures, and none a -W: the -L
-     * and the rest come with the settled round's declarations */
-    if (bw == UINT_MAX) {
-      printf("no host named a -W, and none was given\n");
-      goto done;
-    }
-    printf("each host alone, its first round:\n");
-    for (i = 0; i < nh; ++i)
-      if (hs[i].used && hs[i].declared)
-        printf("  %s sustains %lu bits/s, adds %u ms to each answer; declares -W %u -S %u -A %u -I %u -R %lu\n",
-               hs[i].name, hs[i].sus, hs[i].adds, hs[i].fW, hs[i].fS, hs[i].fA, hs[i].fI, hs[i].fR);
-      else if (hs[i].used)
-        printf("  %s declares nothing, naming -W %u -S %u -A %u to run again at: %s\n", hs[i].name, hs[i].fW,
-               hs[i].fS, hs[i].fA, hs[i].why);
-    printf("combined: -W %u (%s's), -S %u (%s's), -A %u (%s's), -I %u (%s's), -L %u\n", bw, hs[wHost].name, hostMs,
-           hs[sHost].name, abandon, hs[aHost].name, igr, hs[iHost].name, delay);
-    goto sizeRound;
-  }
-  /* a rerun: a larger -S or -A, or a smaller -W, printed or named, is
-   * taken, and every host runs again */
-  {
-    unsigned int nW;
-    unsigned int nS;
-    unsigned int nA;
-
-    nW = bw;
-    nS = hostMs;
-    nA = abandon;
-    for (i = 0; i < nh; ++i) {
-      unsigned int x;
-      unsigned int y;
-      unsigned int z;
-
-      if (!hs[i].used)
-        continue;
-      x = hs[i].declared ? hs[i].W : hs[i].rW;
-      y = hs[i].declared ? hs[i].S : hs[i].rS;
-      z = hs[i].declared ? hs[i].A : hs[i].rA;
-      if (x && x < nW) {
-        nW = x;
-        wHost = i;
-      }
-      if (y > nS) {
-        nS = y;
-        sHost = i;
-      }
-      if (z > nA) {
-        nA = z;
-        aHost = i;
-      }
-    }
-    for (k = 0, i = 0; i < nh; ++i)
-      if (hs[i].used && !hs[i].declared)
-        k = 1;
-    if (k && nW == bw && nS == hostMs && nA == abandon) {
-      for (i = 0; i < nh; ++i)
-        if (hs[i].used && !hs[i].declared)
-          printf("%s declares nothing at the figures its refusal names: %s\n", hs[i].name, hs[i].why);
-      goto done;
-    }
-    if (nW != bw || nS != hostMs || nA != abandon) {
-      printf("round %u moved the declaration: -W %u -S %u -A %u to -W %u -S %u -A %u\n", round, bw, hostMs, abandon, nW, nS,
-             nA);
-      bw = nW;
-      hostMs = nS;
-      abandon = nA;
-      if (round >= ROUNDS) {
-        printf("the declaration did not settle within %u rounds of acSize\n", ROUNDS);
-        goto done;
-      }
-      goto sizeRound;
-    }
-  }
-  /* settled: the largest -I and the least -R of the last round, whose
-   * -L, -D, -d, -B and -s every host prints alike */
-  igr = 0;
+  /* the -L, -D, -d, -B and -s every host prints alike in both rounds,
+   * its inputs': each host's this round as the first host's, and that
+   * host's as its own first round's */
   for (k = 1, i = 0; i < nh; ++i) {
     if (!hs[i].used)
       continue;
     if (k) {
+      if (round > 1 && (hs[i].L != delay || hs[i].D != loss || hs[i].d != dg || hs[i].B != burst || hs[i].s != sg)) {
+        printf("%s declares -L %u -D %u -d %u -B %u -s %u in round %u where it declared -L %u -D %u -d %u -B %u -s %u"
+               " in round 1\n", hs[i].name, hs[i].L, hs[i].D, hs[i].d, hs[i].B, hs[i].s, round, delay, loss, dg,
+               burst, sg);
+        goto done;
+      }
       delay = hs[i].L;
       loss = hs[i].D;
       dg = hs[i].d;
       burst = hs[i].B;
       sg = hs[i].s;
       j = i;
+      k = 0;
     } else if (hs[i].L != delay || hs[i].D != loss || hs[i].d != dg || hs[i].B != burst || hs[i].s != sg) {
-      printf("%s declares -L %u -D %u -d %u -B %u -s %u where %s declares -L %u -D %u -d %u -B %u -s %u: the"
-             " hosts were not given the same inputs\n", hs[i].name, hs[i].L, hs[i].D, hs[i].d, hs[i].B, hs[i].s,
-             hs[j].name, delay, loss, dg, burst, sg);
+      printf("%s declares -L %u -D %u -d %u -B %u -s %u in round %u where %s declared -L %u -D %u -d %u -B %u -s %u:"
+             " the hosts were not given the same inputs\n", hs[i].name, hs[i].L, hs[i].D, hs[i].d, hs[i].B, hs[i].s,
+             round, hs[j].name, delay, loss, dg, burst, sg);
       goto done;
     }
-    if (hs[i].I > igr) {
-      igr = hs[i].I;
-      iHost = i;
-    }
-    if (k || hs[i].R < retention) {
-      retention = hs[i].R;
-      rHost = i;
-    }
-    k = 0;
   }
+  if (round == 1) {
+    /* the least -W any host declared, each host's run again at it */
+    bw = UINT_MAX;
+    for (i = 0; i < nh; ++i)
+      if (hs[i].used && hs[i].W < bw) {
+        bw = hs[i].W;
+        wHost = i;
+      }
+    wRound = 1;
+    printf("each host alone, its first round:\n");
+    for (i = 0; i < nh; ++i)
+      if (hs[i].used)
+        printf("  %s sustains %lu bits/s, adds %u ms to each answer; declares -W %u -S %u -A %u -I %u -R %lu\n",
+               hs[i].name, hs[i].sus, hs[i].adds, hs[i].fW, hs[i].fS, hs[i].fA, hs[i].fI, hs[i].fR);
+    printf("the least -W, %s's: %u; every host again at it\n", hs[wHost].name, bw);
+    goto sizeRound;
+  }
+  /* the combine: the least -W and the largest -S and -A of either
+   * round; the retention -R, else the largest record the second round
+   * printed; the ingress table the floor each seat derives */
+  {
+    unsigned long rMost;
+
+    /* from the first host's first round, so ties name it */
+    for (i = 0; !hs[i].used; ++i)
+      ;
+    hostMs = hs[i].fS;
+    abandon = hs[i].fA;
+    sHost = aHost = i;
+    sRound = aRound = 1;
+    for (rMost = 0, i = 0; i < nh; ++i) {
+      if (!hs[i].used)
+        continue;
+      if (hs[i].W < bw) {
+        bw = hs[i].W;
+        wHost = i;
+        wRound = 2;
+      }
+      if (hs[i].fS > hostMs) {
+        hostMs = hs[i].fS;
+        sHost = i;
+        sRound = 1;
+      }
+      if (hs[i].S > hostMs) {
+        hostMs = hs[i].S;
+        sHost = i;
+        sRound = 2;
+      }
+      if (hs[i].fA > abandon) {
+        abandon = hs[i].fA;
+        aHost = i;
+        aRound = 1;
+      }
+      if (hs[i].A > abandon) {
+        abandon = hs[i].A;
+        aHost = i;
+        aRound = 2;
+      }
+      if (hs[i].R > rMost) {
+        rMost = hs[i].R;
+        rHost = i;
+      }
+    }
+    if (!setR)
+      retention = rMost;
+  }
+  igr = 0;
   clock_gettime(CLOCK_MONOTONIC, &now);
   sizeMs = (now.tv_sec - t0.tv_sec) * 1000UL + (now.tv_nsec - t0.tv_nsec) / 1000000;
-  printf("the declaration, settled in %u rounds of acSize, %lu s:\n", round, sizeMs / 1000);
+  printf("the declaration, combined from two rounds of acSize, %lu s:\n", sizeMs / 1000);
   for (i = 0; i < nh; ++i)
     if (hs[i].used)
-      printf("  %s, its last round: -W %u -S %u -A %u -I %u -R %lu\n", hs[i].name, hs[i].W, hs[i].S, hs[i].A,
+      printf("  %s, its second round: -W %u -S %u -A %u -I %u -R %lu\n", hs[i].name, hs[i].W, hs[i].S, hs[i].A,
              hs[i].I, hs[i].R);
-  printf("  -W %u bits/s: %s's%s, %s\n", bw, hs[wHost].name, more(alike(hs, nh, wHost, 'W', bw)),
+  printf("  -W %u bits/s: %s's in round %u%s, %s\n", bw, hs[wHost].name, wRound, more(alike(hs, nh, wHost, 'W', bw)),
          setW && bw == oW ? "the least uplink given" : "what its slowest seat's work sustains, the least of any host");
-  printf("  -S %u ms: %s's%s, the latency the slowest host adds to each answer\n", hostMs, hs[sHost].name,
-         more(alike(hs, nh, sHost, 'S', hostMs)));
-  printf("  -A %u sweeps: %s's%s, the longest agreement with a seat stopped, doubled with its"
-         " margin\n", abandon, hs[aHost].name, more(alike(hs, nh, aHost, 'A', abandon)));
-  printf("  -I %u entries: %s's%s, the largest ingress table a host needed\n", igr, hs[iHost].name,
-         more(alike(hs, nh, iHost, 'I', igr)));
-  printf("  -R %lu bytes: %s's%s, the least retention a host's memory leaves\n", retention,
-         hs[rHost].name, more(alike(hs, nh, rHost, 'R', retention)));
+  printf("  -S %u ms: %s's in round %u%s, the latency the slowest host adds to each answer\n", hostMs, hs[sHost].name,
+         sRound, more(alike(hs, nh, sHost, 'S', hostMs)));
+  if (t)
+    printf("  -A %u sweeps: %s's in round %u%s, twice the least the seats accept, one agreement with a member gone,"
+           " every patience run out in full\n", abandon, hs[aHost].name, aRound,
+           more(alike(hs, nh, aHost, 'A', abandon)));
+  else
+    printf("  -A %u sweeps: %s's in round %u%s, at t = 0 the least the seats accept, or what a host's runs under the"
+           " declared loss raised it to\n", abandon, hs[aHost].name, aRound, more(alike(hs, nh, aHost, 'A', abandon)));
+  printf("  -I 0 entries: the floor each seat derives at the figures dealt\n");
+  if (setR)
+    printf("  -R %lu bytes: the retention given\n", retention);
+  else
+    printf("  -R %lu bytes: %s's in round 2%s, one record of the longest, the least a seat accepts\n", retention,
+           hs[rHost].name, more(alike(hs, nh, rHost, 'R', retention)));
   printf("  -L %u ms, half the round trip given; -D %u; -d %u; -B %u; -s %u\n", delay, loss, dg, burst, sg);
 
   /*
@@ -1335,7 +1261,7 @@ deal:
   PUT32(deal + 48, retention >> 16 >> 16);
   k = sete ? oe : 3;
   PUT32(deal + 52, k);
-  PUT32(deal + 56, longest);
+  PUT32(deal + 56, msgLen);
   PUT32(deal + 60, ol);
   PUT32(deal + 64, qBytes);
   PUT32(deal + 68, LINK_MARK);
@@ -1619,8 +1545,13 @@ deal:
   rc = 0;
   printf("summary: %u seats, t %u, sized in %lu s, run %lu s from the go to the last link's end\n", n, t,
          sizeMs / 1000, ms / 1000);
-  printf("  under: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u, -e %u%s\n", bw, delay, hostMs, loss, dg,
-         retention, abandon, igr, burst, sg, sete ? oe : 3, longest ? " -m" : "");
+  printf("  under: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u, -e %u", bw, delay, hostMs, loss, dg,
+         retention, abandon, igr, burst, sg, sete ? oe : 3);
+  if (msgLen == ~0U)
+    printf(" -m");
+  else if (msgLen)
+    printf(" -u %u", msgLen);
+  printf("\n");
   for (i = 0; i < n; ++i) {
     struct seat *s;
 
@@ -1826,14 +1757,12 @@ done:
   return (rc);
 
 usage:
-  fprintf(stderr, "usage: testDealer [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-M memory_bytes]\n"
-                  "                [-e messages] [-S host_ms] [-A abandon] [-Q queue_bytes] [-m] [-l ms] [-v] -o config"
-                  " N t\n"
-                  "       testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms] [-D loss_pct]"
-                  " [-B burst_ms] [-d dgram_bytes]\n"
-                  "                [-R retention_bytes] [-I igr_entries] [-Q queue_bytes] [-e messages] [-m] [-l ms] [-v]"
-                  " -o config"
-                  " N t\n");
+  fprintf(stderr, "usage: testDealer [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]\n"
+                  "                [-s signings_power] [-e messages] [-u message_bytes | -m] [-R retention_bytes]\n"
+                  "                [-Q queue_bytes] [-l ms] [-v] -o config N t\n");
+  fprintf(stderr, "       testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms] [-D loss_pct]\n"
+                  "                [-B burst_ms] [-d dgram_bytes] [-R retention_bytes] [-I igr_entries]\n"
+                  "                [-s signings_power] [-e messages] [-u message_bytes | -m] [-Q queue_bytes] [-l ms]\n"
+                  "                [-v] -o config N t\n");
   return (1);
 }

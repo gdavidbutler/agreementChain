@@ -384,27 +384,13 @@ check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 # unit, while seat 2, lacking member 3's sign part there until seat t keeps the position, stays at it: its rows meet
 # seat t's record, whose recover legs and their count pass the member held under another apex
 	./acTest `cat sz.6.1` -f 13:w -n 6 -O E:-:1:l:b:d:5:2:l:k -O E:-:2:-:b:s:3:2:k@1 6 1
-# and member 3's sign parts to seat t held at position 2 until the dealer's own recover leg opens there: that leg's
-# parts meet the second's unit at the framer's question, and its sign part replaces the second's
-	./acTest `cat sz.6.1` -f 13:w -n 6 -O E:-:1:-:b:s:3:2:o5:x 6 1
 # and its first value's INITIALs to seat t dropped four ticks: that value's unit lands where seat t holds the second's sign
 # part and no (initial, v), a second apex refused at once
 	./acTest `cat sz.4.1` -f 13:i -n 6 4 1
 # a dealer signing one header under both its keys at one slot: the successor's value refused at seat 0, past its
 # signature, as not the value accepted, the message from the legs
 	./acTest `cat sz.4.1` -f 14 -n 3 4 1
-# a dealer signing its payload's apex at slot 0 too, dealt to seat 0 in the payload's shape with no INITIAL: refused
-# at seat 0 by its slot, ahead of every root, the message from the legs
-	./acTest `cat sz.4.1` -f 15 -n 3 4 1
-# a dealer that never rotates, its own value's INITIAL to each seat two positions on withheld until that seat is
-# there, then sent as its sign part of position 2: no successor's root to try it under, refused at its high water
-# ahead of the signature, at either fault.  That refusal is order: a receiver not yet at the position holds the
-# part ahead and replays it after the INITIAL (lab8 refused none in 2 of 4 runs of -f 7), so its count is shown,
-# not judged (-O o), and the path is on the Shadow reproducer list (Shadow refused 2-3 a run here); -f 15's stays
-# judged, no run of it yet having refused none
-	./acTest `cat sz.4.1` -f 7 -b 524288 -O o -n 3 4 1
-	./acTest `cat sz.4.1` -f 15 -b 524288 -n 3 4 1
-# the same fault at seat 5 beside the dealer, seat 6: its exchange legs replayed, the INITIAL of an
+# a dealer that never rotates, seat 6, and seat 5 beside it (-b 524288 -2): its exchange legs replayed, the INITIAL of an
 # earlier position and its sign part, and seat 0 held from the dealer's value at positions 4 and 5
 # until seat 1 folds the next: seat 0 opens the dealer's leg under the old value and refuses the part
 # at the high water as an exchange unit
@@ -584,3 +570,30 @@ check_abandon: acTest acSize $(SIZES_ABANDON)
 	./acTest `cat sz.4.1.d4096` -u 60000 -O E:-:3:-:b:d:-:2:l:c -O p:2 -n 6 4 1
 # the end at a seat whose memory refused a member of the last link
 	./acTest `cat sz.4.1` -e 1 -O s:2 -n 2 4 1
+
+# The arms whose side the order of arrivals alone decides, which no declaration fixes on a real host: -f 13:w's sign
+# part replacing the second value's, said at seat 1 once the dealer's recover leg opens there, either before
+# position 2 leaves its window or after it; -f 15's slot rule, where seat 0's slot-0 copy of the dealer's sign part
+# lands either before seat 0 accepts the dealer's value from the others' readies or after, refused then unchecked as
+# not under it; and -b 524288's high water, where the older part lands either at a seat that has folded the position
+# before or at one that holds it ahead.  Each runs at -W 2500000 and the harness's defaults, with no sizing, under
+# Shadow (https://shadow.github.io/, Linux), one simulated host whose processor is infinitely fast: the same seed,
+# the same bytes, every run, and each judged on its side's own count.  Not in check or check_abandon: SHADOW names
+# the simulator, SHADOW_SEED its seed
+SHADOW = shadow
+SHADOW_SEED = 1
+SHADOWRUN = sh test/shadow.sh $(SHADOW) $(SHADOW_SEED) $(CURDIR)/acTest
+
+check_shadow: acTest
+# a dealer with two values for one position, seat 1 sent the second value's whole unit, sign and data parts, then
+# nothing, and member 3's sign parts to seat 1 held at position 2 until the dealer's own recover leg opens there:
+# that leg's parts meet the second's unit at the framer's question, and its sign part replaces the second's
+	$(SHADOWRUN) -W 2500000 -f 13:w -n 6 -O E:-:1:-:b:s:3:2:o5:x 6 1
+# a dealer signing its payload's apex at slot 0 too, dealt to seat 0 in the payload's shape with no INITIAL: refused
+# at seat 0 by its slot, ahead of every root, the message from the legs
+	$(SHADOWRUN) -W 2500000 -f 15 -n 3 4 1
+# a dealer that never rotates, its own value's INITIAL to each seat two positions on withheld until that seat is
+# there, then sent as its sign part of position 2: no successor's root to try it under, refused at its high water
+# ahead of the signature, at either fault, and at -f 15 by the slot rule too
+	$(SHADOWRUN) -W 2500000 -f 7 -b 524288 -n 3 4 1
+	$(SHADOWRUN) -W 2500000 -f 15 -b 524288 -n 3 4 1

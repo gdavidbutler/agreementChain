@@ -23,11 +23,13 @@
  * started by the dealer (test/dealer.c) through a command whose standard
  * input and output are the seat's link, as ssh to the seat's host is.
  * Its load is acUDP's seats': it proposes the count of messages the deal
- * gives, each the longest the seats admit, of bytes nothing compresses,
- * where the deal says so, saying it has one at every fold while any are
- * left and moving to the next only once a fold's subset holds it; once
- * its own are agreed it calls the end (acEnd), then runs its end and
- * stops on its own.  What it reports goes up the link, so a seat writes
+ * gives, each the length the deal gives or the longest the seats admit,
+ * of bytes nothing compresses, where the deal says so, saying it has one
+ * at every fold while any are left and moving to the next only once a
+ * fold's subset holds it; once its own are agreed it calls the end
+ * (acEnd), then runs its end and stops on its own.  A length past what
+ * the seats admit at the figures dealt (msgMax) it refuses at its
+ * start.  What it reports goes up the link, so a seat writes
  * nothing to a disk and nothing to a pipe that can hold it up: with -v
  * it also writes its chain and message reports to its standard error.
  *
@@ -52,13 +54,14 @@
  * or a 2-byte length, and every address is its text, which the seat
  * resolves where it runs, never a system's own structure:
  *
- *   up    the mark, "acD5", changed with any change to what the link
+ *   up    the mark, "acD6", changed with any change to what the link
  *         carries, so a seat and a dealer of different builds each name
  *         the other's
  *   down  the deal, eighteen words: n, t, bwLimit, lossPct, delayMs,
  *         hostMs, burstMs, dgramMax, abandon, mlsS, igrTable, the
- *         retention's low word and high word, the messages, 1 for the
- *         longest messages or 0 for short texts, the period of the
+ *         retention's low word and high word, the messages, each
+ *         message's bytes, 0xffffffff for the longest the seats admit
+ *         or 0 for short texts, the period of the
  *         counters in ms, the queue's bytes, the mark; then this
  *         seat's number, a byte, and what it binds, a 2-byte length and
  *         the list's text
@@ -137,7 +140,7 @@ static const struct acHash Kdf = {
 /* a call this long is said on the standard error under -v */
 #define LONG_MS 200
 
-#define LINK_MARK 0x61634435UL
+#define LINK_MARK 0x61634436UL
 #define DEAL_WORDS 18
 #define LIST_MAX   65535
 /* a seat's entry on the link: [id][secret][key][list length], the list
@@ -165,6 +168,7 @@ static const struct acHash Kdf = {
 #define KEY_GO      8               /* acGo refused */
 #define KEY_READER  9               /* its reader thread or its pipes refused */
 #define KEY_RING    10              /* its datagram past what the queue's lengths carry */
+#define KEY_MSGLEN  11              /* the message's length dealt past what the seats admit */
 /* the queue's lengths are two bytes, all ones the mark of an end skipped,
  * so a datagram, dgramMax + 1 bytes as ac.h receives it, is at most one
  * less */
@@ -270,7 +274,8 @@ struct seat {
   unsigned int        n;
   unsigned int        hashSz;
   unsigned int        messages;       /* messages left to propose */
-  unsigned int        longest;        /* each message the longest, nothing in it compressible */
+  unsigned int        msgLen;         /* each message's bytes, ~0 the longest, nothing in it
+                                       * compressible; 0 a short text */
   unsigned int        sent;           /* messages agreed */
   unsigned int        folded;         /* chain reports */
   unsigned int        got;            /* other members' messages delivered */
@@ -347,11 +352,14 @@ propose(
   s = ctx;
   if (!s->messages)
     return (0);
-  if (s->longest) {
-    /* max bytes of a generator's, the seat and the message its seed, so
-     * the same bytes again where a subset left the message out */
+  if (s->msgLen) {
+    /* msgLen's bytes, at most max, of a generator's, the seat and the
+     * message its seed, so the same bytes again where a subset left
+     * the message out */
     r = (((s->self + 1UL) * 2654435761UL ^ (s->sent + 1UL) * 40503UL)
        & 0xffffffffUL) | 1;
+    if (max > s->msgLen)
+      max = s->msgLen;
     for (len = 0; len < max; ++len) {
       r ^= r << 13 & 0xffffffffUL;
       r ^= r >> 17;
@@ -437,7 +445,7 @@ message(
     if (m->hash)
       hex(m->hash, s->hashSz);
     fprintf(stderr, ": ");
-    if (m->verdict == AC_PASS && s->longest)
+    if (m->verdict == AC_PASS && s->msgLen)
       fprintf(stderr, "%u bytes", m->len);
     else if (m->verdict == AC_PASS)
       fwrite(m->msg, 1, m->len, stderr);
@@ -755,7 +763,7 @@ main(
     par.retention |= GET32(deal + 48) << 16 << 16;
   }
   s.messages = GET32(deal + 52);
-  s.longest = GET32(deal + 56);
+  s.msgLen = GET32(deal + 56);
   lookMs = GET32(deal + 60);
   qBytes = GET32(deal + 64);
   par.self = id;
@@ -812,6 +820,14 @@ main(
   if (!(s.ring = malloc(s.ringCap)) || !(s.rbuf = malloc(s.dgMax)))
     goto memoryBefore;
   s.hashSz = acPar(s.ac)->hashSz;
+  /* the message's length dealt, within what the seats admit at the
+   * figures dealt */
+  if (s.msgLen != ~0U && s.msgLen > acPar(s.ac)->msgMax) {
+    fprintf(stderr, "seat %u: messages of %u bytes pass the %u the seats admit at the figures dealt\n", s.self,
+            s.msgLen, acPar(s.ac)->msgMax);
+    rc = KEY_MSGLEN;
+    goto done;
+  }
   /* down: what this seat binds; up: its process and its public key */
   if (!readAll(0, e, 2))
     goto linkBefore;

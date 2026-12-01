@@ -435,10 +435,6 @@
  *                    it.  With a cut of seat N-1 the
  *                    judge expects the wrap across its return, past
  *                    the cut's end and before its last fold
- *     -O o           -b 524288's refusal at the signer's high water
- *                    shown, not judged: order (a receiver not yet at
- *                    the position holds the part ahead and replays it
- *                    after the INITIAL), left for a Shadow reproducer
  *     -O q:n         every seat's hand-back queue starts at n entries,
  *                    not 64 N, so its growth runs
  *     -O k:n         every seat's kept table first grows to n entries,
@@ -1236,7 +1232,6 @@ static int                 LateBack;            /* -5: seat N-1 is back */
 static unsigned int        StrandAt;            /* -N: seat N-1's data part comes to seat 0
                                                  * from no seat before this tick, from
                                                  * seat N-1 never, under one position */
-static int                 HwOrder;             /* -O o: -b 524288's high-water refusal shown, not judged */
 static int                 LapseWord;           /* -o w: it comes once seat 0's trace says seat 1's
                                                  * word that it is owed nothing is held with the
                                                  * record of that position (": its word") */
@@ -5225,10 +5220,6 @@ main(
         ClockSet = 1;
         break;
       }
-      if (optarg[0] == 'o' && !optarg[1]) {
-        HwOrder = 1;
-        break;
-      }
       if (optarg[0] == 'i' && !optarg[1]) {
         MemMake = 1;
         break;
@@ -5858,10 +5849,6 @@ main(
    * arrival is, and its end drains the socket, not what the network holds */
   if (NScenes && reboot) {
     fprintf(stderr, "-O E is alone of -R\n");
-    return (1);
-  }
-  if (HwOrder && !(Byz & 524288)) {
-    fprintf(stderr, "-O o shows -b 524288's high-water refusal unjudged: it needs -b 524288\n");
     return (1);
   }
   if ((Byz & 524288) && (Byz != 524288 || !AC_FAULT_SLOT0(Fault) || (BzSeat != N - 1 && (BzSeat != N - 2 || BzPick || MaxByz < 2)))) {
@@ -8232,12 +8219,11 @@ deal:
         exitCode = 1;
       }
     }
-    /* -b 524288: an older sign part refused at its signer's high water;
-     * under -O o shown, not judged: order */
+    /* -b 524288: an older sign part refused at its signer's high water */
     if (Byz & 524288) {
-      printf("-b 524288: INITIALs sent as an older sign part %u, refused below the signer's high water %u%s\n",
-             wtot.byzOld, tot.offsetReplay, HwOrder ? " (shown, not judged: order)" : "");
-      if (!wtot.byzOld || (!HwOrder && !tot.offsetReplay)) {
+      printf("-b 524288: INITIALs sent as an older sign part %u, refused below the signer's high water %u\n",
+             wtot.byzOld, tot.offsetReplay);
+      if (!wtot.byzOld || !tot.offsetReplay) {
         printf("-b 524288: %s: the arm did not run, FAIL\n",
                !wtot.byzOld ? "no INITIAL sent as an older sign part" : "none refused at its signer's high water");
         exitCode = 1;
@@ -9536,19 +9522,24 @@ deal:
     else if (dropped || wRefused) {
       unsigned int lostFrg;
       unsigned int unitGot;
+      unsigned int unitSent;
 
       /* the kernel's loss on a lossless network, m = 0: each fragment
        * lost takes at most one message and at most one unit's part, so
        * what is short is short by at most the fragments lost, and what
-       * is over is over as the lossless identity allows */
+       * is over is over as the lossless identity allows, -b 524288's
+       * INITIALs sent as sign parts landing as unit parts as in the
+       * lossless branch below */
       lostFrg = egrFrg >= igrFrg ? egrFrg - igrFrg : 0;
       unitGot = tot.inDunit + tot.inXunit + tot.lossUnit + tot.routedUnit;
+      unitSent = tot.unitSent + (unitGot > tot.unitSent ? unitGot - tot.unitSent < wtot.byzOld
+                                 ? unitGot - tot.unitSent : wtot.byzOld : 0);
       printf(" (the kernel lost %u datagrams, %u fragments: messages %u short, unit parts %u short, each within them",
              dropped + wRefused, lostFrg, egrMsg > igrMsg + igrRefused + tot.loss ? egrMsg - igrMsg - igrRefused - tot.loss : 0,
-             tot.unitSent > unitGot ? tot.unitSent - unitGot : 0);
+             unitSent > unitGot ? unitSent - unitGot : 0);
       if (egrFrg < igrFrg
        || egrMsg > igrMsg + igrRefused + tot.loss + lostFrg || igrMsg + igrRefused + tot.loss > egrMsg + tot.loss + igrUnmarked
-       || tot.unitSent > unitGot + lostFrg || unitGot > tot.unitSent + tot.lossUnit + tot.routedUnit + igrUnmarked) {
+       || unitSent > unitGot + lostFrg || unitGot > unitSent + tot.lossUnit + tot.routedUnit + igrUnmarked) {
         printf(": MISMATCH");
         exitCode = 1;
       }
