@@ -942,7 +942,9 @@ main(
   unsigned char mac[MAC];
   unsigned char genesis[AC_HASH_MAX];
   unsigned char rb[4096];             /* standard input as it comes */
-  unsigned char *ib;                  /* the line being typed, msgMax bytes */
+  unsigned char *ib;                  /* the line being typed: msgMax bytes, and one
+                                       * more, a CRLF ending's CR or the byte that
+                                       * shows a line past msgMax */
   unsigned char *b;                   /* a message down the dealer's link */
   unsigned char *ibuf;                /* UDP: a datagram */
   char **list;                        /* [seat]: this seat's what it binds,
@@ -1254,7 +1256,7 @@ badKey:
   s.tickMs = acPar(s.ac)->tickMs;
   msgMax = acPar(s.ac)->msgMax;
   if (!(s.at = calloc(s.n + 1, sizeof (*s.at)))
-   || !(ib = malloc(msgMax ? msgMax : 1))
+   || !(ib = malloc(msgMax + 1))
    || (!s.tcp && (!(s.pf = malloc(3 * sizeof (*s.pf))) || !(ibuf = malloc(s.dgramMax + 1))))
    || (s.tcp && (!(s.gk = calloc(s.n, GK_LEN))
               || !(s.hk = calloc(s.n, s.hkSz = Kdf.ktsize()))
@@ -1549,12 +1551,18 @@ badKey:
       if (!rbLen && poll(&p, 1, 0) == 1) {
         if ((n = read(0, rb, sizeof (rb))) > 0)
           rbLen = n;
-        else if (!n || (errno != EINTR && errno != EAGAIN))
+        else if (!n || (errno != EINTR && errno != EAGAIN)) {
           inOpen = 0;
+          /* a last line with no LF ends at the end */
+          if (ibLen || skip) {
+            rb[0] = '\n';
+            rbLen = 1;
+          }
+        }
       }
       for (i = 0; i < rbLen; ++i) {
         if (rb[i] != '\n') {
-          if (ibLen < msgMax)
+          if (ibLen <= msgMax)
             ib[ibLen++] = rb[i];
           else
             skip = 1;
@@ -1562,7 +1570,7 @@ badKey:
         }
         if (ibLen && ib[ibLen - 1] == '\r')
           --ibLen;
-        if (skip)
+        if (skip || ibLen > msgMax)
           fprintf(stderr, "seat %u: a line past the longest message, %lu bytes: not sent\n", s.self, msgMax);
         else if (!ibLen) {
           struct acCounters c;

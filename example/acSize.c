@@ -1133,7 +1133,8 @@ main(
   unsigned int undone;
   unsigned int capped;
   unsigned int messages;
-  unsigned int bwLen;                 /* the bandwidth line's message, bytes */
+  unsigned int bwLen;                 /* the bandwidth line's message, bytes: what the
+                                       * seats of the run it is read from proposed */
   unsigned int seed;                  /* -Z: the loss's draws, its confirms' each */
   unsigned int phase;                 /* 0 measure, 1 measure again, 2 confirm, 3 the confirm under the
                                        * declared loss */
@@ -1650,6 +1651,9 @@ closed:
          MsgLen ? MsgLen : p.msgMax, MsgLen == 1 ? "" : "s");
   if (MsgLen && par.lossPct)
     printf(" (in the measures, at an answer no tick reaches, the shorter of that and what their seats admit)");
+  else if (par.lossPct)
+    printf(" (the longest the seats admit at the path's delay and no answer; under the loss each run's seats"
+           " propose the longest they admit at its own -W and answer, and no path's delay)");
   printf("\n");
   if (timed == 2)
     printf("  timed on IPv6: on the IPv4 loopback, %s failed%s%s\n", famCall[0] ? famCall[0] : "socket",
@@ -1683,7 +1687,7 @@ closed:
   firstLive = secondLive = 0;
   lWhich = lFrom = sRan = 0;
   phase = 0;
-  msgCpu = msgCount = msgPos = 0;
+  msgCpu = msgCount = msgPos = bwLen = 0;
   msgWire = cycBusy = msgRe = 0;
   msgSent = msgIn = msgDrops = nlCpu = nlCount = nlSent = nlIn = 0;
   busyLoss = lossRan = 0;
@@ -2452,6 +2456,7 @@ calledLoop:
     msgDrops = drops;
   }
   if (!phase || lossKeep) {
+    bwLen = MsgLen && MsgLen < p.msgMax ? MsgLen : p.msgMax;
     msgCpu = slowCpu;
     msgCount = slowMsgs;
     msgPos = slowPos;
@@ -3033,14 +3038,14 @@ leastDecl:
    * a figure are -v's */
   printf("this host, for this deployment:\n");
   /* first what a message of the longest the seats admit, or of -u's
-   * bytes, incompressible, costs here: the messages the slowest seat's
-   * folds carried (its own and the others', each distributed, received,
-   * exchanged and assembled) over all the CPU it spent, acUDP's system
+   * bytes, the length the run read here proposed, incompressible,
+   * costs here: the messages the slowest seat's folds carried (its own
+   * and the others', each distributed, received, exchanged and
+   * assembled) over all the CPU it spent, acUDP's system
    * calls and the protocol's own traffic among it, and every bit the
    * seat sent and took in on the wire for them, each message's share of
    * both, the larger at that rate the -W it implies; then the latency,
    * the host's answer and the last confirm's longest cycles */
-  bwLen = MsgLen ? MsgLen : p.msgMax;
   if (msgCount && msgCpu)
     printf("  bandwidth: a message of %u byte%s, incompressible, distributed, received, exchanged and assembled: this"
            " host's slowest seat processes %.2f a second over and over, %.0f message bits/s (%lu messages, its own"
