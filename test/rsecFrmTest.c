@@ -38,18 +38,19 @@
  *                agree with what was delivered
  *   the header   by hand, on a clock the test owns and across its wrap:
  *                shard pacing, the pace from Sent, the packed sum, a
- *                packing that skips another address and goes on, an
- *                exact fit, one tag at an address in flight once, a
- *                datagram held until Sent, an idle egress, a full table
- *                refused once, refusals, rsecFrmMax taken and a byte
- *                past it refused before the table, at no loss and at a
- *                loss that caps k, a lossPct of 100 refused by each
- *                Init, the parity by hand; a fragment whose m is not
- *                its k's parity refused, built by hand and by an egress
- *                of another loss; a decode, a loss and its notice, the
- *                least recently fed evicted, and under
- *                tagOwner the sender's holding the most, a padding
- *                mismatch, a duplicate, the dedup horizon, dgramMax + 1,
+ *                packing that skips another address, or one of another
+ *                length, and goes on, an exact fit, one tag at an
+ *                address in flight once, a datagram held until Sent,
+ *                an idle egress, a full table refused once, refusals,
+ *                rsecFrmMax taken and a byte past it refused before
+ *                the table, at no loss and at a loss that caps k, a
+ *                lossPct of 100 refused by each Init, the parity by
+ *                hand; a fragment whose m is not its k's parity
+ *                refused, built by hand and by an egress of another
+ *                loss; a decode, a loss and its notice, the least
+ *                recently fed evicted, and under tagOwner the sender's
+ *                holding the most, a padding mismatch, a duplicate,
+ *                the dedup horizon, dgramMax + 1,
  *                a mixed-sender datagram, what the gate does not say,
  *                the size functions; a fragment that does not parse,
  *                a padding past k, a decode refused memory, and one
@@ -1127,6 +1128,48 @@ main(
        , "address: B alone to destination 1");
     rsecFrmEgrSent(&x, 0);
     rsecFrmEgrFini(&x);
+
+    /* packing by address length: D to 255 of 'a', then A and C to the
+     * 1-byte address "a" and B between them to 16 of 'a', all due: D
+     * alone, A and C together past B, B alone.  The length byte differs
+     * first, so the compare alone would skip the others too; the length
+     * test keeps D's 256-byte compare off entries shorter than that,
+     * whose buffers it would pass (seen only under -fsanitize=address) */
+    {
+      unsigned char t[DLEN + 7 + 4 + 10];
+      unsigned int al;
+      unsigned int tl;
+      unsigned int fl;
+      unsigned int ai;
+
+      setEgr(&x, c, 4);
+      rsecFrmEgrInit(&x);
+      for (ti = 0; ti <= 3; ++ti) {
+        tl = mkMsg(t, c, 0, 0, ti ? ti : 4, 0, 10);
+        al = !ti ? 255 : ti == 2 ? 16 : 1;
+        b[0] = al;
+        memset(b + 1, 'a', al);
+        memcpy(b + 1 + al, t + DLEN, tl - DLEN);
+        check(rsecFrmEgrPut(&x, b, 1 + al + tl - DLEN, 0) == 1, "address length: Put %u to a %u-byte address", ti, al);
+      }
+      fl = c->tagSize + 5 + 10;
+      l = rsecFrmEgrGet(&x, 0, &g);
+      for (ai = 1; ai <= 255 && l > 255 && g[ai] == 'a'; ++ai)
+        ;
+      check(l == 256 + fl && g[0] == 255 && ai == 256 && g[256 + 2] == 4, "address length: D alone to the 255-byte address");
+      rsecFrmEgrSent(&x, 0);
+      l = rsecFrmEgrGet(&x, 0, &g);
+      check(l == 2 + 2 * fl && g[0] == 1 && g[1] == 'a' && g[2 + 2] == 1 && g[2 + fl + 2] == 3
+         , "address length: A and C to the 1-byte address, past B");
+      rsecFrmEgrSent(&x, 0);
+      l = rsecFrmEgrGet(&x, 0, &g);
+      for (ai = 1; ai <= 16 && l > 16 && g[ai] == 'a'; ++ai)
+        ;
+      check(l == 17 + fl && g[0] == 16 && ai == 17 && g[17 + 2] == 2, "address length: B alone to the 16-byte address");
+      rsecFrmEgrSent(&x, 0);
+      check(!rsecFrmEgrDue(&x, &due), "address length: all four Sent");
+      rsecFrmEgrFini(&x);
+    }
 
     /* an exact fit: fragments of 210 and 298 bytes fill 508; one byte
      * more and they do not */

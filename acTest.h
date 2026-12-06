@@ -246,32 +246,22 @@ struct acTest {
                                          * the kept assembly's send in hand whether or
                                          * not it has more recipients, and no pass
                                          * while it holds, the ticks counted */
-  unsigned int holdLast;                /* -O H:l: that hold taken only once the send in
-                                         * hand has no recipient left, its last message
-                                         * held alone; with nothing live and the oldest
-                                         * record's kept position beside another kept,
-                                         * no pass at that seat until holdOff */
   unsigned int holdOff;                 /* -8: the harness's end of the hold */
   unsigned int tickHeld;                /* while set, no tick: no sweep, no count; the egress and arrivals go on */
-  unsigned int replyHeld;               /* -O G: the leg replies held, until a
-                                         * leg is freed for its re-make owing
-                                         * a ready */
-  unsigned int replyGo;                 /* -O G: the hold's end */
-  unsigned int replyFreed;              /* -O G: replies owed, a seat a leg, by legs
-                                         * so freed */
-  unsigned int replyReady;              /* -O G: of those, a ready among them */
   unsigned int letGoHeld;               /* -O L: while set, no agreement at its count is
                                          * let go where another seat's recover leg has a
                                          * machine: arrivals meet it past its count and before its
                                          * let-go, as one landing between a pass's last
                                          * sweep and the work after it does */
   unsigned int letGoWaits;              /* -O L: let-gos so deferred, one a work entry */
+  unsigned int frmFull;                 /* -O F: while set, the framer full, as a burst
+                                         * on the seat's uplink leaves it: no Put asked,
+                                         * the message held for a later one */
+  unsigned int frmHeld;                 /* -O F: Puts so not asked */
   unsigned int holding;                 /* -8: the framer held so now */
   unsigned int heldGone;                /* -8: sends in hand dropped, their record let go */
   unsigned int keptInHand;              /* -O H: a kept position its send in hand alone
                                          * kept from being let go, between passes */
-  unsigned int keptInHeld;              /* -O H:l: of those, its held message alone, no
-                                         * send in hand */
   unsigned int dealtAt;                 /* -f 11, 12, 13, 15, 16: the instance it was dealt at */
   unsigned int dealt;                   /* -f 7, 8, 10, 11, 12, 13, 14, 15, 16: the fault's
                                          * second signature was made and dealt */
@@ -299,12 +289,6 @@ struct acTest {
                                          * agreement let go: the count final */
   unsigned int rcvAgainHeld;            /* of those, at a position folded with its
                                          * agreement at its count and not let go */
-  unsigned int rowsHeld;                /* -O D: while set, an instance owing agreement
-                                         * rows alone is passed over in the pick of what
-                                         * is owed until its agreement abandons (the
-                                         * sweeps' re-sends and the replies go on) */
-  unsigned int stoppedOwn;              /* of the rows counted stopped at a position
-                                         * unfolded, this seat's own */
   unsigned int recDataNone;             /* data parts asked of a record that holds their
                                          * member as a noop or rotation, with none */
   unsigned int legUnderOther;           /* a unit's copy at a recover leg fed its INITIAL
@@ -340,8 +324,29 @@ struct acTest {
   unsigned int qGrown;                  /* the hand-back queue grown, in any run (-O q:n's judge) */
   unsigned int keptGrown;               /* the kept table grown past its first room, in any
                                          * run (-O k:n's judge) */
+  unsigned int keptGrownLeave;          /* of those, at a leaving (its assembly kept
+                                         * with its record), not at a late arrival
+                                         * building a record's kept instance */
+  unsigned int dataBeside;              /* a data part refused beside a rotation's or a
+                                         * noop's sign part held, before its proof */
+  unsigned int unlikeHeld[2][2];        /* a data part where one unlike it is held,
+                                         * before its proof: [0] a value broadcast's
+                                         * (X's recover leg of its own value too), [1]
+                                         * an exchange's; [][0] its length differs,
+                                         * [][1] its bytes */
   unsigned int replySkipped;            /* a leg's reply owed when the leg is at its
                                          * count, passed over at the egress */
+  unsigned int remakeInHand;            /* a recover leg's machine freed to be made
+                                         * again while a send stands in hand */
+  unsigned int letGoStep;               /* a pass's agreement step ended, or its next
+                                         * sweep not asked, where its agreement was let
+                                         * go inside the pass */
+  unsigned int letGoHand;               /* an agreement let go at its count (not the
+                                         * ceiling) with a send of it in hand or its
+                                         * message held for the framer: the rest goes
+                                         * unsaid, a quiet seat's too */
+  unsigned int letGoOwed;               /* first sends and replies owed, each kind a
+                                         * send, cleared at their agreement's let-go */
   unsigned char rcvAgainFrom[AC_SEATS / 8]; /* rcvAgain's initiators, a bit a seat */
 };
 

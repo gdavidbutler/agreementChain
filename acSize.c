@@ -19,7 +19,7 @@
  */
 
 /*
- * example/acSize.c - what one host considered for an N, t deployment
+ * acSize.c - what one host considered for an N, t deployment
  * adds to it, as the line of parameters that deployment declares.
  *
  * A sizing, not a test of a deployment: acSize measures how this host's

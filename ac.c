@@ -950,9 +950,10 @@ typedef char acPskSized[PSK_SIZE == AC_PSK ? 1 : -1];  /* the header's number is
   ? RM_LEAVES + (N - 1) * (shardLen) : MVAL_LEN + 2 * PfSz + (shardLen))
 
 /* the chain ended here, its last link gone from the live window an
- * abandon of the exchange legs' sweeps ago: nothing new starts.  What
- * carries a seat behind to the end is its rows naming a record, and a
- * seat behind at its exchange says them at the legs' cadence */
+ * abandon of the exchange legs' sweeps ago: no row starts a recover leg
+ * of this seat's.  What carries a seat behind to the end is its rows
+ * naming a record, and a seat behind at its exchange says them at the
+ * legs' cadence */
 #define END_SHUT(V)  ((V)->lastLink && (V)->lastGone && (V)->legTicks - (V)->lastGone >= Abandon)
 #define MlsPlug      (V->mlsPlug)
 #define SssPlug      (V->sssPlug)
@@ -2039,19 +2040,6 @@ instFree(
  * let go under one owed */
 #define TESTDESCHELD(V) ((V)->test && (V)->test->descHeld && (V)->c.descAlone >= (V)->test->descHeld \
                          && !(V)->test->descGone)
-/* -O G: the leg replies held until a leg is freed for its re-make
- * owing a ready, which its fresh machine cannot hold; o a seat's two
- * bits of the leg, r the ready's, the high one */
-#define TESTREPLYHELD(V) ((V)->test && (V)->test->replyHeld && !(V)->test->replyGo)
-#define TESTREPLYFREED(V, o, r) do { \
-  if ((V)->test && (V)->test->replyHeld && (o)) { \
-    ++(V)->test->replyFreed; \
-    if (r) { \
-      ++(V)->test->replyReady; \
-      (V)->test->replyGo = 1; \
-    } \
-  } \
-} while (0)
 /* the harness's memory refusing X's search at one allocation, until the
  * position's end keeps X, or ever */
 #define TESTREFUSE(V, x, s, at) ((V)->test && (V)->test->refuse == (x) + 1 && (V)->test->refuseAt == (at) \
@@ -2075,8 +2063,6 @@ instFree(
 #define TESTFAULT(V) 0
 #define TESTBOOK(V, I) 0
 #define TESTDESCHELD(V) 0
-#define TESTREPLYHELD(V) 0
-#define TESTREPLYFREED(V, o, r) ((void)0)
 #define TESTREFUSE(V, x, s, at) 0
 #define TESTCALL(V, p, k, f, e) (e)
 #define TESTALLOC(V, p, k, e) (e)
@@ -4505,6 +4491,7 @@ proposed:
    * pass in hand, or when -z releases it.
    */
 ownBroadcast:
+  TESTASSERT(!I->acsAbandoned || I->ceiling);  /* the let-go clears ownDue and lagUntil */
   I->dist[V->self].fedBeside = 1;
   I->launched = 1;
   launchStep = 0;
@@ -4616,21 +4603,9 @@ ownBroadcastLagDone:
     /* a pass: every live instance in turn, oldest first, then the
      * machines records run; a position launched under a tick before is
      * passed over, nothing it said yet due again */
-#ifdef AC_TEST
-    /* -O H:l, at -8's seat: while nothing is live and a kept position
-     * whose record is the retention's oldest stands beside another kept,
-     * no pass until the harness ends the hold, so what that position says
-     * comes from the work between passes */
-    wi = V->nKept;
-    if (V->test && V->test->holdKept && V->test->holdLast && !V->test->holdOff && !V->nLive && V->nKept > 1)
-      for (wi = 0; wi < V->nKept && !(V->kept[wi]->rx && V->kept[wi]->rx->kept == V->kept[wi]
-                                       && V->kept[wi]->rx->anchor == V->recTail); ++wi)
-        ;
-#endif
     if (V->nLive + V->nKept
 #ifdef AC_TEST
      && !(V->test && V->test->holdIdle && V->test->holding)  /* -O H: no pass while -8 holds */
-     && wi == V->nKept                                     /* -O H:l: none while so kept */
 #endif
     ) {
       V->swPhase = SW_ACS;
@@ -4834,13 +4809,12 @@ drain:
         rx = 0;
         if ((tn = tLow(&V->recName, &kn)) && !tCmp(&V->recName, &kn, tn))
           rx = tn->own;
-        /* the chain ended here, its last link gone from the live window
-         * an abandon ago: nothing new starts -- no recover leg,
-         * whatever a row names, and no row held for a position no seat
-         * launches -- so no seat keeps another alive; a record's
-         * machines already running go on to their count or an abandon
-         * past a late unit's last new part.  Until then a
-         * row naming the last link's record, as any record's, starts
+        /* the chain ended here, its last link gone from the live window an
+         * abandon ago: no row starts a recover leg of this seat's, whatever
+         * it names, and no row is held for a position no seat launches, so
+         * no seat keeps another alive.  A record's machines go on to their
+         * count or an abandon past a late unit's last new part.  Until then
+         * a row naming the last link's record, as any record's, starts
          * recover legs: what carries a seat behind to the end */
         if (END_SHUT(V) && (!rx || !rx->kept)) {
           ++V->c.endRefused;
@@ -5039,8 +5013,8 @@ drain:
             k->loaded = 1;
           }
           I = k;
-          /* past the end's abandon a record's machines run on to their
-           * count and none starts again, whatever a row names */
+          /* past the end's abandon no row starts a recover leg of this
+           * seat's */
           if (evCls != AC_CLS_RCV && !END_SHUT(V) && !past) {
             for (i = 0; i < N; ++i)
               if (ROUT(I, i, evFrom).f && !(bracha87Fig1State(ROUT(I, i, evFrom).f) & BRACHA87_F1_ABANDONED))
@@ -5261,11 +5235,13 @@ arrivalDone:
       g = &ROUT(I, i, evFrom);
       if (g->f) {
         TESTASSERT(!g->owed && !(V->eActive && V->eGate && V->eG == g));
+#ifdef AC_TEST
+        if (V->test && V->eActive)
+          ++V->test->remakeInHand;
+#endif
         /* the replies it owed go with it, as the keep's do: a fresh
          * machine holds no echo or ready to reply with */
         for (lgBit = 2 * (g - I->leg), lgTo = 0; lgTo < N; ++lgTo) {
-          TESTREPLYFREED(V, I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (3 << (lgBit & 7)),
-                         I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (2 << (lgBit & 7)));
           I->rDueG[lgTo] -= !!(I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (1 << (lgBit & 7)))
                           + !!(I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (2 << (lgBit & 7)));
           I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] &= ~(3 << (lgBit & 7));
@@ -6631,11 +6607,8 @@ recCopyRoomDone:
 #ifdef AC_TEST
         /* -O H: one the send in hand alone keeps */
         if (V->test && i == N && V->swPhase == SW_IDLE
-         && (I->gone || (I->legGone >= I->legCnt && !(I->lateAt && V->ticks - I->lateAt < Abandon)))) {
+         && (I->gone || (I->legGone >= I->legCnt && !(I->lateAt && V->ticks - I->lateAt < Abandon))))
           ++V->test->keptInHand;
-          if (!(V->eActive && V->eI == I))
-            ++V->test->keptInHeld;
-        }
 #endif
         ++wi;
         continue;
@@ -6779,9 +6752,11 @@ recCopyRoomDone:
             }
             V->kept = grown;
 #ifdef AC_TEST
-            /* -O k:n: a growth past the first room */
-            if (V->test && V->keptCap)
+            /* -O k:n: a growth past the first room, here at a leaving */
+            if (V->test && V->keptCap) {
               ++V->test->keptGrown;
+              ++V->test->keptGrownLeave;
+            }
 #endif
             V->keptCap = V->keptCap ? 2 * V->keptCap : KEPT_FIRST(V);
           }
@@ -7011,7 +6986,9 @@ leaveMem:
     /* an agreement with its subset had, its own SUBSET or one
      * DISCOVERed, is let go at the abandon count, the sweeps of memory
      * the deployment holds it for: after that it records and sends
-     * nothing, as at a library abandon.  Before its subset it is never
+     * nothing and the library is not asked again, as at a library
+     * abandon; unlike there, what the library returned before and this
+     * seat has not yet said goes unsaid too.  Before its subset it is never
      * let go: a seat alone from the deal on, or cut off, keeps
      * re-sending the same rows under the same tag, and a seat that has
      * folded past the position sees that name as a past link and starts
@@ -7032,23 +7009,52 @@ leaveMem:
         }
 #endif
         I->acsAbandoned = 1;
+        /* and what it owed unsaid goes with it, its first sends and its
+         * replies, and a message of it the talk left held for the
+         * framer: a send in hand of it goes at the talk's head, a pass's
+         * step of it at the step's (no abandon count is given the
+         * library, so its calls' sends, made before, are this seat's to
+         * drop).  Its own value broadcast still waiting (a subset
+         * DISCOVERed first) is for no member: it goes to the library no
+         * more, and where the position is unfolded the value is said by
+         * a leg alone, below; folded, it is for no member, as at its own
+         * SUBSET */
+#ifdef AC_TEST
+        if (V->test) {
+          for (j = 0; j < N * N * (Rounds + 1); ++j)
+            V->test->letGoOwed += (I->oAcs[j] & 1) + (I->oAcs[j] >> 1 & 1) + (I->oAcs[j] >> 2 & 1);
+          for (j = 0; j < N; ++j)
+            V->test->letGoOwed += I->rDueA[j];
+          V->test->letGoHand += !V->eGate && ((V->eActive && V->eI == I) || (V->held && V->heldI == I));
+        }
+#endif
+        memset(I->oAcs, 0, N * N * (Rounds + 1) * sizeof (*I->oAcs));
+        I->aOwed = 0;
+        memset(I->rAcs, 0, N * RACS_ROW);
+        memset(I->rDueA, 0, N * sizeof (*I->rDueA));
+        if (V->held && V->heldI == I && !V->eGate) {
+          V->held = 0;
+          V->heldUnit = 0;
+        }
+        I->ownDue = 0;
+        I->lagUntil = 0;
         trace(V, I->num, "ACS seat let go at its count, the subset %s", I->acsSubset ? "its own" : "DISCOVERed");
       }
     }
-    /* a position unfolded here an abandon on -- the fold still lacks a
-     * member's sign part, or the subset -- may be silence to every other
-     * seat: an agreement let go or stopped at the round ceiling says
-     * nothing, as the ABAP README says of an abandon, and one still running
-     * has no re-send left once every seat has heard its words.  This seat
-     * still has the position to fold and its own value to say there, the
-     * row that starts the others' recover legs toward it where their
-     * machines are gone: it starts a bracha87Fig1 alone for its own value
-     * broadcast, the same (initial, v) under the same tag with the same
-     * unit beside it, an initiator's every message being of its one v, at
-     * that count; at that count, the link still unfolded, it starts one
-     * again.  A subset had before its own broadcast went leaves that value
-     * for no member, and it is still this seat's to say.  The agreement is
-     * not tried again, subset or none, since one started again could say
+    /* a position unfolded here an abandon on, or whose agreement the round
+     * ceiling abandoned -- the fold still lacks a member's sign part, or
+     * the subset -- may be silence to every other seat: an agreement let go
+     * or abandoned says nothing, as the ABAP README says of an abandon, and
+     * one still running may have no re-send left.  This seat still has the
+     * position to fold and its own value to say there, the row that starts
+     * the others' recover legs toward it where their machines are gone: it
+     * starts a bracha87Fig1 alone for its own value broadcast, the same
+     * (initial, v) under the same tag with the same unit beside it, an
+     * initiator's every message being of its one v.  At that machine's
+     * abandon count, the link still unfolded, it starts one again.  A
+     * subset had before its own broadcast went leaves that value for no
+     * member, and it is still this seat's to say.  The agreement is not
+     * tried again, subset or none, since one started again could say
      * something else under the same tag: what the fold lacks comes by
      * recovery, a member's sign part, or a subset DISCOVERed from seats
      * that folded the position */
@@ -7068,8 +7074,6 @@ ownAlone:
         /* the replies it owed go with it, as the keep's do: a fresh
          * machine holds no echo or ready to reply with */
         for (lgBit = 2 * (g - I->leg), lgTo = 0; lgTo < N; ++lgTo) {
-          TESTREPLYFREED(V, I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (3 << (lgBit & 7)),
-                         I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (2 << (lgBit & 7)));
           I->rDueG[lgTo] -= !!(I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (1 << (lgBit & 7)))
                           + !!(I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (2 << (lgBit & 7)));
           I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] &= ~(3 << (lgBit & 7));
@@ -7212,6 +7216,12 @@ launchNone:
         if (V->test)
           ++V->test->heldGone;
 #endif
+        continue;
+      }
+      if (V->eActive && !V->eGate && V->eI->acsAbandoned && !V->eI->ceiling) {
+        V->eActive = 0;                   /* its agreement let go mid-send,
+                                           * at the work the talk yields
+                                           * to: it says nothing after */
         continue;
       }
       if (V->eActive) {
@@ -7539,16 +7549,19 @@ keyWalkTalkDone:
         V->eI = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
         if (V->eI->gone)
           continue;
-        while (V->eI->rDueG[V->fl] && !TESTREPLYHELD(V)) {
+        while (V->eI->rDueG[V->fl]) {
           rr = V->eI->rLeg + V->fl * RLEG_ROW;
           for (sx = 0; !(rr[sx >> 3] & (1 << (sx & 7)));)
             sx += !(sx & 7) && !rr[sx >> 3] ? 8 : 1;
           rr[sx >> 3] &= ~(1 << (sx & 7));
           --V->eI->rDueG[V->fl];
           V->eG = &V->eI->leg[sx >> 1];
-          if (!V->eG->f || (bracha87Fig1State(V->eG->f) & BRACHA87_F1_ABANDONED)) {
+          /* owed only by runF1, of its machine: a leg's free clears its
+           * bits, an instance's takes the row with it */
+          TESTASSERT(V->eG->f);
+          if (bracha87Fig1State(V->eG->f) & BRACHA87_F1_ABANDONED) {
 #ifdef AC_TEST
-            if (V->test && V->eG->f)
+            if (V->test)
               ++V->test->replySkipped;
 #endif
             continue;
@@ -7562,11 +7575,6 @@ keyWalkTalkDone:
         if (!V->eI->rDueA[V->fl])
           continue;
         TESTASSERT(wi < V->nLive);      /* the keep clears its ACS replies and has no ACS */
-        if (V->eI->acsAbandoned) {
-          memset(V->eI->rAcs + V->fl * RACS_ROW, 0, RACS_ROW);
-          V->eI->rDueA[V->fl] = 0;
-          continue;
-        }
         /* the row read from its first round, a byte at a time past the
          * empty ones: the rounds in hand come first, and a scan reaches
          * far only for a stop owed nothing nearer */
@@ -7602,12 +7610,7 @@ ownStop:
        * that owes: the oldest first */
       for (sx = 0; sx < V->nLive + V->nKept; ++sx) {
         V->eI = sx < V->nLive ? V->live[sx] : V->kept[sx - V->nLive];
-        if ((V->eI->gOwed || V->eI->aOwed) && !V->eI->gone
-#ifdef AC_TEST
-         /* -O D: its agreement rows alone owed, passed over until it abandons */
-         && !(V->test && V->test->rowsHeld && !V->eI->gOwed && !V->eI->acsAbandoned)
-#endif
-           )
+        if ((V->eI->gOwed || V->eI->aOwed) && !V->eI->gone)
           break;
       }
       if (sx < V->nLive + V->nKept && V->eI->gOwed) {
@@ -7654,6 +7657,7 @@ legNamed:
             V->eI->aScan = 0;
         sx = V->eI->aScan;
 acsNamed:
+        TESTASSERT(!V->eI->acsAbandoned || V->eI->ceiling);  /* the let-go clears what it owed */
         V->eX = sx / (N * (Rounds + 1));
         V->eS = sx / (Rounds + 1) % N;
         V->eK = sx % (Rounds + 1);
@@ -7677,9 +7681,27 @@ acsNamed:
       }
       if (V->swPhase == SW_ACS) {
         V->eI = V->sIx < V->nLive ? V->live[V->sIx] : V->kept[V->sIx - V->nLive];
+        /* an agreement let go inside this pass, at the work the talk
+         * yields to between its steps or its step's sends (an arrival, or
+         * its subset had past the count), takes no more of the pass's
+         * step: the step's sends not yet loaded go, and no sweep is asked
+         * again, the let-go being where this seat stops calling the
+         * library (no abandon count is given it).  At the round ceiling
+         * the library abandoned itself: every action it returned is run,
+         * the call returning the abandon's too, as the ABAP README says,
+         * and it returns nothing after */
+        if (V->eI->acsAbandoned && !V->eI->ceiling && (V->sA < V->sN || V->sMore)) {
+#ifdef AC_TEST
+          if (V->test)
+            ++V->test->letGoStep;
+#endif
+          V->sA = V->sN;
+          V->sMore = 0;
+        }
         if (V->sA < V->sN) {
           /* the step's next send */
           if (V->sActs[V->sA].act <= BKR94ACS_SEND_READY) {
+            TESTASSERT(!V->eI->acsAbandoned || V->eI->ceiling);  /* the head above */
             V->eX = V->sActs[V->sA].ba;
             V->eS = V->sActs[V->sA].q;
             V->eK = V->sActs[V->sA].k;
@@ -7712,6 +7734,7 @@ acsNamed:
           V->sN = V->sA = 0;
           continue;
         }
+        TESTASSERT(!V->eI->acsAbandoned || V->eI->ceiling);  /* no sweep asked past its let-go: the head above */
         V->sMore = bkr94acsSweep(V->eI->a, V->sActs, &V->sN);
         V->sA = 0;
         /* who the step's READY and ECHO re-sends go to, read before the
@@ -7925,21 +7948,26 @@ ownBroadcastTalkDone:
    */
 heldPut:
 #ifdef AC_TEST
+  /* -O F: the framer full, as a burst on the seat's uplink leaves it */
+  if (V->test && V->test->frmFull) {
+    ++V->test->frmHeld;
+    goto heldPutKept;
+  }
   /* -8: the framer full while the send in hand is a kept assembly's whose
    * record is the retention's oldest, another kept beside it; -O H, and
    * between passes the kept assembly's send whether or not it has more
-   * recipients; -O H:l, only between passes with no send in hand, its
-   * last message held alone */
+   * recipients */
   if (V->test && V->test->holdKept) {
     if ((V->test->holding = !V->test->holdOff
-                            && ((V->eActive && V->heldI == V->eI && !V->test->holdLast)
+                            && ((V->eActive && V->heldI == V->eI)
                              || (V->test->holdIdle && V->swPhase == SW_IDLE && V->heldI && V->heldI->rx
-                                 && V->heldI->rx->kept == V->heldI && !(V->test->holdLast && V->eActive)))
+                                 && V->heldI->rx->kept == V->heldI))
                             && V->heldI && V->heldI->rx
                             && V->heldI->rx->anchor == V->recTail && V->nKept > 1))
       goto heldPutKept;
   }
 #endif
+  TESTASSERT(!V->heldI || V->eGate || !V->heldI->acsAbandoned || V->heldI->ceiling);  /* the let-go drops it */
   if ((pr = TESTCALL(V, AC_MEM_PUT, 0, -1, rsecFrmEgrPut(&V->egr, V->obuf, V->held, us)))) {
     TESTASSERT(pr != 2);                /* emit asked: none unsent, nor taken again */
     if (pr < 0)
@@ -8046,11 +8074,8 @@ rowGateAlone:
         if (evFrom != V->self)
           ++SEATC(V, evFrom).stopped;
 #ifdef AC_TEST
-        if (V->test) {
+        if (V->test)
           ++V->test->stoppedUnfolded;
-          if (evFrom == V->self)
-            ++V->test->stoppedOwn;
-        }
 #endif
       }
       goto dispatchReturn;
@@ -8158,11 +8183,13 @@ rowGateDist:
         ++V->test->rcvAgainLive;
 #endif
       TESTASSERT(!g->owed && !(V->eActive && V->eGate && V->eG == g));
+#ifdef AC_TEST
+      if (V->test && V->eActive)
+        ++V->test->remakeInHand;
+#endif
       /* the replies it owed go with it, as the keep's do: a fresh
        * machine holds no echo or ready to reply with */
       for (lgBit = 2 * (g - I->leg), lgTo = 0; lgTo < N; ++lgTo) {
-        TESTREPLYFREED(V, I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (3 << (lgBit & 7)),
-                       I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (2 << (lgBit & 7)));
         I->rDueG[lgTo] -= !!(I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (1 << (lgBit & 7)))
                         + !!(I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] & (2 << (lgBit & 7)));
         I->rLeg[lgTo * RLEG_ROW + (lgBit >> 3)] &= ~(3 << (lgBit & 7));
@@ -8438,6 +8465,10 @@ unitIn:
        || (heldApex && (uDist ? d->kind : e->kind))) {
         ++V->c.unitBad[AC_UNIT_LEN];
         ++SEATC(V, evFrom).unitBad[AC_UNIT_LEN];
+#ifdef AC_TEST
+        if (V->test && evLen >= 1)
+          ++V->test->dataBeside;
+#endif
         trace(V, I->num, "shard of %u%s refused: %s", evX, fromS,
               evLen < 1 ? "length" : "none rides beside a rotation or a noop");
         goto dispatchReturn;
@@ -8476,6 +8507,12 @@ unitIn:
       if (uDist ? d->held && d->shardLen == evLen && !memcmp(d->shard, pl, evLen)
                            : e->held && e->shardLen == evLen && !memcmp(EX_SHARD(e), pl, evLen))
         goto dupPart;
+#ifdef AC_TEST
+      /* a data part unlike the one held, by its class and whether its
+       * length or its bytes differ */
+      if (V->test && (uDist ? d->held : e->held))
+        ++V->test->unlikeHeld[!uDist][(uDist ? d->shardLen : e->shardLen) == evLen];
+#endif
       if (!AUTHED())
         goto dispatchReturn;
       sh = pl;
@@ -9303,13 +9340,15 @@ runAcs:
       continue;
     case BKR94ACS_ABANDON:
       /* given no count, the library abandons only at the round ceiling,
-       * an agreement undecided past it */
+       * an agreement undecided past it, so never after its SUBSET, which
+       * needs every BA decided (ABAP's test_acsShadow checks both) */
+      TESTASSERT(!I->acsSubset);
       I->acsAbandoned = 1;
       I->ceiling = 1;
       if (!I->haveSubset)
         ++V->c.noSubset;
       trace(V, I->num, "ACS seat abandoned at the round ceiling%s",
-            I->acsSubset ? "" : I->haveSubset ? " without its SUBSET, the subset DISCOVERed" : " without a subset");
+            I->haveSubset ? " without its SUBSET, the subset DISCOVERed" : " without a subset");
       continue;
     case BKR94ACS_REPLY_ECHO:
     case BKR94ACS_REPLY_READY:
@@ -10863,10 +10902,10 @@ acWork(
       w = due;
   }
 #ifdef AC_TEST
-  /* -8: the framer held full, its datagrams due though none is in it: the
-   * send in hand is tried again at the tick, as a full framer's would be
-   * once it sent one */
-  if (w == ~0UL && V->test && V->test->holding)
+  /* -8, -O F: the framer held full, its datagrams due though none is in
+   * it: the message held is tried again at the tick, as a full framer's
+   * would be once it sent one */
+  if (w == ~0UL && V->test && (V->test->holding || (V->test->frmFull && V->held)))
     w = (unsigned long)TickMs * 1000;
 #endif
   if (w == ~0UL)

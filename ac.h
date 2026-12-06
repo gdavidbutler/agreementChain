@@ -993,23 +993,24 @@ long acWork(struct ac *, unsigned long nowUs);
  * holds at least n - 2t correct members carrying it, more than t, and
  * the chain ends.  Nothing launches after the last link.  The seat then
  * runs its end: once that link has left the live window, every member
- * of it reported here, its record carries a seat behind for one abandon
- * more, then nothing new starts, and once every record's machines are
- * let go the seat is quiet of its own accord: acWork returns -1 once
- * the framer is empty.  That quiet is the end its caller said, and to
- * the other seats a silence, one of t, as the caller's stop is: no seat
- * can know that no other still re-sends to it.  A member whose message
- * this seat cannot yet have holds the end as it holds a launch: slow,
- * never stopped.  The last link, the final hash, is a next chain's
- * genesis where more than t seats report it alike, a correct seat's;
- * that chain is dealt afresh, since no seat's identity outlives its
- * process and a message is authenticated by its pair secret alone:
- * under the old secrets what this chain put on the wire, replayed or
- * from a seat still in it, would be a seat's word in the next.  The
- * caller's stop (acQuiet) is local: nothing more is said -- no pass,
- * no re-send, no launch -- and what the framer holds goes at its pace;
- * to the other seats it is a silence, one of t.  Either may be called
- * from a callback.
+ * of it reported or kept here, its record carries a seat behind for one
+ * abandon more.  Then no row starts a recover leg of this seat's, and
+ * once every record's machines are let go the seat is quiet of its own
+ * accord: acWork returns -1 once the framer is empty.  That quiet
+ * follows the chain's end whether or not this seat's caller called
+ * acEnd.  To the other seats it is a silence, paid out of t, as the
+ * caller's stop is: no seat can know that no other still re-sends to
+ * it.  A member whose message this seat cannot yet have holds the end
+ * as it holds a launch: slow, never stopped.  The last link, the final
+ * hash, is a next chain's genesis where more than t seats report it
+ * alike, a correct seat's; that chain is dealt afresh, since no seat's
+ * identity outlives its process and a message is authenticated by its
+ * pair secret alone: under the old secrets what this chain put on the
+ * wire, replayed or from a seat still in it, would be a seat's word in
+ * the next.  The caller's stop (acQuiet) is local: nothing more is
+ * said -- no pass, no re-send, no launch -- and what the framer holds
+ * goes at its pace; to the other seats it is a silence, paid out of t.
+ * Either may be called from a callback.
  */
 void acEnd(struct ac *);
 void acQuiet(struct ac *);
