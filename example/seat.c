@@ -90,7 +90,10 @@
  * goes on a command line, where any user of the host could read it;
  * the line may be the key alone or the dealer's whole line for it,
  * "seat N: N-hex".  A seat dials once: where the dealer closes its
- * hello, it says so, and the person starts it again.
+ * hello, it says so, and the person starts it again.  Its ready carries
+ * no word of its own, and the go's words, every seat's, it checks for
+ * their shape alone: the chat starts from nothing, so there is nothing
+ * of another seat's to judge.
  * After the go the seat closes the link and needs the dealer no more.
  *
  * Between the seats the transport is the dealer's to say, UDP or TCP,
@@ -147,7 +150,7 @@ static const struct acHash Kdf = {
 #define USEC(ts) ((unsigned long)(ts).tv_sec * 1000000UL + (ts).tv_nsec / 1000)
 
 /* the dealer's link: dealer.c's head */
-#define LINK_MARK  0x61634331UL
+#define LINK_MARK  0x61634332UL
 #define DEAL_WORDS 14
 #define LIST_MAX   65535
 #define KEY_LEN    32
@@ -1498,9 +1501,11 @@ badKey:
    * dealer's link is done */
   if (!sealUp(&dl, (const unsigned char *)"r", 1))
     goto linkLost;
-  if (!sealDown(&dl, 1, &b, &bl, &why))
+  if (!sealDown(&dl, 1 + s.n * (2 + (unsigned long)LIST_MAX), &b, &bl, &why))
     goto sealLost;
-  if (bl != 1 || *b != 'g') {
+  for (us = 1, k = 0; k < s.n && us + 2 <= bl; ++k)
+    us += 2 + ((unsigned long)b[us] << 8 | b[us + 1]);
+  if (!bl || *b != 'g' || k < s.n || us != bl) {
     fprintf(stderr, "seat %u: the dealer sent no go\n", s.self);
     goto done;
   }

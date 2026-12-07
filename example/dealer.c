@@ -38,6 +38,13 @@
  *
  * The dealer is the application at its transitions and nothing else:
  * it admits, deals and gives the go, and is on no path a message takes.
+ * What an application must check across its seats before any runs, the
+ * state each starts from, rides the go: each seat's ready carries a word
+ * of its application's, any bytes, the chat's none, and the go carries
+ * every seat's word in seat order, the same bytes to every seat.  The
+ * dealer reads none of them, so every seat judges the same words by its
+ * application's own rule, and a judgment every seat makes alike, to run
+ * or not, is made before any runs.
  * It waits on counts alone, every seat's proved key and then every
  * seat's ready, never a clock: a seat that never dials holds the deal,
  * as n fixed for a chain says it must, and the operator's interrupt is
@@ -87,11 +94,13 @@
  *   down  every other seat's entry: its number, a byte, the pair's
  *         secret, its public key, and where this seat reaches it, a
  *         2-byte length and the text; then the genesis
- *   up    an r byte, every socket bound; or a cause byte
- *   down  a g byte, the go
+ *   up    an r byte and the seat's word, the rest of the message, at
+ *         most 65535 bytes, every socket bound; or a cause byte
+ *   down  a g byte and every seat's word in seat order, each a 2-byte
+ *         length and its bytes: the go
  *
  * Then the dealer closes its side, reads each link to its end, and
- * exits; the chain runs without it.  The transport between the seats
+ * exits; the seats go on without it.  The transport between the seats
  * is the dealer's to say, dealt like the datagram, since every seat
  * must speak the same one and a seat is started with nothing.
  *
@@ -183,10 +192,10 @@ static const struct acHash Kdf = {
 #define DGRAM_UDP  1232
 #define DGRAM_TCP  4096
 
-/* the link's mark, "acC1": the first word each way, so a dealer and a
+/* the link's mark, "acC2": the first word each way, so a dealer and a
  * seat of different builds each name the other's; changed with any
  * change to what the link carries */
-#define LINK_MARK  0x61634331UL
+#define LINK_MARK  0x61634332UL
 #define DEAL_WORDS 14
 #define LIST_MAX   65535
 /* a seat's key, the bytes the dealer prints for it */
@@ -396,6 +405,9 @@ main(
   unsigned char *hk;                  /* [seat] x ktsize: the proofs' keyed HMACs */
   unsigned char *mesh;                /* each unordered pair's secret at (i * n + k) * AC_PSK and (k * n + i) */
   unsigned char *pubs;                /* [seat] x hashSz */
+  unsigned char *words;               /* g, then [length][word] as each ready came; the go in seat order */
+  unsigned long wordsLen;             /* its bytes, the words in so far */
+  unsigned long *wordAt;              /* [seat]: where its word starts in words */
   unsigned int *at;                   /* [seat]: its connection, or nc for none */
   char **bindL;                       /* [seat]: what it binds */
   char **reachL;                      /* [from * n + to]: where seat from reaches seat to */
@@ -519,7 +531,9 @@ main(
   missed = 0;
   cs = 0;
   pf = 0;
-  keys = gk = hk = mesh = pubs = 0;
+  keys = gk = hk = mesh = pubs = words = 0;
+  wordAt = 0;
+  wordsLen = 0;
   at = 0;
   bindL = reachL = 0;
   cfg = 0;
@@ -531,6 +545,7 @@ main(
    || !(hk = malloc(n * hkSz))
    || !(mesh = calloc((unsigned long)n * n, AC_PSK))
    || !(pubs = malloc(n * par.hashSz))
+   || !(wordAt = calloc(n, sizeof (*wordAt)))
    || !(at = malloc(n * sizeof (*at)))
    || !(bindL = calloc(n, sizeof (*bindL)))
    || !(reachL = calloc((unsigned long)n * n, sizeof (*reachL)))) {
@@ -790,9 +805,9 @@ badLine:
     nc = k;
     if (gone == n) {
       if (missed)
-        printf("dealer: the go given to %u of %u seats; the chain runs on its own\n", n - missed, n);
+        printf("dealer: the go given to %u of %u seats; the dealer's part is done\n", n - missed, n);
       else
-        printf("dealer: the go given to every seat; the chain runs on its own\n");
+        printf("dealer: the go given to every seat; the dealer's part is done\n");
       rc = missed != 0;
       goto done;
     }
@@ -941,7 +956,7 @@ badLine:
         if (c->inLen < 4)
           break;
         fl = GET32(c->in);
-        if (fl < 1 || fl > 1 + AC_HASH_MAX) {
+        if (fl < 1 || fl > 1 + (c->state == C_READY ? LIST_MAX : AC_HASH_MAX)) {
           printf("dealer: seat %u sent a message no seat sends: closed\n", c->seat);
           goto close;
         }
@@ -975,6 +990,18 @@ badLine:
                    *p < sizeof (Cause) / sizeof (Cause[0]) ? Cause[*p] : "a cause this dealer does not name");
             goto done;
           }
+          /* its word, kept for the go: g, then each seat's in seat order */
+          if (!(v = realloc(words, (wordsLen ? wordsLen : 1) + 2 + (fl - 1)))) {
+            fprintf(stderr, "allocation failed\n");
+            goto done;
+          }
+          words = v;
+          if (!wordsLen)
+            words[wordsLen++] = 'g';
+          wordAt[c->seat] = wordsLen;
+          PUT16(words + wordsLen, fl - 1);
+          memcpy(words + wordsLen + 2, p + 1, fl - 1);
+          wordsLen += 2 + (fl - 1);
           c->state = C_GO;
           ++ready;
           break;
@@ -1076,17 +1103,31 @@ lost:
     /* every seat ready: the go, this side closed, each link read to its
      * end so no close finds unread bytes and discards the go */
     if (dealt && ready == n) {
+      unsigned char *g;
+      unsigned long gl;
+
+      /* the words in seat order, whatever order the readies came in */
+      if (!(g = malloc(wordsLen))) {
+        fprintf(stderr, "allocation failed\n");
+        goto done;
+      }
+      for (g[0] = 'g', gl = 1, i = 0; i < n; ++i) {
+        k = 2 + ((unsigned long)words[wordAt[i]] << 8 | words[wordAt[i] + 1]);
+        memcpy(g + gl, words + wordAt[i], k);
+        gl += k;
+      }
       went = 1;
       for (i = 0; i < n; ++i) {
         if (Stop)
           break;
-        if (!seal(cs + at[i], (const unsigned char *)"g", 1)) {
+        if (!seal(cs + at[i], g, gl)) {
           printf("dealer: seat %u's link ended at its go: to the seats that go it is one of t\n", i);
           ++missed;
         } else
           shutdown(cs[at[i]].fd, SHUT_WR);
         cs[at[i]].state = C_GONE;
       }
+      free(g);
       ready = 0;
       printf("dealer: the go\n");
       fflush(stdout);
@@ -1171,6 +1212,8 @@ done:
   free(mesh);
   wipe(genesis, sizeof (genesis));
   free(pubs);
+  free(words);
+  free(wordAt);
   free(at);
   free(bindL);
   free(reachL);
