@@ -46,7 +46,7 @@
  *     hmac-whole; one that omits it announces none: what to expect is
  *     learned from the sign message validated, never from a path;
  *   - require the sign message's dispersal label to be this seat's book's;
- *   - recompute apex = H(current pub || signing offset || orig_hash ||
+ *   - recompute apex = commit-hash(current pub || signing offset || orig_hash ||
  *     rsecmk_root || sssmk_root), the pub the book names as current (a
  *     verifier's one candidate signer), the offset the signature's structure
  *     yields (cmMlsOff; a signature that yields none refuses the unit) and
@@ -63,7 +63,7 @@
  *     The offset is the structure's, the one the apex was recomputed at, so
  *     this too is arithmetic before the signature: a refused copy is never
  *     verified (sig_ok: unchecked);
- *   - verify the MLS signature over THAT apex recovers the SAME current pub
+ *   - verify the MLS signature over THAT apex's sign-hash recovers the SAME current pub
  *     at a PAYLOAD signing offset (the recovered signing offset is not CM_SLOT_ROT, the
  *     rotation's one-time signing offset; a payload signed there is refused).  Both
  *     must hold: the apex commits the identity that signs it and the offset
@@ -115,14 +115,14 @@ main(
   unsigned char *shard;
   unsigned char *p;
   unsigned char share[CM_MVAL_LEN];   /* [seed][key-share] after unmasking */
-  unsigned char orig_hash[CM_SIGN_HSZ];
+  unsigned char orig_hash[CM_COMMIT_HSZ];
   unsigned char sssRoot[CM_SSS_HSZ];
   unsigned char rsecRoot[CM_RSEC_HSZ];
-  unsigned char apex[CM_SIGN_HSZ];
-  unsigned char carried[CM_SIGN_HSZ];  /* the apex the apex message carries */
+  unsigned char apex[CM_COMMIT_HSZ];
+  unsigned char carried[CM_COMMIT_HSZ];  /* the apex the apex message carries */
   unsigned char pubroot[CM_SIGN_HSZ];
   unsigned char floorPub[CM_SIGN_HSZ];
-  unsigned char floorAnc[CM_SIGN_HSZ];
+  unsigned char floorAnc[CM_COMMIT_HSZ];
   unsigned char pool[CM_MAXPROC];     /* code points derived from the unit's seed */
   unsigned char scp;
   unsigned char ocpv;                 /* this recipient's derived output point */
@@ -220,14 +220,14 @@ main(
   if (!(sig = malloc(sgsz)) || !(sproof = malloc(pfsS))
    || !(rproof = malloc(pfsR)) || !(shard = malloc(cfg->ctMax)))
     goto done;
-  if (cmGetField(apexPath, "apex", carried, CM_SIGN_HSZ) != CM_SIGN_HSZ) goto badfile;
+  if (cmGetField(apexPath, "apex", carried, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) goto badfile;
   if (cmGetStr(signPath, "tag", tag, sizeof (tag)) < 0) goto badfile;
   if (strcmp(tag, apexName)) {                           /* the sign message is of another apex message */
     fprintf(stderr, "%s: seat %u  the sign message is not this apex message's\n", argv[0], idx + 1);
     goto refuse;
   }
   if (cmGetU(signPath, "process", &plProcess)) goto badfile;
-  if (cmGetField(signPath, "orig_hash", orig_hash, CM_SIGN_HSZ) != CM_SIGN_HSZ) goto badfile;
+  if (cmGetField(signPath, "orig_hash", orig_hash, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) goto badfile;
   if (cmGetField(signPath, "sssmk_root", sssRoot, CM_SSS_HSZ) != CM_SSS_HSZ) goto badfile;
   if (cmGetField(signPath, "rsecmk_root", rsecRoot, CM_RSEC_HSZ) != CM_RSEC_HSZ) goto badfile;
   if (cmGetField(signPath, "mls_sig", sig, (unsigned int)sgsz) != (int)sgsz) goto badfile;
@@ -257,7 +257,7 @@ main(
     goto refuse;
   }
   cmApex(pubroot, off, orig_hash, rsecRoot, sssRoot, apex);
-  if (memcmp(carried, apex, CM_SIGN_HSZ)) {
+  if (memcmp(carried, apex, CM_COMMIT_HSZ)) {
     fprintf(stderr, "%s: seat %u  apex=BAD (sign message does not hash to the apex)\n", argv[0], idx + 1);
     goto refuse;
   }
@@ -273,8 +273,8 @@ main(
   if (cmGetField(fpath, "pub", floorPub, CM_SIGN_HSZ) == CM_SIGN_HSZ
    && !memcmp(floorPub, pubroot, CM_SIGN_HSZ)
    && !cmGetU(fpath, "highwater", &hw)
-   && cmGetField(fpath, "anchor", floorAnc, CM_SIGN_HSZ) == CM_SIGN_HSZ)
-    offOk = off > hw || (off == hw && !memcmp(floorAnc, apex, CM_SIGN_HSZ));
+   && cmGetField(fpath, "anchor", floorAnc, CM_COMMIT_HSZ) == CM_COMMIT_HSZ)
+    offOk = off > hw || (off == hw && !memcmp(floorAnc, apex, CM_COMMIT_HSZ));
   sigOk = offOk && off != CM_SLOT_ROT && cmMlsVerify(pubroot, apex, sig, sgsz);
 
   /* the share part: its own fields (a malformed one costs the part, never
@@ -332,11 +332,11 @@ main(
   fprintf(of, "offset_ok: %s\n", offOk ? "yes" : "no");
   fprintf(of, "sssmk_ok: %s\n", sssOk ? "yes" : "no");
   fprintf(of, "rsecmk_ok: %s\n", rsecOk ? "yes" : "no");
-  cmPutField(of, "orig_hash", orig_hash, CM_SIGN_HSZ);
+  cmPutField(of, "orig_hash", orig_hash, CM_COMMIT_HSZ);
   cmPutField(of, "sssmk_root", sssRoot, CM_SSS_HSZ);
   cmPutField(of, "rsecmk_root", rsecRoot, CM_RSEC_HSZ);
   cmPutField(of, "mls_sig", sig, (unsigned int)sgsz);
-  cmPutField(of, "apex", apex, CM_SIGN_HSZ);
+  cmPutField(of, "apex", apex, CM_COMMIT_HSZ);
   if (shareOk) {
     cmPutField(of, "share_clear", share, CM_MVAL_LEN);
     cmPutField(of, "sssmk_proof", sproof, pfsS);

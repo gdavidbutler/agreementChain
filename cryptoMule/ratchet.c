@@ -64,7 +64,7 @@ main(
 ){
   cmCfg *cfg;
   cmCfg *flo;
-  unsigned char hk[CM_SIGN_HSZ];
+  unsigned char hk[CM_COMMIT_HSZ];
   unsigned char nxt[CM_PSK_LEN];
   FILE *of;
   char kpath[1024];
@@ -91,7 +91,7 @@ main(
     fprintf(stderr, "%s: no keystate %s\n", argv[0], kpath);
     goto done;
   }
-  if (cmHexDec(argv[3], hk, CM_SIGN_HSZ) != CM_SIGN_HSZ) {  /* h_k = the dispersal's public anchor */
+  if (cmHexDec(argv[3], hk, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {  /* h_k = the dispersal's public anchor */
     fprintf(stderr, "%s: bad anchor hex %s\n", argv[0], argv[3]);
     goto done;
   }

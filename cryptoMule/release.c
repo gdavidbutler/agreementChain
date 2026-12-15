@@ -54,7 +54,7 @@ main(
 ){
   cmCfg *cfg;
   cmCfg *flo;
-  unsigned char anchor[CM_SIGN_HSZ];
+  unsigned char anchor[CM_COMMIT_HSZ];
   unsigned char nxt[CM_PSK_LEN];
   FILE *of;
   char kpath[1024];
@@ -103,7 +103,7 @@ main(
    * floorProc .. newFloor-1 carry it to dispersal newFloor's (see cmFloorLoad) */
   for (rr = floorProc; rr < newFloor; ++rr) {
     sprintf(name, "anchor%02lu", rr);
-    if (cmGetField(argv[3], name, anchor, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+    if (cmGetField(argv[3], name, anchor, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
       fprintf(stderr, "%s: no %s in %s\n", argv[0], name, argv[3]);
       goto done;
     }

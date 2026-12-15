@@ -54,7 +54,7 @@
  * or a 2-byte length, and every address is its text, which the seat
  * resolves where it runs, never a system's own structure:
  *
- *   up    the mark, "acD6", changed with any change to what the link
+ *   up    the mark, "acD7", changed with any change to what the link
  *         carries, so a seat and a dealer of different builds each name
  *         the other's
  *   down  the deal, eighteen words: n, t, bwLimit, lossPct, delayMs,
@@ -65,9 +65,9 @@
  *         counters in ms, the queue's bytes, the mark; then this
  *         seat's number, a byte, and what it binds, a 2-byte length and
  *         the list's text
- *   up    a 0 byte, this process's id, the width of its sign hash in
- *         bytes, and its public key of that width; or a cause byte, and
- *         the link's end
+ *   up    a 0 byte, this process's id, the widths of its sign hash and
+ *         its commit hash in bytes, a word each, and its public key, of
+ *         the sign hash's width; or a cause byte, and the link's end
  *   down  every other seat's entry: its number, a byte, the pair's
  *         secret, its public key, and where this seat reaches it, a
  *         2-byte length and the list's text; then the genesis
@@ -129,6 +129,12 @@ static const struct acHash Sign = {
 , (void (*)(void *, unsigned char *))rmd128final, rmd128ktsize
 , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
 , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, RMD128_SZ, 4 };
+static const struct acHash Commit = {
+  "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
+, (void (*)(void *, const unsigned char *, unsigned int))sha256update
+, (void (*)(void *, unsigned char *))sha256final, sha256ktsize
+, (void (*)(void *, const unsigned char *, unsigned int))sha256kinit
+, (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))sha256khmac, sha256hkdf, SHA256_SZ, 5 };
 static const struct acHash Kdf = {
   "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
 , (void (*)(void *, const unsigned char *, unsigned int))sha256update
@@ -140,12 +146,12 @@ static const struct acHash Kdf = {
 /* a call this long is said on the standard error under -v */
 #define LONG_MS 200
 
-#define LINK_MARK 0x61634436UL
+#define LINK_MARK 0x61634437UL
 #define DEAL_WORDS 18
 #define LIST_MAX   65535
 /* a seat's entry on the link: [id][secret][key][list length], the list
  * after */
-#define ENTRY_LEN(hashSz) (1 + AC_PSK + (hashSz) + 2)
+#define ENTRY_LEN(signSz) (1 + AC_PSK + (signSz) + 2)
 /* frames up the link: what the dealer has not yet taken is queued here,
  * up to this many bytes, past which a frame is dropped and counted */
 #define QUEUE_MAX (64UL << 20)
@@ -272,7 +278,8 @@ struct seat {
   int                 stop[2];        /* the seat's thread's byte to the reader at the end */
   unsigned int        self;
   unsigned int        n;
-  unsigned int        hashSz;
+  unsigned int        commitSz;       /* a link, the genesis, a message hash */
+  unsigned int        signSz;         /* a key */
   unsigned int        messages;       /* messages left to propose */
   unsigned int        msgLen;         /* each message's bytes, ~0 the longest, nothing in it
                                        * compressible; 0 a short text */
@@ -390,21 +397,21 @@ chain(
   PUT32(b + 8, c->end);
   PUT32(b + 12, c->launchTick);
   PUT32(b + 16, c->subsetTick);
-  memcpy(b + 20, c->prev, s->hashSz);
-  memcpy(b + 20 + s->hashSz, c->next, s->hashSz);
-  memcpy(b + 20 + 2 * s->hashSz, c->subset, (s->n + 7) / 8);
-  frame(s, 'C', b, 20 + 2 * s->hashSz + (s->n + 7) / 8);
+  memcpy(b + 20, c->prev, s->commitSz);
+  memcpy(b + 20 + s->commitSz, c->next, s->commitSz);
+  memcpy(b + 20 + 2 * s->commitSz, c->subset, (s->n + 7) / 8);
+  frame(s, 'C', b, 20 + 2 * s->commitSz + (s->n + 7) / 8);
   if (s->verbose) {
     fprintf(stderr, "seat %u chain %u: ", s->self, c->position);
-    hex(c->prev, s->hashSz);
+    hex(c->prev, s->commitSz);
     for (j = 0; j < s->n; ++j) {
       if (!(c->subset[j >> 3] & (1 << (j & 7))))
         continue;
       fprintf(stderr, ":%u=%s", j, c->kind[j] == AC_ROTATION ? "rotation " : c->kind[j] == AC_NOOP ? "noop " : "");
-      hex(c->hash + j * s->hashSz, s->hashSz);
+      hex(c->hash + j * s->commitSz, s->commitSz);
     }
     fprintf(stderr, ":");
-    hex(c->next, s->hashSz);
+    hex(c->next, s->commitSz);
     fprintf(stderr, "%s\n", c->end ? " the end" : "");
     fflush(stderr);
   }
@@ -440,10 +447,10 @@ message(
     ++s->none;
   if (s->verbose) {
     fprintf(stderr, "seat %u message %u member %u: ", s->self, m->position, m->member);
-    hex(m->prev, s->hashSz);
+    hex(m->prev, s->commitSz);
     fprintf(stderr, ":");
     if (m->hash)
-      hex(m->hash, s->hashSz);
+      hex(m->hash, s->commitSz);
     fprintf(stderr, ": ");
     if (m->verdict == AC_PASS && s->msgLen)
       fprintf(stderr, "%u bytes", m->len);
@@ -740,6 +747,7 @@ main(
     goto done;
   }
   memset(&par, 0, sizeof (par));
+  par.commit = &Commit;
   par.sign = &Sign;
   par.kdf = &Kdf;
   par.n = GET32(deal);
@@ -819,7 +827,8 @@ main(
     s.ringCap = 2 + s.dgMax;
   if (!(s.ring = malloc(s.ringCap)) || !(s.rbuf = malloc(s.dgMax)))
     goto memoryBefore;
-  s.hashSz = acPar(s.ac)->hashSz;
+  s.commitSz = acPar(s.ac)->commitSz;
+  s.signSz = acPar(s.ac)->signSz;
   /* the message's length dealt, within what the seats admit at the
    * figures dealt */
   if (s.msgLen != ~0U && s.msgLen > acPar(s.ac)->msgMax) {
@@ -839,8 +848,9 @@ main(
   e[0] = 0;
   v = getpid();
   PUT32(e + 1, v);
-  PUT32(e + 5, s.hashSz);
-  if (!writeAll(1, e, 9) || !writeAll(1, acPub(s.ac), s.hashSz)) {
+  PUT32(e + 5, s.signSz);
+  PUT32(e + 9, s.commitSz);
+  if (!writeAll(1, e, 13) || !writeAll(1, acPub(s.ac), s.signSz)) {
     fprintf(stderr, "seat %u: its link ended at its key\n", s.self);
     goto done;
   }
@@ -850,7 +860,7 @@ main(
     unsigned int x;
     unsigned int l;
 
-    if (!readAll(0, e, ENTRY_LEN(s.hashSz)))
+    if (!readAll(0, e, ENTRY_LEN(s.signSz)))
       goto linkBefore;
     if ((x = e[0]) >= s.n || x == s.self || list[x] || acDeal(s.ac, x, e + 1, e + 1 + AC_PSK)) {
       fprintf(stderr, "seat %u: an entry dealt names seat %u: no other seat, one dealt already, or one acDeal"
@@ -858,7 +868,7 @@ main(
       rc = KEY_DEAL;
       goto done;
     }
-    l = GET16(e + 1 + AC_PSK + s.hashSz);
+    l = GET16(e + 1 + AC_PSK + s.signSz);
     if (!(list[x] = malloc(l + 1)))
       goto memoryBefore;
     if (!readAll(0, list[x], l))
@@ -866,7 +876,7 @@ main(
     list[x][l] = 0;
   }
   wipe(e, sizeof (e));
-  if (!readAll(0, genesis, s.hashSz))
+  if (!readAll(0, genesis, s.commitSz))
     goto linkBefore;
   /* every list, resolved here: this seat's own bound, each address a
    * socket the loop reads; every other seat's the addresses a datagram

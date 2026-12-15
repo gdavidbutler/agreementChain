@@ -24,7 +24,7 @@
  * A verifier holds a book (the dispersal it is at, and the current pub) rooted
  * at the out-of-band pub_0 -- per seat: priv/<p>_book.txt.  For dispersal k
  * it reads ITS directed rotation
- * -- the apex message (the rotation's apex alone, the sign-hash of the
+ * -- the apex message (the rotation's apex alone, the commit-hash of the
  * signer's pub, the signing offset and the successor pub) and the sign message (the tag, the
  * dispersal label, pub_hash and the signature, no roots and no proofs: a
  * format that announces no payload), as a payload's apex
@@ -39,7 +39,7 @@
  * seat and a rotation to another; and a rotation apex committed under
  * another of the signer's keys does not recompute here), verifies the
  * signature against that same CURRENT pub (mlsExtract of the sig over the
- * apex must recover current) AT THE ROTATION'S SIGNING OFFSET
+ * apex's sign-hash must recover current) AT THE ROTATION'S SIGNING OFFSET
  * (the recovered signing offset must be CM_SLOT_ROT: a rotation signed at a
  * payload signing offset is refused, so a signer cannot spend a one-time payload signing offset
  * twice by putting a rotation on it), then installs pub_hash as
@@ -77,9 +77,9 @@ main(
   mlsCtx_t v;
   mlsHsh_t plug;
   unsigned char current[CM_SIGN_HSZ];
-  unsigned char apex[CM_SIGN_HSZ];    /* the apex message's value: the signed hash of the signer's pub, the offset and the successor */
+  unsigned char apex[CM_COMMIT_HSZ];  /* the apex message's value: the commit-hash of the signer's pub, the offset and the successor */
   unsigned char succ[CM_SIGN_HSZ];    /* the sign message's pub_hash: the successor pub */
-  unsigned char recomputed[CM_SIGN_HSZ];
+  unsigned char recomputed[CM_COMMIT_HSZ];
   unsigned char prior[CM_SIGN_HSZ];   /* the successor already installed for this dispersal */
   unsigned char *sig;
   FILE *of;
@@ -139,7 +139,7 @@ main(
     goto done;
   }
   if (cmGetField(bpath, "current", current, CM_SIGN_HSZ) != CM_SIGN_HSZ
-   || cmGetField(apexPath, "apex", apex, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+   || cmGetField(apexPath, "apex", apex, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
     fprintf(stderr, "%s: malformed book or rotation\n", argv[0]);
     goto done;
   }
@@ -204,7 +204,7 @@ main(
     goto done;
   }
   cmApexRot(current, off, succ, recomputed);
-  if (memcmp(recomputed, apex, CM_SIGN_HSZ)) {
+  if (memcmp(recomputed, apex, CM_COMMIT_HSZ)) {
     fprintf(stderr, "%s: seat %u dispersal %u REJECT: the sign message does not hash to the apex"
                     " (pub_hash under the current pub at the signature's offset is not this apex's preimage)\n", argv[0], idx + 1, process);
     goto done;

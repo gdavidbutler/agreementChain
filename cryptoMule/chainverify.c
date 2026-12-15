@@ -70,11 +70,11 @@ main(
  ,char *argv[]
 ){
   cmCfg *cfg;
-  unsigned char link[CM_SIGN_HSZ];
-  unsigned char next[CM_SIGN_HSZ];
-  unsigned char logged[CM_SIGN_HSZ];
-  unsigned char orig_hash[CM_SIGN_HSZ];
-  char hex[2 * CM_SIGN_HSZ + 1];
+  unsigned char link[CM_COMMIT_HSZ];
+  unsigned char next[CM_COMMIT_HSZ];
+  unsigned char logged[CM_COMMIT_HSZ];
+  unsigned char orig_hash[CM_COMMIT_HSZ];
+  char hex[2 * CM_COMMIT_HSZ + 1];
   char name[sizeof ("anchor") + 3 * sizeof (unsigned int)];
   unsigned int cnt;
   unsigned int i;
@@ -99,7 +99,7 @@ main(
     fprintf(stderr, "%s: no genesis dealt in %s\n", argv[0], argv[1]);
     goto done;
   }
-  memcpy(link, cfg->genesis, CM_SIGN_HSZ);
+  memcpy(link, cfg->genesis, CM_COMMIT_HSZ);
 
   for (i = 0; i < cnt; ++i) {
     const char *frag;
@@ -111,7 +111,7 @@ main(
       rc = 2;
       goto done;
     }
-    if (cmGetField(frag, "orig_hash", orig_hash, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+    if (cmGetField(frag, "orig_hash", orig_hash, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
       fprintf(stderr, "%s: malformed fragment %s at dispersal %u\n"
              ,argv[0], frag, i);
       goto done;
@@ -119,23 +119,23 @@ main(
     cmChain(link, orig_hash, next);
 
     sprintf(name, "anchor%02u", i);
-    if (cmGetField(argv[2], name, logged, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+    if (cmGetField(argv[2], name, logged, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
       fprintf(stderr, "%s: no %s in %s (log ends before dispersal %u)\n"
              ,argv[0], name, argv[2], i);
       rc = 2;
       goto done;
     }
-    if (memcmp(next, logged, CM_SIGN_HSZ)) {
+    if (memcmp(next, logged, CM_COMMIT_HSZ)) {
       fprintf(stderr, "%s: MISMATCH at dispersal %u: %s does not belong there"
                       " (validated through %d)\n", argv[0], i, frag, through);
       goto done;
     }
-    memcpy(link, next, CM_SIGN_HSZ);
+    memcpy(link, next, CM_COMMIT_HSZ);
     through = (int)i;
   }
 
-  cmHexEnc(link, CM_SIGN_HSZ, hex);
-  hex[2 * CM_SIGN_HSZ] = 0;
+  cmHexEnc(link, CM_COMMIT_HSZ, hex);
+  hex[2 * CM_COMMIT_HSZ] = 0;
   fprintf(stderr, "%s: validated dispersals 0..%d from the dealt genesis; link %s\n"
          ,argv[0], through, hex);
   rc = 0;

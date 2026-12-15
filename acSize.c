@@ -222,7 +222,7 @@
  *
  * Usage:
  *   ./acSize [-W bits_per_s] [-P round_trip_ms] [-D loss_pct]
- *            [-B burst_ms] [-d dgram_bytes] [-H sign_hash] [-k kdf_hash]
+ *            [-B burst_ms] [-d dgram_bytes] [-H sign_hash[:commit_hash]] [-k kdf_hash]
  *            [-s signings_power] [-e messages] [-u message_bytes]
  *            [-Z seed] [-v] N t
  *
@@ -239,8 +239,9 @@
  * half it on average (under 90%, the loss inside a burst; steadily
  * past it); -d the largest unfragmented UDP payload, bytes (default
  * 1232, at most 508 where a long is 32 bits); -H the sign role's hash
- * (rmd128, sha256, sha3256 or sha3512; default rmd128) and -k the kdf
- * role's (any of those or rmd160; default sha256); -s the signings a
+ * (rmd128, sha256, sha3256 or sha3512; default rmd128) and, after a
+ * colon, the commit role's (any of those four; default sha256), and -k
+ * the kdf role's (any of those or rmd160; default sha256); -s the signings a
  * key, a power of two, 1 to 8 (default 8: 256); -e the messages each
  * seat proposes (default 3), the same in every run; -u the bytes of
  * every message each proposes, at least 1 (default the longest each
@@ -342,9 +343,10 @@ sha3512Alloc(
   return (sizeMalloc(sha3512tsize()));
 }
 
-/* the suites a seat may be dealt, either role (-H the sign role, -k the
- * kdf role): the sign role's width a power of two (its last field, the
- * power; 0 where it is none, rmd160 a kdf alone) */
+/* the suites a seat may be dealt, any role (-H the sign role and the
+ * commit role, -k the kdf role): the sign and commit roles' widths a
+ * power of two (its last field, the power; 0 where it is none, rmd160 a
+ * kdf alone) */
 static const struct acHash Suites[] = {
   { "rmd128", rmd128Alloc, rmd128tsize, (void (*)(void *))rmd128init
   , (void (*)(void *, const unsigned char *, unsigned int))rmd128update
@@ -743,7 +745,7 @@ chain(
     }
   /* acUDP's report: the link's two hashes and each member's, a byte a
    * format, and its write */
-  CallSysNs += (m + 2UL) * acPar(s->ac)->hashSz * FmtNs + WriteNs;
+  CallSysNs += (m + 2UL) * acPar(s->ac)->commitSz * FmtNs + WriteNs;
   ++CallFolds;
   s->fold = CallV + (c0 - CallCpu - CallCb + CallSysNs / 1000);
   s->foldTick = acTicks(s->ac);
@@ -792,7 +794,7 @@ chain(
     s->endPayloads = s->payloads;
     s->endPositions = s->positions;
     s->endV = s->fold;
-    memcpy(s->final, c->next, acPar(s->ac)->hashSz);
+    memcpy(s->final, c->next, acPar(s->ac)->commitSz);
   }
   if ((c->subset[s->self >> 3] & (1 << (s->self & 7))) && c->kind[s->self] == AC_PAYLOAD) {
     --s->messages;
@@ -816,7 +818,7 @@ message(
   s = ctx;
   ++CallGot;
   if (m->kind == AC_PAYLOAD)
-    CallSysNs += (m->hash ? 2UL : 1UL) * acPar(s->ac)->hashSz * FmtNs + WriteNs;
+    CallSysNs += (m->hash ? 2UL : 1UL) * acPar(s->ac)->commitSz * FmtNs + WriteNs;
   if (m->kind == AC_PAYLOAD && m->verdict == AC_PASS) {
     ++CallPay;
     ++s->got;
@@ -1175,6 +1177,7 @@ main(
   memset(&par, 0, sizeof (par));
   par.mlsS = 8;
   par.sign = Suites;
+  par.commit = Suites + 2;
   par.kdf = Suites + 2;
   par.bwLimit = 100000000;
   messages = 3;
@@ -1197,6 +1200,15 @@ main(
     case 'v': verbose = 1; continue;
     case 'H':
     case 'k':
+      /* -H sign[:commit], -k kdf */
+      if (opt == 'H' && (digit = strchr(optarg, ':'))) {
+        *digit++ = '\0';
+        for (k = 0; k < sizeof (Suites) / sizeof (Suites[0]) && strcmp(digit, Suites[k].name); ++k)
+          ;
+        if (k == sizeof (Suites) / sizeof (Suites[0]))
+          goto usage;
+        par.commit = Suites + k;
+      }
       for (k = 0; k < sizeof (Suites) / sizeof (Suites[0]) && strcmp(optarg, Suites[k].name); ++k)
         ;
       if (k == sizeof (Suites) / sizeof (Suites[0]))
@@ -1643,8 +1655,8 @@ closed:
     fprintf(stderr, "acSize: acUDP's loop could not be timed on the loopback\n");
     return (1);
   }
-  printf("acSize N=%u t=%u -W %u -P %lu -D %u -B %u -d %u -H %s -k %s -s %u -e %u", N, par.t, wGiven, roundTrip,
-         par.lossPct, par.burstMs, par.dgramMax, par.sign->name, par.kdf->name, par.mlsS, messages);
+  printf("acSize N=%u t=%u -W %u -P %lu -D %u -B %u -d %u -H %s:%s -k %s -s %u -e %u", N, par.t, wGiven, roundTrip,
+         par.lossPct, par.burstMs, par.dgramMax, par.sign->name, par.commit->name, par.kdf->name, par.mlsS, messages);
   if (MsgLen)
     printf(" -u %u", MsgLen);
   printf(": each seat proposes %u message%s of %u byte%s", messages, messages == 1 ? "" : "s",
@@ -1829,8 +1841,8 @@ leastRun:
        * on a recovery the description's too: a bitmap of the seats and
        * a hash a seat */
       for (fr = 0, sn = 1, c = 0; c < 4; ++c)
-        for (kn = 0; kn < 3 + ((c == AC_CLS_RCV && (q.n + 7) / 8 + q.n * q.hashSz > q.shardMax
-                               ? (q.n + 7) / 8 + q.n * q.hashSz : q.shardMax)
+        for (kn = 0; kn < 3 + ((c == AC_CLS_RCV && (q.n + 7) / 8 + q.n * q.commitSz > q.shardMax
+                               ? (q.n + 7) / 8 + q.n * q.commitSz : q.shardMax)
                      + (q.hmacSz + q.shard - 1)) / q.shard; ++kn) {
           int m;
           unsigned int nn;
@@ -2004,7 +2016,7 @@ calledDeal:
     back = 1;
     goto release;
   }
-  arc4random_buf(genesis, p.hashSz);
+  arc4random_buf(genesis, p.commitSz);
   clock_gettime(CLOCK_MONOTONIC, &w0);
   c0 = cpuUs();
   /* each seat's go, its first launch, on its own clock */
@@ -3004,9 +3016,10 @@ leastDecl:
    *     inside a call, its ring out.
    * Every after-call figure a run sampled is at most base + held(live),
    * and every in-call one call past that, so need bounds each seat
-   * measured at its peak.  The key, from mls.c's mlsPrSz: 2^h bytes a
-   * hash x 8 bits x 2 values x 2^h x 2^s signings */
-  key = 1UL << (2 * p.signH + 4 + p.mlsS);
+   * measured at its peak.  The key, from mls.c's mlsPrSz: its random
+   * bytes, 2^h bytes a hash x 8 bits x 2 values x 2^h x 2^s signings, and
+   * its signing tree, 2^(s+1) - 1 hashes */
+  key = (1UL << (2 * p.signH + 4 + p.mlsS)) + (((2UL << p.mlsS) - 1) << p.signH);
   windowUs = p.abandon;
   windowUs *= (p.legTickMs + p.tickMs - 1UL) / p.tickMs * p.tickMs * 1000.0;
   nLive = 0;
@@ -3182,12 +3195,12 @@ leastDecl:
   if (p.burstMs)
     printf(" -B %u", p.burstMs);
   printf(" -s %u %u %u\n", p.mlsS, N, par.t);
-  printf("acPar: sign %s kdf %s mlsS %u n %u t %u bwLimit %u lossPct %u delayMs %u hostMs %u burstMs %u dgramMax"
-         " %u retention %lu abandon %u igrTable %u\n", p.sign->name, p.kdf->name, p.mlsS, p.n, p.t, p.bwLimit,
+  printf("acPar: sign %s commit %s kdf %s mlsS %u n %u t %u bwLimit %u lossPct %u delayMs %u hostMs %u burstMs %u dgramMax"
+         " %u retention %lu abandon %u igrTable %u\n", p.sign->name, p.commit->name, p.kdf->name, p.mlsS, p.n, p.t, p.bwLimit,
          p.lossPct, p.delayMs, p.hostMs, p.burstMs, p.dgramMax, p.retention, p.abandon, p.igrTable);
   printf("  self: each seat's own number, 0 to n - 1, from the deal; every other field the same at every seat\n");
-  printf("  suites: sign %s, kdf %s, %u signings a key, as given (-H, -k, -s): these figures hold for these alone\n",
-         p.sign->name, p.kdf->name, 1U << p.mlsS);
+  printf("  suites: sign %s, commit %s, kdf %s, %u signings a key, as given (-H, -k, -s): these figures hold for"
+         " these alone\n", p.sign->name, p.commit->name, p.kdf->name, 1U << p.mlsS);
   printf("  burstMs %u: %s%s\n", p.burstMs, p.burstMs ? "the -B given, the longest burst of loss: the seats wait it"
          " out, and every trial run of the declaration ran at the wait it sets" : "no burst of loss given or sized",
          p.burstMs && par.lossPct && par.lossPct < BURSTDROP ? "; the one under the declared loss dropped the loss"
@@ -3341,7 +3354,8 @@ refused:
     fprintf(stderr, " -d %u", par.dgramMax);
   if (par.burstMs)
     fprintf(stderr, " -B %u", par.burstMs);
-  fprintf(stderr, " -H %s -k %s -s %u: the seats refuse these inputs", par.sign->name, par.kdf->name, par.mlsS);
+  fprintf(stderr, " -H %s:%s -k %s -s %u: the seats refuse these inputs", par.sign->name, par.commit->name,
+          par.kdf->name, par.mlsS);
   /* the input to change, where one alone is past what the seats take:
    * derived again with the retention and abandon refusing nothing, at
    * the -d given (in: refused there; u: the record it needs) and at the
@@ -3355,8 +3369,8 @@ refused:
   p.lossPct = par.lossPct;
   p.dgramMax = 0;
   bin = acDerive(&p);
-  if (!par.sign->h)
-    fprintf(stderr, " (-H %s: its width is no power of two, a kdf role alone)", par.sign->name);
+  if (!par.sign->h || !par.commit->h)
+    fprintf(stderr, " (-H %s:%s: a width no power of two, a kdf role alone)", par.sign->name, par.commit->name);
   else if (N < 3)
     fprintf(stderr, " (N must be at least 3)");
   else if (N > AC_SEATS)
@@ -3403,8 +3417,8 @@ digits:
 
 usage:
   fprintf(stderr, "usage: acSize [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-H sign_hash] [-k kdf_hash] [-s signings_power] [-e messages] [-u message_bytes] [-Z seed] [-v]"
+                  " [-H sign_hash[:commit_hash]] [-k kdf_hash] [-s signings_power] [-e messages] [-u message_bytes] [-Z seed] [-v]"
                   " N t\n"
-                  "  hashes: rmd128, rmd160 (kdf only), sha256, sha3256, sha3512\n");
+                  "  hashes: rmd128, rmd160 (kdf only), sha256, sha3256, sha3512; commit default sha256\n");
   return (1);
 }

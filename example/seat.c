@@ -140,6 +140,12 @@ static const struct acHash Sign = {
 , (void (*)(void *, unsigned char *))rmd128final, rmd128ktsize
 , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
 , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, RMD128_SZ, 4 };
+static const struct acHash Commit = {
+  "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
+, (void (*)(void *, const unsigned char *, unsigned int))sha256update
+, (void (*)(void *, unsigned char *))sha256final, sha256ktsize
+, (void (*)(void *, const unsigned char *, unsigned int))sha256kinit
+, (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))sha256khmac, sha256hkdf, SHA256_SZ, 5 };
 static const struct acHash Kdf = {
   "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
 , (void (*)(void *, const unsigned char *, unsigned int))sha256update
@@ -150,7 +156,7 @@ static const struct acHash Kdf = {
 #define USEC(ts) ((unsigned long)(ts).tv_sec * 1000000UL + (ts).tv_nsec / 1000)
 
 /* the dealer's link: dealer.c's head */
-#define LINK_MARK  0x61634332UL
+#define LINK_MARK  0x61634333UL
 #define DEAL_WORDS 14
 #define LIST_MAX   65535
 #define KEY_LEN    32
@@ -167,7 +173,7 @@ static const struct acHash Kdf = {
 #define DL_AK      "acDealer seal"
 #define KS_BLOCK   (255 * SHA256_SZ)
 /* an entry dealt: [id][secret][key][list length], the list after */
-#define ENTRY_LEN(hashSz) (1 + AC_PSK + (hashSz) + 2)
+#define ENTRY_LEN(signSz) (1 + AC_PSK + (signSz) + 2)
 #define PUT32(p, v) ((p)[0] = ((v) >> 24) & 0xff, (p)[1] = ((v) >> 16) & 0xff, \
                      (p)[2] = ((v) >> 8) & 0xff, (p)[3] = (v) & 0xff)
 #define GET32(p)    (((unsigned long)(p)[0] << 24) | ((unsigned long)(p)[1] << 16) | \
@@ -281,7 +287,8 @@ struct seat {
   unsigned int        nfo;
   unsigned int        self;
   unsigned int        n;
-  unsigned int        hashSz;
+  unsigned int        commitSz;       /* a link, the genesis, a message hash */
+  unsigned int        signSz;         /* a key */
   unsigned int        hkSz;
   unsigned int        dgramMax;
   unsigned int        tickMs;
@@ -498,7 +505,7 @@ show(
       if (j == s->self || !(f->subset[j >> 3] & (1 << (j & 7))) || f->kind[j] != AC_PAYLOAD)
         continue;
       for (h = 0; h < s->nhd; ++h)
-        if (s->hd[h].member == j && !memcmp(s->hd[h].prev, f->prev, s->hashSz))
+        if (s->hd[h].member == j && !memcmp(s->hd[h].prev, f->prev, s->commitSz))
           break;
       if (h == s->nhd)
         return;
@@ -515,7 +522,7 @@ show(
         l = f->ownLen;
       } else {
         for (h = 0; h < s->nhd; ++h)
-          if (s->hd[h].member == j && !memcmp(s->hd[h].prev, f->prev, s->hashSz))
+          if (s->hd[h].member == j && !memcmp(s->hd[h].prev, f->prev, s->commitSz))
             break;
         b = s->hd[h].msg;
         l = s->hd[h].len;
@@ -549,7 +556,7 @@ show(
         s->col = 0;
       }
       printf("the end: link %u, final hash ", f->position);
-      hex(stdout, f->next, s->hashSz);
+      hex(stdout, f->next, s->commitSz);
       printf("\n");
     }
     free(f->prev);
@@ -637,15 +644,15 @@ chain(
   ++s->folds;
   if (s->verbose) {
     fprintf(stderr, "seat %u chain %u: ", s->self, c->position);
-    hex(stderr, c->prev, s->hashSz);
+    hex(stderr, c->prev, s->commitSz);
     for (j = 0; j < s->n; ++j) {
       if (!(c->subset[j >> 3] & (1 << (j & 7))))
         continue;
       fprintf(stderr, ":%u=%s", j, c->kind[j] == AC_ROTATION ? "rotation " : c->kind[j] == AC_NOOP ? "noop " : "");
-      hex(stderr, c->hash + j * s->hashSz, s->hashSz);
+      hex(stderr, c->hash + j * s->commitSz, s->commitSz);
     }
     fprintf(stderr, ":");
-    hex(stderr, c->next, s->hashSz);
+    hex(stderr, c->next, s->commitSz);
     fprintf(stderr, "%s\n", c->end ? " the end" : "");
   }
   if (!(v = realloc(s->fo, (s->nfo + 1) * sizeof (*s->fo)))) {
@@ -655,8 +662,8 @@ chain(
   s->fo = v;
   f = s->fo + s->nfo;
   memset(f, 0, sizeof (*f));
-  if (!(f->prev = malloc(s->hashSz))
-   || !(f->next = malloc(s->hashSz))
+  if (!(f->prev = malloc(s->commitSz))
+   || !(f->next = malloc(s->commitSz))
    || !(f->subset = malloc((s->n + 7) / 8))
    || !(f->kind = malloc(s->n))) {
     free(f->prev);
@@ -665,8 +672,8 @@ chain(
     s->refused = 1;
     return;
   }
-  memcpy(f->prev, c->prev, s->hashSz);
-  memcpy(f->next, c->next, s->hashSz);
+  memcpy(f->prev, c->prev, s->commitSz);
+  memcpy(f->next, c->next, s->commitSz);
   memcpy(f->subset, c->subset, (s->n + 7) / 8);
   memcpy(f->kind, c->kind, s->n);
   f->position = c->position;
@@ -710,13 +717,13 @@ message(
   h->verdict = m->verdict;
   h->len = 0;
   h->msg = 0;
-  if (!(h->prev = malloc(s->hashSz))
+  if (!(h->prev = malloc(s->commitSz))
    || (m->verdict == AC_PASS && !(h->msg = malloc(m->len ? m->len : 1)))) {
     free(h->prev);
     s->refused = 1;
     return;
   }
-  memcpy(h->prev, m->prev, s->hashSz);
+  memcpy(h->prev, m->prev, s->commitSz);
   if (m->verdict == AC_PASS) {
     memcpy(h->msg, m->msg, m->len);
     h->len = m->len;
@@ -1193,6 +1200,7 @@ badKey:
     goto done;
   }
   memset(&par, 0, sizeof (par));
+  par.commit = &Commit;
   par.sign = &Sign;
   par.kdf = &Kdf;
   par.n = GET32(b);
@@ -1254,7 +1262,8 @@ badKey:
     fprintf(stderr, "seat %u: this host's memory refused the seat: acInit's allocation\n", s.self);
     goto done;
   }
-  s.hashSz = acPar(s.ac)->hashSz;
+  s.commitSz = acPar(s.ac)->commitSz;
+  s.signSz = acPar(s.ac)->signSz;
   s.dgramMax = acPar(s.ac)->dgramMax;
   s.tickMs = acPar(s.ac)->tickMs;
   msgMax = acPar(s.ac)->msgMax;
@@ -1276,8 +1285,8 @@ badKey:
     unsigned char pk[1 + AC_HASH_MAX];
 
     pk[0] = 0;
-    memcpy(pk + 1, acPub(s.ac), s.hashSz);
-    if (!sealUp(&dl, pk, 1 + s.hashSz))
+    memcpy(pk + 1, acPub(s.ac), s.signSz);
+    if (!sealUp(&dl, pk, 1 + s.signSz))
       goto linkLost;
   }
   /* down: every other seat's entry and where this seat reaches it, then
@@ -1293,9 +1302,9 @@ badKey:
       unsigned int x;
       unsigned int l;
 
-      if (e + ENTRY_LEN(s.hashSz) > b + bl
+      if (e + ENTRY_LEN(s.signSz) > b + bl
        || (x = e[0]) >= s.n || x == s.self || list[x]
-       || e + ENTRY_LEN(s.hashSz) + (l = GET16(e + 1 + AC_PSK + s.hashSz)) > b + bl
+       || e + ENTRY_LEN(s.signSz) + (l = GET16(e + 1 + AC_PSK + s.signSz)) > b + bl
        || acDeal(s.ac, x, e + 1, e + 1 + AC_PSK)) {
         fprintf(stderr, "seat %u: an entry dealt names no other seat, one dealt already, or one acDeal refuses\n",
                 s.self);
@@ -1313,15 +1322,15 @@ badKey:
         cause = KEY_MEMORY;
         goto memory;
       }
-      memcpy(list[x], e + ENTRY_LEN(s.hashSz), l);
+      memcpy(list[x], e + ENTRY_LEN(s.signSz), l);
       list[x][l] = 0;
-      e += ENTRY_LEN(s.hashSz) + l;
+      e += ENTRY_LEN(s.signSz) + l;
     }
-    if (e + s.hashSz != b + bl) {
+    if (e + s.commitSz != b + bl) {
       fprintf(stderr, "seat %u: the rows dealt are not this build's\n", s.self);
       goto done;
     }
-    memcpy(genesis, e, s.hashSz);
+    memcpy(genesis, e, s.commitSz);
   }
   wipe(b, bl);
   free(b);

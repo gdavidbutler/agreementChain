@@ -135,7 +135,7 @@
  *              [-R retention_bytes] -A abandon_sweeps [-I igr_entries] [-s signings_exp] N t
  *
  * -T deals TCP between the seats, else UDP.  -g is the genesis, the
- * sign role's width in hex, for a next chain: the final hash more than
+ * commit role's width in hex, for a next chain: the final hash more than
  * t of the last chain's seats printed alike (else a fresh one).  -a is
  * what the dealer listens on (default :43000, every interface), the
  * address a seat dials.  -p is the loopback's base port, read only with
@@ -146,8 +146,8 @@
  * "Deploying" says, or one host's for a try on one host; the chat is
  * sized at a typed line's length, acSize's -u 256 (the README says
  * why).  The seats' suites are built in, acUDP's, rmd128 the sign role
- * and sha256 the kdf role, acSize's defaults, so the sizing is run
- * without -H or -k.  With no declaration the defaults are acUDP's:
+ * and sha256 the commit and kdf roles, acSize's defaults, so the sizing
+ * is run without -H or -k.  With no declaration the defaults are acUDP's:
  * -W 2500000, -d 1232, or acTCP's 4096 under -T, -s 2, the rest 0 or
  * derived, -A required.
  */
@@ -180,6 +180,12 @@ static const struct acHash Sign = {
 , (void (*)(void *, unsigned char *))rmd128final, rmd128ktsize
 , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
 , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, RMD128_SZ, 4 };
+static const struct acHash Commit = {
+  "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
+, (void (*)(void *, const unsigned char *, unsigned int))sha256update
+, (void (*)(void *, unsigned char *))sha256final, sha256ktsize
+, (void (*)(void *, const unsigned char *, unsigned int))sha256kinit
+, (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))sha256khmac, sha256hkdf, SHA256_SZ, 5 };
 static const struct acHash Kdf = {
   "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
 , (void (*)(void *, const unsigned char *, unsigned int))sha256update
@@ -192,10 +198,10 @@ static const struct acHash Kdf = {
 #define DGRAM_UDP  1232
 #define DGRAM_TCP  4096
 
-/* the link's mark, "acC2": the first word each way, so a dealer and a
+/* the link's mark, "acC3": the first word each way, so a dealer and a
  * seat of different builds each name the other's; changed with any
  * change to what the link carries */
-#define LINK_MARK  0x61634332UL
+#define LINK_MARK  0x61634333UL
 #define DEAL_WORDS 14
 #define LIST_MAX   65535
 /* a seat's key, the bytes the dealer prints for it */
@@ -214,7 +220,7 @@ static const struct acHash Kdf = {
 /* the keystream's block, the most one HKDF gives */
 #define KS_BLOCK   (255 * SHA256_SZ)
 /* an entry dealt: [id][secret][key][list length], the list after */
-#define ENTRY_LEN(hashSz) (1 + AC_PSK + (hashSz) + 2)
+#define ENTRY_LEN(signSz) (1 + AC_PSK + (signSz) + 2)
 #define PUT32(p, v) ((p)[0] = ((v) >> 24) & 0xff, (p)[1] = ((v) >> 16) & 0xff, \
                      (p)[2] = ((v) >> 8) & 0xff, (p)[3] = (v) & 0xff)
 #define GET32(p)    (((unsigned long)(p)[0] << 24) | ((unsigned long)(p)[1] << 16) | \
@@ -404,7 +410,7 @@ main(
   unsigned char *gk;                  /* [seat] x HALFSIPHASH_KEY_SZ: the hellos' gate keys */
   unsigned char *hk;                  /* [seat] x ktsize: the proofs' keyed HMACs */
   unsigned char *mesh;                /* each unordered pair's secret at (i * n + k) * AC_PSK and (k * n + i) */
-  unsigned char *pubs;                /* [seat] x hashSz */
+  unsigned char *pubs;                /* [seat] x signSz */
   unsigned char *words;               /* g, then [length][word] as each ready came; the go in seat order */
   unsigned long wordsLen;             /* its bytes, the words in so far */
   unsigned long *wordAt;              /* [seat]: where its word starts in words */
@@ -442,6 +448,7 @@ main(
 
   signal(SIGPIPE, SIG_IGN);
   memset(&par, 0, sizeof (par));
+  par.commit = &Commit;
   par.sign = &Sign;
   par.kdf = &Kdf;
   par.bwLimit = 2500000;
@@ -504,14 +511,14 @@ main(
             par.retention, par.abandon, par.igrTable);
     return (1);
   }
-  /* the genesis given: the sign role's width in hex, a last chain's
+  /* the genesis given: the commit role's width in hex, a last chain's
    * final hash as its seats printed it */
   if (genesisAt) {
-    if (strlen(genesisAt) != 2 * par.hashSz) {
-      fprintf(stderr, "-g %s: not %u hex digits, the sign role's hash\n", genesisAt, 2 * par.hashSz);
+    if (strlen(genesisAt) != 2 * par.commitSz) {
+      fprintf(stderr, "-g %s: not %u hex digits, the commit role's hash\n", genesisAt, 2 * par.commitSz);
       return (1);
     }
-    for (i = 0; i < par.hashSz; ++i) {
+    for (i = 0; i < par.commitSz; ++i) {
       unsigned int hi;
       unsigned int lo;
 
@@ -520,7 +527,7 @@ main(
       hi = hi >= '0' && hi <= '9' ? hi - '0' : hi >= 'a' && hi <= 'f' ? hi - 'a' + 10 : 16;
       lo = lo >= '0' && lo <= '9' ? lo - '0' : lo >= 'a' && lo <= 'f' ? lo - 'a' + 10 : 16;
       if (hi > 15 || lo > 15) {
-        fprintf(stderr, "-g %s: not %u hex digits, the sign role's hash\n", genesisAt, 2 * par.hashSz);
+        fprintf(stderr, "-g %s: not %u hex digits, the commit role's hash\n", genesisAt, 2 * par.commitSz);
         return (1);
       }
       genesis[i] = hi << 4 | lo;
@@ -544,7 +551,7 @@ main(
    || !(gk = malloc(n * HALFSIPHASH_KEY_SZ))
    || !(hk = malloc(n * hkSz))
    || !(mesh = calloc((unsigned long)n * n, AC_PSK))
-   || !(pubs = malloc(n * par.hashSz))
+   || !(pubs = malloc(n * par.signSz))
    || !(wordAt = calloc(n, sizeof (*wordAt)))
    || !(at = malloc(n * sizeof (*at)))
    || !(bindL = calloc(n, sizeof (*bindL)))
@@ -974,11 +981,11 @@ badLine:
                    *p < sizeof (Cause) / sizeof (Cause[0]) ? Cause[*p] : "a cause this dealer does not name");
             goto close;
           }
-          if (fl != 1 + par.hashSz) {
-            printf("dealer: seat %u sent a key of %lu bytes, not %u: closed\n", c->seat, fl - 1, par.hashSz);
+          if (fl != 1 + par.signSz) {
+            printf("dealer: seat %u sent a key of %lu bytes, not %u: closed\n", c->seat, fl - 1, par.signSz);
             goto close;
           }
-          memcpy(pubs + c->seat * par.hashSz, p + 1, par.hashSz);
+          memcpy(pubs + c->seat * par.signSz, p + 1, par.signSz);
           c->state = C_KEYED;
           ++keyed;
           printf("dealer: seat %u keyed, %u of %u\n", c->seat, keyed, n);
@@ -1048,7 +1055,7 @@ lost:
     /* every key in: the secrets, the genesis and the rows */
     if (!dealt && keyed == n) {
       if (!genesisAt)
-        arc4random_buf(genesis, par.hashSz);
+        arc4random_buf(genesis, par.commitSz);
       for (i = 0; i < n; ++i)
         for (k = i + 1; k < n; ++k) {
           arc4random_buf(mesh + (i * n + k) * AC_PSK, AC_PSK);
@@ -1060,9 +1067,9 @@ lost:
         unsigned long bl;
         int ok;
 
-        for (bl = par.hashSz, k = 0; k < n; ++k)
+        for (bl = par.commitSz, k = 0; k < n; ++k)
           if (k != i)
-            bl += ENTRY_LEN(par.hashSz) + strlen(reachL[i * n + k]);
+            bl += ENTRY_LEN(par.signSz) + strlen(reachL[i * n + k]);
         if (!(b = malloc(bl))) {
           fprintf(stderr, "allocation failed\n");
           goto done;
@@ -1075,12 +1082,12 @@ lost:
           r = reachL[i * n + k];
           e[0] = k;
           memcpy(e + 1, mesh + (i * n + k) * AC_PSK, AC_PSK);
-          memcpy(e + 1 + AC_PSK, pubs + k * par.hashSz, par.hashSz);
-          PUT16(e + 1 + AC_PSK + par.hashSz, strlen(r));
-          memcpy(e + ENTRY_LEN(par.hashSz), r, strlen(r));
-          e += ENTRY_LEN(par.hashSz) + strlen(r);
+          memcpy(e + 1 + AC_PSK, pubs + k * par.signSz, par.signSz);
+          PUT16(e + 1 + AC_PSK + par.signSz, strlen(r));
+          memcpy(e + ENTRY_LEN(par.signSz), r, strlen(r));
+          e += ENTRY_LEN(par.signSz) + strlen(r);
         }
-        memcpy(e, genesis, par.hashSz);
+        memcpy(e, genesis, par.commitSz);
         ok = seal(cs + at[i], b, bl);
         wipe(b, bl);
         free(b);

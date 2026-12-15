@@ -130,9 +130,9 @@ cmCfgLoad(
        || cmHexDec(hx, c->mac[u], CM_PSK_LEN) != CM_PSK_LEN) goto done;
       c->macHave[u] = 1;
     } else if (!strcmp(key, "genesis")) {    /* public chain base, dealt to all */
-      char hx[2 * CM_SIGN_HSZ + 2];
-      if (fscanf(f, "%33s", hx) != 1
-       || cmHexDec(hx, c->genesis, CM_SIGN_HSZ) != CM_SIGN_HSZ) goto done;
+      char hx[2 * CM_COMMIT_HSZ + 2];
+      if (fscanf(f, "%65s", hx) != 1
+       || cmHexDec(hx, c->genesis, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) goto done;
       c->genesisHave = 1;
     } else
       goto done;
@@ -215,10 +215,10 @@ cmRatchet(
  ,unsigned char *next
  ,unsigned int nextLen
 ){
-  unsigned char info[CM_SIGN_HSZ + 1];
+  unsigned char info[CM_COMMIT_HSZ + 1];
 
-  memcpy(info, hk, CM_SIGN_HSZ);
-  info[CM_SIGN_HSZ] = CM_DOM_RAT;
+  memcpy(info, hk, CM_COMMIT_HSZ);
+  info[CM_COMMIT_HSZ] = CM_DOM_RAT;
   CM_KDF(prev, prevLen, info, sizeof (info), next, nextLen);
 }
 
@@ -229,14 +229,36 @@ cmRmd128Alloc(
   return (malloc(rmd128tsize()));
 }
 
+static void *
+cmSha256Alloc(
+  void
+){
+  return (malloc(sha256tsize()));
+}
+
+/* the commit hash: cmCommit, cmChain, cmApex and cmApexRot take it
+ * through its own plug, the rsec plug's type, and it fills the two Merkle
+ * trees' plugs; MLS alone takes the sign hash */
+static void
+cmCommitPlug(
+  rsecMkHsh_t *p
+){
+  p->a = cmSha256Alloc;
+  p->i = (void (*)(void *))sha256init;
+  p->u = (void (*)(void *, const unsigned char *, unsigned int))sha256update;
+  p->f = (void (*)(void *, unsigned char *))sha256final;
+  p->d = free;
+  p->h = CM_COMMIT_H;
+}
+
 void
 cmSssMkPlug(
   sssMkHsh_t *p
 ){
-  p->a = cmRmd128Alloc;
-  p->i = (void (*)(void *))rmd128init;
-  p->u = (void (*)(void *, const unsigned char *, unsigned int))rmd128update;
-  p->f = (void (*)(void *, unsigned char *))rmd128final;
+  p->a = cmSha256Alloc;
+  p->i = (void (*)(void *))sha256init;
+  p->u = (void (*)(void *, const unsigned char *, unsigned int))sha256update;
+  p->f = (void (*)(void *, unsigned char *))sha256final;
   p->d = free;
   p->h = CM_SSS_H;
 }
@@ -245,10 +267,10 @@ void
 cmRsecMkPlug(
   rsecMkHsh_t *p
 ){
-  p->a = cmRmd128Alloc;
-  p->i = (void (*)(void *))rmd128init;
-  p->u = (void (*)(void *, const unsigned char *, unsigned int))rmd128update;
-  p->f = (void (*)(void *, unsigned char *))rmd128final;
+  p->a = cmSha256Alloc;
+  p->i = (void (*)(void *))sha256init;
+  p->u = (void (*)(void *, const unsigned char *, unsigned int))sha256update;
+  p->f = (void (*)(void *, unsigned char *))sha256final;
   p->d = free;
   p->h = CM_RSEC_H;
 }
@@ -266,15 +288,15 @@ cmMlsPlug(
 }
 
 void
-cmHash(
+cmCommit(
   const unsigned char *b
  ,unsigned int l
  ,unsigned char *o
 ){
-  mlsHsh_t p;
+  rsecMkHsh_t p;
   void *c;
 
-  cmMlsPlug(&p);
+  cmCommitPlug(&p);
   if (!(c = p.a()))
     return;
   p.i(c);
@@ -289,15 +311,15 @@ cmChain(
  ,const unsigned char *msg
  ,unsigned char *o
 ){
-  mlsHsh_t p;
+  rsecMkHsh_t p;
   void *c;
 
-  cmMlsPlug(&p);
+  cmCommitPlug(&p);
   if (!(c = p.a()))
     return;
   p.i(c);
-  p.u(c, prev, CM_SIGN_HSZ);
-  p.u(c, msg, CM_SIGN_HSZ);
+  p.u(c, prev, CM_COMMIT_HSZ);
+  p.u(c, msg, CM_COMMIT_HSZ);
   p.f(c, o);
   p.d(c);
 }
@@ -311,11 +333,11 @@ cmApex(
  ,const unsigned char *sssRoot
  ,unsigned char *o
 ){
-  mlsHsh_t p;
+  rsecMkHsh_t p;
   void *c;
   unsigned char ob[4];
 
-  cmMlsPlug(&p);
+  cmCommitPlug(&p);
   if (!(c = p.a()))
     return;
   ob[0] = off >> 24;                   /* the signing offset, 4 bytes big-endian */
@@ -325,7 +347,7 @@ cmApex(
   p.i(c);
   p.u(c, signerPub, CM_SIGN_HSZ);
   p.u(c, ob, sizeof (ob));
-  p.u(c, origHash, CM_SIGN_HSZ);
+  p.u(c, origHash, CM_COMMIT_HSZ);
   p.u(c, rsecRoot, CM_RSEC_HSZ);
   p.u(c, sssRoot, CM_SSS_HSZ);
   p.f(c, o);
@@ -339,11 +361,11 @@ cmApexRot(
  ,const unsigned char *succPub
  ,unsigned char *o
 ){
-  mlsHsh_t p;
+  rsecMkHsh_t p;
   void *c;
   unsigned char ob[4];
 
-  cmMlsPlug(&p);
+  cmCommitPlug(&p);
   if (!(c = p.a()))
     return;
   ob[0] = off >> 24;                   /* the signing offset, 4 bytes big-endian */
@@ -366,14 +388,14 @@ cmKeystream(
  ,unsigned char *buf
  ,unsigned int len
 ){
-  unsigned char info[CM_SIGN_HSZ + 1 + 4];
+  unsigned char info[CM_COMMIT_HSZ + 1 + 4];
   unsigned char ks[255 * CM_KDF_HSZ];
   unsigned int seg;
   unsigned int off;
   unsigned int chunk;
 
-  memcpy(info, nonce, CM_SIGN_HSZ);
-  info[CM_SIGN_HSZ] = CM_DOM_KEY;
+  memcpy(info, nonce, CM_COMMIT_HSZ);
+  info[CM_COMMIT_HSZ] = CM_DOM_KEY;
   chunk = 0;
   for (seg = 0, off = 0; off < len; ++seg, off += chunk) {
     unsigned int j;
@@ -381,10 +403,10 @@ cmKeystream(
     chunk = len - off;
     if (chunk > sizeof (ks))
       chunk = sizeof (ks);
-    info[CM_SIGN_HSZ + 1] = (unsigned char)(seg >> 24);
-    info[CM_SIGN_HSZ + 2] = (unsigned char)(seg >> 16);
-    info[CM_SIGN_HSZ + 3] = (unsigned char)(seg >> 8);
-    info[CM_SIGN_HSZ + 4] = (unsigned char)seg;
+    info[CM_COMMIT_HSZ + 1] = (unsigned char)(seg >> 24);
+    info[CM_COMMIT_HSZ + 2] = (unsigned char)(seg >> 16);
+    info[CM_COMMIT_HSZ + 3] = (unsigned char)(seg >> 8);
+    info[CM_COMMIT_HSZ + 4] = (unsigned char)seg;
     CM_KDF(k, kl, info, sizeof (info), ks, chunk);
     for (j = 0; j < chunk; ++j)
       buf[off + j] ^= ks[j];
@@ -430,13 +452,13 @@ cmMask(
  ,unsigned char *buf
  ,unsigned int len
 ){
-  unsigned char info[CM_SIGN_HSZ + 1 + 1];
+  unsigned char info[CM_COMMIT_HSZ + 1 + 1];
   unsigned char m[255 * CM_KDF_HSZ];
   unsigned int j;
 
-  memcpy(info, apex, CM_SIGN_HSZ);
-  info[CM_SIGN_HSZ] = dom;
-  info[CM_SIGN_HSZ + 1] = idx;
+  memcpy(info, apex, CM_COMMIT_HSZ);
+  info[CM_COMMIT_HSZ] = dom;
+  info[CM_COMMIT_HSZ + 1] = idx;
   CM_KDF(ikm, ikml, info, sizeof (info), m, len);
   for (j = 0; j < len; ++j)
     buf[j] ^= m[j];
@@ -550,11 +572,13 @@ cmMlsSign(
   unsigned char *work;
   unsigned char *sig;
   unsigned char *p;
+  void *hc;
   unsigned long prsz;
   unsigned long wasz;
   unsigned long sgsz;
   unsigned long got;
   int rc;
+  unsigned char dg[CM_SIGN_HSZ];
 
   cmMlsPlug(&plug);
   v.h = &plug;
@@ -584,7 +608,13 @@ cmMlsSign(
   if (!(p = mlsHash(&v, work)))         /* derive signer pub */
     goto done;
   memcpy(pub, p, CM_SIGN_HSZ);
-  if (!mlsSign(&v, work, anchor, sig, slot))  /* reuse work: pub already copied */
+  if (!(hc = plug.a()))                 /* the digest signed: the sign-hash of the anchor */
+    goto done;
+  plug.i(hc);
+  plug.u(hc, anchor, CM_COMMIT_HSZ);
+  plug.f(hc, dg);
+  plug.d(hc);
+  if (!mlsSign(&v, dg, sig, slot))
     goto done;
   *sigOut = sig;
   sig = 0;
@@ -592,7 +622,7 @@ cmMlsSign(
   rc = 0;
  done:
   if (v.r) { memset(v.r, 0, prsz); free(v.r); }
-  free(work);
+  if (work) { memset(work, 0, wasz); free(work); }
   free(sig);
   return (rc);
 }
@@ -607,15 +637,24 @@ cmMlsVerify(
   mlsHsh_t plug;
   unsigned char *work;
   unsigned char *p;
+  void *hc;
   unsigned int ewsz;
   int ok;
+  unsigned char dg[CM_SIGN_HSZ];
 
   cmMlsPlug(&plug);
   if (mlsEgSz(CM_SIGN_H, sig, (unsigned int)sigLen) != sigLen
-   || !(ewsz = mlsEwSz(CM_SIGN_H, sig, (unsigned int)sigLen))
-   || !(work = malloc(ewsz)))
+   || !(ewsz = mlsEwSz(CM_SIGN_H, sig, (unsigned int)sigLen)))
     return (0);
-  ok = (p = mlsExtract(&plug, work, anchor, sig)) != 0 && !memcmp(p, pub, CM_SIGN_HSZ);
+  if (!(hc = plug.a()))                 /* the digest signed: the sign-hash of the anchor */
+    return (0);
+  plug.i(hc);
+  plug.u(hc, anchor, CM_COMMIT_HSZ);
+  plug.f(hc, dg);
+  plug.d(hc);
+  if (!(work = malloc(ewsz)))
+    return (0);
+  ok = (p = mlsExtract(&plug, work, dg, sig)) != 0 && !memcmp(p, pub, CM_SIGN_HSZ);
   free(work);
   return (ok);
 }
@@ -680,7 +719,7 @@ cmMlsPub(
   rc = 0;
  done:
   if (v.r) { memset(v.r, 0, prsz); free(v.r); }
-  free(work);
+  if (work) { memset(work, 0, wasz); free(work); }
   return (rc);
 }
 

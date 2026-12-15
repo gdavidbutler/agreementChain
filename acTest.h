@@ -40,7 +40,7 @@
  * raised to the chain, [byte][ba][round][initiator][sender][name].
  * The byte: the kind in bits 0-1, the BA value or a part in 2-3, the
  * class (AC_CLS_*, ac.h) in 4-5, a READY's two annotations in 6-7.  The
- * name is the position's name, the chain hash before it, hashSz bytes.
+ * name is the position's name, the chain hash before it, commitSz bytes.
  * On a recover leg, class 3, the round byte names its returner.
  */
 #define AC_TAG_BA     1
@@ -48,7 +48,7 @@
 #define AC_TAG_INIT   3
 #define AC_TAG_SENDER 4
 #define AC_TAG_NAME 5
-#define AC_TAG_SIZE(hashSz) (5 + (hashSz))
+#define AC_TAG_SIZE(commitSz) (5 + (commitSz))
 #define AC_TAG_BYTE(cls, kind, value) (((cls) << 4) | ((value) << 2) | (kind))
 #define AC_TAG_KIND(b)   ((b) & 3)
 #define AC_TAG_VALUE(b)  (((b) >> 2) & 3)
@@ -75,7 +75,8 @@
 #define AC_FAULT_TWOSLOT 10         /* one apex signed at two slots */
 #define AC_FAULT_REUSE   11         /* the second payload signed at the first's slot */
 #define AC_FAULT_BELOW   12         /* the third payload signed at the first's slot, below the second's */
-#define AC_FAULT_POOLS   13         /* a second value for the first payload's position, at the next slot:
+#define AC_FAULT_POOLS   13         /* a second value for the first payload's position, at the next slot
+                                     * (at the same slot under -f 13:o, poolSame):
                                      * its (initial, v) to seats 0..t-1 beside the first's unit, its sign
                                      * part to seat t ahead of the first's (initial, v) */
 #define AC_FAULT_TWOKEY  14         /* the second payload's header signed by the successor too, at its
@@ -143,7 +144,9 @@
 #define DgramMax     (S->dgramMax)
 #define BwLimit      (S->bwLimit)
 #define ShardDelayUs (S->shardDelayUs)
-#define HashSz       (S->hashSz)
+#define CommitSz     (S->commitSz)
+#define CommitH      (S->commitH)
+#define SignSz       (S->signSz)
 #define SignH        (S->signH)
 #define KdfSz        (S->kdfSz)
 #define KdfMax       (S->kdfMax)
@@ -154,6 +157,7 @@
 #define UnitFixed    (S->unitFixed)
 #define ShardMax     (S->shardMax)
 #define PartMax      (S->partMax)
+#define Commit       (S->commit)
 #define Sign         (S->sign)
 #define Kdf          (S->kdf)
 /* a bitmap's bytes, a bit a seat */
@@ -305,6 +309,8 @@ struct acTest {
   unsigned int descGone;                /* descriptions owed whose record was let go */
   unsigned int legReplaced;             /* sign parts on a leg under its (initial, v)
                                          * that replaced one held under another apex */
+  unsigned int offReplaced;             /* sign parts under the (initial, v) that replaced
+                                         * one under another apex at the same offset */
   unsigned int searchOther[2];          /* the fold's (0) and the reports' (1) searches
                                          * of the exchange store passing a sign part
                                          * under another apex */
@@ -315,6 +321,8 @@ struct acTest {
   unsigned int ringPlaced;              /* -M :start: the first record placed there */
   unsigned int poolWhole;               /* -f 13:w: the second value's data part after its sign
                                          * part to seat t, its unit whole there */
+  unsigned int poolSame;                /* -f 13:o: the second value signed at the first's
+                                         * slot, not the next */
   unsigned int walkWrap;                /* the seat's first copy's room walk stepping to
                                          * the retention's start where the step decides:
                                          * the wrap met inside the room, or the room
@@ -375,7 +383,7 @@ void acTestCounters(const struct ac *, struct rsecFrmEgrCtrs *, struct rsecFrmIg
 unsigned int acTestKept(const struct ac *);
 
 /* whether a signer's high water is set here and, when it is, its
- * context, signing offset, position and apex (hashSz bytes) */
+ * context, signing offset, position and apex (commitSz bytes) */
 int acTestHw(const struct ac *, unsigned int seat, unsigned int *gen, unsigned int *off, unsigned int *pos, unsigned char *apex);
 
 #endif /* ACTEST_H */

@@ -44,7 +44,7 @@
  * tag must name the apex message, its dispersal label must be this seat's
  * book's (live) or the dispersal asked for (resend), as receive requires of a
  * distribution, its header must recompute to the apex under book.txt's
- * current pub and the offset its signature yields (apex = H(current pub ||
+ * current pub and the offset its signature yields (apex = commit-hash(current pub ||
  * signing offset || orig_hash || rsecmk_root || sssmk_root), the pub the
  * book names being a verifier's one candidate signer, the offset read from
  * the signature's structure); -- assembling the LIVE dispersal -- the
@@ -52,8 +52,8 @@
  * and before the signature (offset below the high-water or at it under
  * another apex: refused; the floor is read, never written; an older
  * dispersal read in resend mode is below the high-water by definition, and
- * there the chain walk is the gate); then the initiator's MLS signature must
- * recover that same current pub at a payload signing offset (not
+ * there the chain walk is the gate); then the initiator's MLS signature over
+ * the apex's sign-hash must recover that same current pub at a payload signing offset (not
  * CM_SLOT_ROT, the rotation's; this is the path a seat that never ran
  * receive takes, so it gates the signing offset itself).  The exchange wire is
  * the distribution wire -- the same three messages under the same field
@@ -138,8 +138,12 @@
  * the winning K's keystream:
  *   - RS: re-encode all R shards from it, rebuild the rsecMk tree, compare
  *     rsecmk_root, and name every held shard that is not its canonical one;
- *   - SSS: re-evaluate the share polynomial at ALL R derived points, rebuild
- *     the sssMk tree, compare sssmk_root.
+ *   - SSS: re-evaluate the polynomial of the share subset the message was
+ *     rebuilt from at ALL R derived points, rebuild the sssMk tree, compare
+ *     sssmk_root.  A dealer that dealt shares on more than one polynomial
+ *     through the key can leave T held shares on each, and which is its
+ *     own is not the parts' to say: the shares are named against the one
+ *     the message came from.
  * Root equality is a property of the signed commitment, so every honest
  * receiver that PASSes reads the same `commitment:` -- and every held part
  * that disagrees with the re-encode is named by leaf (bad_shares, bad_shards):
@@ -257,8 +261,8 @@ struct pool {
   int pass;
   int fraud;
   int budget;
-  unsigned char apex[CM_SIGN_HSZ];
-  unsigned char orig[CM_SIGN_HSZ];
+  unsigned char apex[CM_COMMIT_HSZ];
+  unsigned char orig[CM_COMMIT_HSZ];
   unsigned char sr[CM_SSS_HSZ];
   unsigned char rr[CM_RSEC_HSZ];
   char shareSenders[4096];
@@ -320,11 +324,11 @@ main(
   unsigned char kkey[CM_KEY_LEN];
   unsigned char unit[CM_MVAL_LEN];    /* [seed][key-share] after unmasking */
   unsigned char pool[CM_MAXPROC];     /* code points derived from a seed */
-  unsigned char carried[CM_SIGN_HSZ];  /* the apex an apex message carries */
+  unsigned char carried[CM_COMMIT_HSZ];  /* the apex an apex message carries */
   unsigned char pubroot[CM_SIGN_HSZ];
   unsigned char floorPub[CM_SIGN_HSZ];
-  unsigned char floorAnc[CM_SIGN_HSZ];
-  unsigned char recvHash[CM_SIGN_HSZ];
+  unsigned char floorAnc[CM_COMMIT_HSZ];
+  unsigned char recvHash[CM_COMMIT_HSZ];
   unsigned char probe;                /* hufDecode length-probe target (never written) */
   unsigned char scp;
   unsigned char step[CM_PSK_LEN];     /* resend mode: the floor recomputed forward */
@@ -436,11 +440,11 @@ main(
     /* the base is dispersal floorProc's key; the links of dispersals
      * floorProc .. want-1 carry it to dispersal want's (see cmFloorLoad) */
     for (; floorProc < want; ++floorProc) {
-      unsigned char anch[CM_SIGN_HSZ];
+      unsigned char anch[CM_COMMIT_HSZ];
       char nm[sizeof ("anchor") + 3 * sizeof (unsigned long)];
 
       sprintf(nm, "anchor%02lu", floorProc);
-      if (cmGetField(argv[5], nm, anch, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+      if (cmGetField(argv[5], nm, anch, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
         fprintf(stderr, "%s: no %s in %s\n", argv[0], nm, argv[5]);
         goto done;
       }
@@ -489,7 +493,7 @@ main(
            && cmGetField(fpath, "pub", floorPub, CM_SIGN_HSZ) == CM_SIGN_HSZ
            && !memcmp(floorPub, pubroot, CM_SIGN_HSZ)
            && !cmGetU(fpath, "highwater", &hw)
-           && cmGetField(fpath, "anchor", floorAnc, CM_SIGN_HSZ) == CM_SIGN_HSZ;
+           && cmGetField(fpath, "anchor", floorAnc, CM_COMMIT_HSZ) == CM_COMMIT_HSZ;
 
   /* config-sized scratch: the gather's, the search's and the re-encode's;
    * the shard-sized scratch follows each pool's first verified shard; blob
@@ -544,10 +548,10 @@ main(
     unsigned char ocpv;
     unsigned char scpv;
     unsigned char geo[CM_MAXPROC];      /* code points derived from this unit's seed */
-    unsigned char oh[CM_SIGN_HSZ];
+    unsigned char oh[CM_COMMIT_HSZ];
     unsigned char sr[CM_SSS_HSZ];
     unsigned char rr[CM_RSEC_HSZ];
-    unsigned char ap[CM_SIGN_HSZ];
+    unsigned char ap[CM_COMMIT_HSZ];
     int sOk;                            /* the share part may be gathered */
     int rOk;                            /* the shard part may be gathered */
 
@@ -583,7 +587,7 @@ main(
         continue;                                      /* wire-tampered: skip unparsed */
       sOk = 1;
       rOk = cmHmacCheck(shardPath, cfg->mac[i + 1], CM_PSK_LEN, i + 1, idx + 1);  /* absent or tampered: the shard part alone */
-      if (cmGetField(apexPath, "apex", carried, CM_SIGN_HSZ) != CM_SIGN_HSZ
+      if (cmGetField(apexPath, "apex", carried, CM_COMMIT_HSZ) != CM_COMMIT_HSZ
        || cmGetStr(signPath, "tag", tag, sizeof (tag)) < 0
        || strcmp(tag, apexName))                       /* the sign message is of another apex message */
         continue;
@@ -591,7 +595,7 @@ main(
     if (!(sOk || rOk))
       continue;
     if (cmGetU(signPath, "process", &plProc)           /* the signed header */
-     || cmGetField(signPath, "orig_hash", oh, CM_SIGN_HSZ) != CM_SIGN_HSZ
+     || cmGetField(signPath, "orig_hash", oh, CM_COMMIT_HSZ) != CM_COMMIT_HSZ
      || cmGetField(signPath, "sssmk_root", sr, CM_SSS_HSZ) != CM_SSS_HSZ
      || cmGetField(signPath, "rsecmk_root", rr, CM_RSEC_HSZ) != CM_RSEC_HSZ
      || cmGetField(signPath, "mls_sig", sig, (unsigned int)sgsz) != (int)sgsz)
@@ -601,11 +605,11 @@ main(
     if (!cmMlsOff(sig, sgsz, &off))                    /* the offset the signature yields: the apex commits it */
       continue;
     cmApex(pubroot, off, oh, rr, sr, ap);              /* under the book's pub, the one candidate signer */
-    if (!held && memcmp(carried, ap, CM_SIGN_HSZ))     /* the sign message hashes to its apex message's value */
+    if (!held && memcmp(carried, ap, CM_COMMIT_HSZ))     /* the sign message hashes to its apex message's value */
       continue;
     if (haveFloor                                      /* not passed by the floor, as receive reads it, */
      && (off < hw                                      /* at the offset the apex was recomputed at: re-injected, or */
-      || (off == hw && memcmp(floorAnc, ap, CM_SIGN_HSZ))))  /* re-authored -- before the signature is paid for */
+      || (off == hw && memcmp(floorAnc, ap, CM_COMMIT_HSZ))))  /* re-authored -- before the signature is paid for */
       continue;
     if (off == CM_SLOT_ROT                             /* at a payload signing offset */
      || !cmMlsVerify(pubroot, ap, sig, sgsz))          /* initiator-authentic */
@@ -615,13 +619,13 @@ main(
     /* the pool of this apex, made at its first fragment: its header is that
      * fragment's, and every later fragment of the apex recomputed to the
      * same bytes, so the header is the apex's and not the sender's */
-    for (q = 0; q < nPools && memcmp(pools[q].apex, ap, CM_SIGN_HSZ); ++q)
+    for (q = 0; q < nPools && memcmp(pools[q].apex, ap, CM_COMMIT_HSZ); ++q)
       ;
     P = pools + q;
     if (q == nPools) {
       ++nPools;
-      memcpy(P->apex, ap, CM_SIGN_HSZ);
-      memcpy(P->orig, oh, CM_SIGN_HSZ);
+      memcpy(P->apex, ap, CM_COMMIT_HSZ);
+      memcpy(P->orig, oh, CM_COMMIT_HSZ);
       memcpy(P->sr, sr, CM_SSS_HSZ);
       memcpy(P->rr, rr, CM_RSEC_HSZ);
       P->kCap = r;
@@ -860,8 +864,8 @@ main(
       }
       if (declen)                       /* the same stream: the count the probe read */
         hufDecode(blob, declen, ptbuf, (hufLen)(k * P->shardLen));
-      cmHash(blob, declen, recvHash);
-      if (!memcmp(recvHash, P->orig, CM_SIGN_HSZ)) {
+      cmCommit(blob, declen, recvHash);
+      if (!memcmp(recvHash, P->orig, CM_COMMIT_HSZ)) {
         memcpy(kkey, P->triedK + (unsigned long)q * CM_KEY_LEN, CM_KEY_LEN);
         memcpy(ssel, P->kSel + (unsigned long)q * t, (unsigned long)t * sizeof (*ssel));
         for (j = 0; j < t; ++j) {
@@ -939,7 +943,7 @@ main(
         sprintf(badShards + strlen(badShards), "%u ", P->shardLeaf[q] + 1);
   }
  reSss:
-  {                                     /* SSS: re-evaluate at all R points of the winning seed */
+  {                                     /* SSS: the winning subset's polynomial at all R points of its seed */
     cmGeometry(P->shareSeed + (unsigned long)ssel[0] * CM_SEED_LEN, n, pool);
     for (i = 0; i < r; ++i)
       reSharePtr[i] = reShare + (unsigned long)i * CM_KEY_LEN;
@@ -976,17 +980,17 @@ main(
   fprintf(of, "sig_ok: %s\n", sigOk ? "yes" : "no");
   cmPutU(of, "pools", nPools);
   for (q = 0; q < nPools; ++q) {
-    char hex[2 * CM_SIGN_HSZ + 1];
+    char hex[2 * CM_COMMIT_HSZ + 1];
 
-    cmHexEnc(pools[q].apex, CM_SIGN_HSZ, hex);
-    hex[2 * CM_SIGN_HSZ] = 0;
+    cmHexEnc(pools[q].apex, CM_COMMIT_HSZ, hex);
+    hex[2 * CM_COMMIT_HSZ] = 0;
     fprintf(of, "pool: %s shares=%u shards=%u tries=%u result=%s%s\n", hex
            ,pools[q].cs, pools[q].cd, pools[q].tries
            ,pools[q].pass ? "PASS" : pools[q].fraud ? "FRAUD" : "FAIL"
            ,pools[q].budget ? " search=budget" : pools[q].fraud ? " search=exhausted" : "");
   }
   if (P)
-    cmPutField(of, "apex", P->apex, CM_SIGN_HSZ);
+    cmPutField(of, "apex", P->apex, CM_COMMIT_HSZ);
   cmPutU(of, "shares_held", P ? P->cs : 0);
   cmPutU(of, "shards_held", P ? P->cd : 0);
   cmPutU(of, "threshold", t);
@@ -1004,9 +1008,9 @@ main(
   }
   cmPutU(of, "recovered_len", P && P->pass ? declen : 0);
   if (P && P->pass)
-    cmPutField(of, "recovered_hash", recvHash, CM_SIGN_HSZ);
+    cmPutField(of, "recovered_hash", recvHash, CM_COMMIT_HSZ);
   if (P)                              /* the signed message hash: only under a validated header is it anyone's */
-    cmPutField(of, "orig_hash", P->orig, CM_SIGN_HSZ);
+    cmPutField(of, "orig_hash", P->orig, CM_COMMIT_HSZ);
   fprintf(of, "result: %s\n", P ? (P->pass ? "PASS" : P->fraud ? "FRAUD" : "FAIL") : "FAIL");
   fclose(of); of = 0;
 

@@ -92,10 +92,10 @@ testSeat: test/seat.c ac.h ac.o $(SEATOBJ) $(EXOBJ)
 # (-I, acTest's -m) and the signings (-s), an arm's own option after them standing in place of the sizing's.  Not
 # -R: a sizing's retention is one record, the least the seats accept, and how long a seat can be away is what a
 # retention buys, so the arms keep the harness's or set their own (-M).
-# These sizings take acSize's default suites, rmd128 and sha256, the harness's too, at 256 signings a key (-s 8), so
-# an arm that sets -H, -k or -s runs at what those measured, and no sizing here is given -B, so the burst arm runs at
-# what its steady loss did.  A sizing that prints no declare: line is no file, its output shown, and the arms do not
-# run.
+# These sizings take acSize's default suites, rmd128 to sign and sha256 to commit and for the kdf, the harness's too,
+# at 256 signings a key (-s 8), so an arm that sets -H, -k or -s runs at what those measured, and no sizing here is
+# given -B, so the burst arm runs at what its steady loss did.  A sizing that prints no declare: line is no file, its
+# output shown, and the arms do not run.
 # acSize runs three messages a seat (its default -e 3), each the longest, incompressible, where the arms run 1 to 30
 # positions of 200-byte blobs or their own -u: the derived tick and the legs' are sized for the longest message
 # whatever a run sends, so what this host carries at that message is the declaration every arm of the membership
@@ -144,8 +144,9 @@ sz.13.4: acSize
 # or held there by its scene and judged on that side's count (-O n).
 # It runs every seat on the harness's one-thread executor, with no sizing: one clock that moves only to the next
 # event, no processor time charged, each datagram's arrival its wire time at -W 2500000 and up to 20 ms more drawn
-# from seed 1, at 508 bytes, the datagram a host whose long is 32 bits takes too: the same run on every host, and the
-# arm judged on its side's own count.  Every seed from 1 to 8 takes each arm's side there
+# from seed 1 (seed 2 for one arm, which says why), at 508 bytes, the datagram a host whose long is 32 bits takes too:
+# the same run on every host, and the arm judged on its side's own count.  Every seed from 1 to 8 takes each arm's
+# side there, but seed 1 that one's
 check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 # the datagram framer's own test
 	./rsecFrmTest
@@ -156,6 +157,10 @@ check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 	./acTest `cat sz.4.1` -k rmd160 4 1
 	./acTest `cat sz.4.1` -k sha3256 4 1
 	./acTest `cat sz.4.1` -k sha3512 4 1
+# every other commit suite, each the width of the value, the message hash, both trees and the link
+	./acTest `cat sz.4.1` -H rmd128:rmd128 4 1
+	./acTest `cat sz.4.1` -H rmd128:sha3256 4 1
+	./acTest `cat sz.4.1` -H rmd128:sha3512 4 1
 # ten positions and the end: seven messages a seat, the rotations a context of four signings (-s 2) is due between
 # them
 	./acTest `cat sz.4.1` -s 2 -n 10 4 1
@@ -177,9 +182,9 @@ check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 	./acTest `cat sz.4.1` -i -n 8 -Z 0:8 -y 4 -x 60 -7 4 1
 # a retention small enough to wrap under loss, at the sizing's 508-byte datagram so its parts span shards enough to
 # carry parity.  Here and in every ring arm the retention is records of the longest the sizing derives (-M k/dr),
-# chosen for how many of the arm's own blobs' records it holds: here 5/4, ten of these (71970 bytes at d508.D10,
-# beside the rotation's 17538) and not eleven while the rotation's is held, so the thirty positions wrap it twice
-# over; that sizing's longest record moves with its -W and -S (the parity), and that holds from 590 to 647 KB of it
+# chosen for how many of the arm's own blobs' records it holds: here 5/4, ten of these (72706 bytes at d508.D10,
+# beside the rotation's 17890) and not eleven while the rotation's is held, so the thirty positions wrap it twice
+# over; that sizing's longest record moves with its -W and -S (the parity), and that holds from 596 to 654 KB of it
 	./acTest `cat sz.4.1.d508.D10` -u 30000 -n 30 -M 5/4r 4 1
 # loss in bursts, at the sizing's 508-byte datagram so a burst leaves trains part arrived
 	./acTest `cat sz.4.1.d508.D5` -B 200 -n 10 4 1
@@ -288,13 +293,14 @@ check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 # at any host's pace; an exchange cut held to seat N-1's first record brought no unit late on the xeon and lab4).
 # Whether a late unit's copy meets
 # that record still the oldest is order (the late units against the next record), so the walk past it to the start
-# is shown, not judged (check_abandon's -V arm holds that order).  The ring 7/5 of the longest record (-M 7/5r):
-# four of these blobs' records (529692 bytes at 4 1, beside the rotation's 17538) fit and a fifth does not, so the
-# records wrap inside the twelve positions and a late unit's copy has an oldest record to meet
+# is shown, not judged (check_abandon's -V arm holds that order).  The ring 7/5 of the longest record (-M 7/5r)
+# holds fewer of these blobs' records than the run writes, so the records wrap inside it
 	./acTest `cat sz.4.1` -u 285930 -O E:-:3:-:b:d:-:2:l:c -n 12 -M 7/5r:e5 4 1
 # and a recover leg's key walk stepping past it: seat 0 deaf for a phase, seat N-1's records serving it back
 # (its phases in ticks of the derived tick, the counts it was set at under a pinned tick, and its abandon in sweeps);
-# the same ring of four records, so seat 0's deaf phase spans records the ring has wrapped over
+# the same ring, seat N-1's first record ending short of its end and the records served to seat 0's deaf phase after
+# it, so a key walk from that tail steps past the end to the start where the tail is still held (order: shown, not
+# judged)
 	./acTest `cat sz.4.1` -u 285930 -A 22 -n 10 -M 7/5r:e5 -T '0t=*/3t=010203121321233132/32t=*' 4 1
 # seat N-1's huffman streams given too little room, as huf.h's contract allows: each distribution's encode made again
 # in the room it asks, and its second proposal refused as too long and asked again; then that room's allocation refused
@@ -410,11 +416,15 @@ check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 	./acTest `cat sz.6.1` -f 13:w -n 6 -O E:-:1:l:b:d:5:2:l:k -O E:-:2:-:b:s:3:2:k@1 6 1
 # and member 3's sign parts to seat 1 held at position 2 until the dealer's own recover leg opens there: that leg's
 # parts meet the second's unit at the framer's question, and its sign part replaces the second's, said at seat 1
-# before position 2 leaves its window (after it at another order: -V 4 with no jitter has that)
-	./acTest -V 1:20000 -W 2500000 -F 508 -f 13:w -n 6 -O E:-:1:-:b:s:3:2:o5:x 6 1
+# before position 2 leaves its window (after it at another order: seed 1 has that, so this arm runs at seed 2)
+	./acTest -V 2:20000 -W 2500000 -F 508 -f 13:w -n 6 -O E:-:1:-:b:s:3:2:o5:x 6 1
 # and its first value's INITIALs to seat t dropped four ticks: that value's unit lands where seat t holds the second's sign
 # part and no (initial, v), a second apex refused at once
 	./acTest `cat sz.4.1` -f 13:i -n 6 4 1
+# and the second value signed at the first's slot, two values at one offset, which a collision of the sign role's hash
+# would also give the dealer: the same judges, the agreement keeping the first, and seat t's replacement made at that
+# one offset (under plain -f 13 and -f 13:i the part replaced is at the next)
+	./acTest `cat sz.4.1` -f 13:o -n 6 4 1
 # a dealer signing one header under both its keys at one slot: the successor's value refused at seat 0, past its
 # signature, as not the value accepted, the message from the legs
 	./acTest `cat sz.4.1` -f 14 -n 3 4 1
@@ -488,15 +498,15 @@ check: rsecFrmTest acTest acSize $(SIZES_CHECK)
 # the same with seat 0 the seat that asks: the first member of the subset the description names, which it skips for the next
 	./acTest `cat sz.4.1` -4 100:a -n 12 -A 22 4 1
 # that description owed again and waiting while its record is let go: it goes with the record, never read from it
-# freed; the ring 15/8 of the longest record (-M 15/8r), three of these blobs' (1041066 bytes at 4 1) and not four,
-# so the record it waits on is let go inside the twelve positions.  Whether one is owed then is order (seat 2's
+# freed; the ring 15/8 of the longest record (-M 15/8r) holds fewer of these blobs' records than the run writes, so
+# the record it waits on is let go inside it.  Whether one is owed then is order (seat 2's
 # next ask against the answer to its last: on lab4 and lab6 it asked twice, both answered, none owed), so that count
 # is shown, not judged; the judge is that seat 1 says none past the wait
 	./acTest `cat sz.4.1` -4 100 -0 2 -n 12 -A 22 -u 571860 -M 15/8r 4 1
 # and seat 1's descriptions beside its recover legs of position 1 to seat 2 held until seat 1 folds position 11: a
 # description seat 1 owes seat 2 is still owed when its record is let go, at seeds 1 to 8, so that count is judged
-# (-u 244156, the longest message at 508 bytes)
-	./acTest -V 1:20000 -W 2500000 -F 508 -4 100 -0 2 -n 12 -A 22 -u 244156 -M 15/8r -O E:1:2:r:b:n:-:1:f@1/11 -O n:g 4 1
+# (-u 235964, the longest message at 508 bytes)
+	./acTest -V 1:20000 -W 2500000 -F 508 -4 100 -0 2 -n 12 -A 22 -u 235964 -M 15/8r -O E:1:2:r:b:n:-:1:f@1/11 -O n:g 4 1
 # and owed with the chain ended there, every seat calling the end at its first fold, seat 1's descriptions to seat 2
 # cut until its last link has left its live window: the description still said past it, before the end run is over
 	./acTest `cat sz.4.1` -4 100:e -e 0 -n 1 -A 22 4 1
@@ -572,8 +582,8 @@ check_abandon: acTest acSize $(SIZES_ABANDON)
 # record let go while it is still behind
 	./acTest `cat sz.4.1.d508.D10` -u 30000 -x r8 -7 -n 30 -M 5/4r 4 1
 # a seat cut past the retention itself: partitioned, read from the reports; the ring 11/10 of the longest record
-# (-M 11/10r), eight of these blobs' records (243660 bytes at 4 1) and not nine, so the others' records wrap past the
-# seat's last position inside the eighteen
+# (-M 11/10r) holds fewer of the others' records than the run writes, so they wrap past the seat's last position
+# inside it
 	./acTest `cat sz.4.1` -x 250 -n 18 -A 22 -M 11/10r -u 126000 -c 400 4 1
 # a seat dead for the whole run at seven seats
 	./acTest `cat sz.7.1` -x 999 -A 16 -n 2 7 1
@@ -602,12 +612,12 @@ check_abandon: acTest acSize $(SIZES_ABANDON)
 # judged, that a late unit's copy meets that record still the oldest being order): position 3's data parts to seat N-1
 # held past its window too, the ring 8/7 of the longest record, and 2^8 slots a signing context, as the sizings take
 # (at the default four, a rotation every fourth position, some seeds miss), so a copy walks past it at seeds 1 to 8
-	./acTest -V 1:20000 -W 2500000 -F 508 -s 8 -u 244156 -O E:-:3:-:b:d:-:2:l:c -O E:-:3:-:b:d:-:3:l -n 12 -M 8/7r:e5 -O n:w 4 1
+	./acTest -V 1:20000 -W 2500000 -F 508 -s 8 -u 235964 -O E:-:3:-:b:d:-:2:l:c -O E:-:3:-:b:d:-:3:l -n 12 -M 8/7r:e5 -O n:w 4 1
 # and every allocation of the seat's own refused once, its record's and its kept assembly's among them
 	./acTest `cat sz.4.1` -O m -u 571860 -O E:-:3:-:b:d:-:2:l:c -n 6 -M r 4 1
 # a send in hand of machines started again from the oldest record, the framer full, as a newer copy's room lets that
-# record go; the ring 9/5 of the longest record (-M 9/5r), three of these blobs' (1732484 bytes at 6 1, beside the
-# rotation's 26284) and some 360 KB free, so the newer copy's room must let the oldest records go
+# record go; the ring 9/5 of the longest record (-M 9/5r) holds three of these blobs' records and not a fourth, so the
+# newer copy's room must let the oldest records go
 	./acTest `cat sz.6.1` -u 571860 -x 1 -8 -n 4 -A 64 -M 9/5r 6 1
 # and the same framer held between passes too, so a kept position whose every member is reported meets its send
 # in hand as it would be let go, and stays, where the order brings the hold between passes; else -8's own outcome

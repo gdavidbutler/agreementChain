@@ -1,9 +1,9 @@
 CFLAGS=-std=c89 -pedantic -Wall -Wextra -I. \
- -I../../rmd128 -I../../rmd160 -I../../ShamirSecretSharing \
+ -I../../rmd128 -I../../sha256 -I../../ShamirSecretSharing \
  -I../../ReedSolomonErasureCoding -I../../canonicalHuffman \
  -I../../MerkleLamportSignature -Os -g
 
-OBJS=../../rmd128/rmd128.o ../../rmd160/rmd160.o \
+OBJS=../../rmd128/rmd128.o ../../sha256/sha256.o \
  ../../ShamirSecretSharing/sss.o ../../ShamirSecretSharing/sssMk.o \
  ../../ReedSolomonErasureCoding/rsec.o ../../ReedSolomonErasureCoding/rsecMk.o \
  ../../canonicalHuffman/huf.o ../../MerkleLamportSignature/mls.o

@@ -133,7 +133,7 @@ hidden-but-verifiable:
   - encrypt-before-split                     -> the shard is clear ciphertext (rsecMk-
                                                authenticated); no shard masking, so no
                                                parity-row pad leak
-  - apex = H(signer pub || signing offset || orig_hash || roots), signed once
+  - apex = commit-hash(signer pub || signing offset || orig_hash || roots), signed once
                                             -> the roots ARE the commitment (the shard
                                                length is bound in the rsecMk root, never
                                                carried), the signer pub names whose
@@ -170,7 +170,7 @@ the value fixes.
 THE WIRE IS THREE MESSAGES per recipient, each under its own pairwise hmac, and
 no two carry the same kind of content (the files render them readably; the
 bytes a transport sends are the same fields, not this text):
-  - <s>_to_<p>_apex.txt   the apex alone: one hash width, the same to every
+  - <s>_to_<p>_apex.txt   the apex alone: one commit width, the same to every
                           recipient -- the value signed.
   - <s>_to_<p>_shard.txt  the tag and the shard alone: this recipient's
                           clear ciphertext shard, the one shard-sized part.
@@ -276,7 +276,7 @@ def cmd_setup(n, t):
             for a in range(n) for b in range(a + 1, n)}
     macmesh = {(a, b): secrets.token_bytes(64)
                for a in range(n) for b in range(a + 1, n)}
-    genesis = secrets.token_bytes(16)          # CM_SIGN_HSZ; public, common to all
+    genesis = secrets.token_bytes(32)          # CM_COMMIT_HSZ; public, common to all
     # drive/config.txt: the dealer's full view -- every pairwise PSK.  It lives
     # with the driver because the driver IS the operator, and no C program ever
     # reads it: the phase programs take a priv/<p>_config.txt row.
@@ -522,7 +522,7 @@ def cmd_fwdsec(n, t):
     for prefix, cmd, word in (("psk_", ["./receive", _cfgpath(1), "0", "."], "no keystate"),
                               ("fpsk_", ["./release", _cfgpath(1), "0", "anchorlog.txt"], "no floor")):
         if prefix == "fpsk_":                  # a step births the floor to read
-            ratchet_all(0, "00" * 16, [1])
+            ratchet_all(0, "00" * 32, [1])
         cleanKs = open(ksFull).read()
         rows = [l.split(":")[0] for l in cleanKs.splitlines() if l.startswith(prefix)]
         if not rows:
@@ -1316,7 +1316,7 @@ def cmd_chain(processes, n, t):
     write_blob("cryptoMule chain fabricated-fold process 0. " * 40)
     npass0, total, _, _ = _payload_steps("priv/00_ctx_00.bin", 0, 0,
                                          [p for p in range(n) if p != rog])
-    fake0 = _chain(None, secrets.token_bytes(16).hex())   # a message hash nobody agreed
+    fake0 = _chain(None, secrets.token_bytes(32).hex())   # a message hash nobody agreed
     subprocess.run(["./ratchet", _cfgpath(rog), "0", fake0], cwd=HERE,
                    capture_output=True)
     rotate_verify(0)
@@ -1344,7 +1344,7 @@ def cmd_chain(processes, n, t):
     with open(rogcfg, "w") as f:
         for l in lines:
             if l.startswith("genesis "):
-                l = "genesis %s\n" % secrets.token_bytes(16).hex()
+                l = "genesis %s\n" % secrets.token_bytes(32).hex()
             f.write(l)
     write_blob("cryptoMule chain wrong-genesis process 0. " * 40)
     npass0, total, _, _ = _payload_steps("priv/00_ctx_00.bin", 0, 0,
@@ -1574,6 +1574,27 @@ def _asm(p, name):
     return v.split() if v is not None else []
 
 
+def _luckyMix(p, fault, salted, t):
+    """salt at T >= 3: salt flips one byte, the same in every salted share,
+    so a subset of two salted shares or more and a good one or more
+    interpolates the true K about once in 256 (its error at the secret's
+    point is a sum of Lagrange bases, which can vanish; one salted share's
+    alone cannot, nor all salted, where the error is 1).  Its polynomial
+    holds T held shares or more, as the dealer's does, and the leaves are
+    named against it: every leaf named is held and off the subset, and at
+    most T - 3 held leaves off the subset lie on its polynomial (the error
+    is of degree T - 1, zero at the secret's point and at the subset's
+    good leaves, one at its salted ones), so at T = 3 the naming is exactly
+    the held leaves off the subset."""
+    if fault != "salt" or t < 3:
+        return False
+    used = set(_asm(p, "used_shares"))
+    bad = set(_asm(p, "bad_shares"))
+    held = set(w.replace("(held)", "") for w in _asm(p, "share_senders"))
+    return (len(used & set(salted)) >= 2 and len(used - set(salted)) >= 1
+            and bad <= held - used and len(held - used - bad) <= t - 3)
+
+
 def cmd_byz(n, t):
     """BYZANTINE DEALER, under the rule that most
     byzantine results are environmental.  A dealer that commits one bad part
@@ -1620,7 +1641,7 @@ def cmd_byz(n, t):
         "pad":   ("flipped padding byte     -> the hash never reads it: delivered, named by the canonical re-encode", [], [str(t)], 0),
         "stream": ("another encoder's stream -> delivered; the canonical stream does not fit the shards: inconsistent, no leaf named", [], [], 0),
         "share": ("off-polynomial SSS share -> delivered, commitment inconsistent, bad share named", ["1"], [], 0),
-        "salt":  ("every share but T off    -> delivered past R candidates, the salted leaves named", salted, [], 0),
+        "salt":  ("every share but T off    -> delivered past R candidates, the salted leaves named (T >= 3: or those off a lucky mixed subset)", salted, [], 0),
         "geom":  ("off-derivation geometry  -> receive rejects the mis-bound leaves; delivered from the rest", [], [], 2),
         "grind": ("a leaf under a ground seed -> passes receive, never interpolated with the rest: delivered, named", ["1"], [], 0),
         "ct":    ("consistent codeword, wrong bytes -> nothing reproduces the signed hash: FRAUD", None, None, 0),
@@ -1659,7 +1680,8 @@ def cmd_byz(n, t):
                   and all(open(os.path.join(HERE, "priv", "%02d_recovered.bin" % p), "rb").read()
                           == open(os.path.join(HERE, "priv", "00_blob.bin"), "rb").read()
                           for p in range(1, n))
-                  and all(_asm(p, "bad_shares") == badShares and _asm(p, "bad_shards") == badShards
+                  and all((_asm(p, "bad_shares") == badShares or _luckyMix(p, fault, salted, t))
+                          and _asm(p, "bad_shards") == badShards
                           for p in range(1, n)))
         allok = allok and ok
         print("  %-6s recv-reject %d/%d  assemble %s  tries %s  -> %s"
@@ -2012,8 +2034,9 @@ def cmd_slot(n, t):
     # 4: the payload apex as a rotation.  ctx_01's offset-0 signature over the
     # payload apex (arm 2) IS a signature at the rotation's offset; dressed as dispersal
     # 1's rotation to seat 1 (apex message = the payload apex, sign message
-    # = the tag, a pub_hash of the sender's choosing, that signature) it must
-    # be refused: whatever pub_hash names, its hash is not this apex
+    # = the tag, a pub_hash of the sender's choosing, here the apex's first
+    # pub width, that signature) it must be refused: whatever pub_hash names,
+    # its hash is not this apex
     apex = _apex()
     path = os.path.join(HERE, "wire", "rot", "00_rotate_01_to_01_apex.txt")
     with open(path, "w") as f:
@@ -2025,7 +2048,7 @@ def cmd_slot(n, t):
         f.write("phase: rotate\n")
         f.write("tag: 00_rotate_01_to_01_apex.txt\n")
         f.write("process: 1\n")
-        f.write("pub_hash: %s\n" % apex)
+        f.write("pub_hash: %s\n" % apex[:32])  # a pub is the sign width, the apex the commit width
         f.write("mls_sig: %s\n" % _field("wire/dist/00_to_01_sign.txt", "mls_sig"))
     subprocess.run(["./cmhmac", _mac0(1), "0", "1", path], cwd=HERE, check=True)
     book1 = open(os.path.join(HERE, "priv", "01_book.txt")).read()

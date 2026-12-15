@@ -122,11 +122,11 @@ main(
   unsigned char share[CM_MVAL_LEN];   /* [seed][share]: opaque, just re-masked */
   unsigned char masked[CM_MVAL_LEN];
   unsigned char nxt[CM_PSK_LEN];      /* resend: the floor walked forward */
-  unsigned char anchor[CM_SIGN_HSZ];
-  unsigned char orig_hash[CM_SIGN_HSZ];
+  unsigned char anchor[CM_COMMIT_HSZ];
+  unsigned char orig_hash[CM_COMMIT_HSZ];
   unsigned char sssRoot[CM_SSS_HSZ];
   unsigned char rsecRoot[CM_RSEC_HSZ];
-  unsigned char apex[CM_SIGN_HSZ];
+  unsigned char apex[CM_COMMIT_HSZ];
   char spath[1024];
   char kpath[1024];
   char opath[1024];
@@ -194,7 +194,7 @@ main(
       unsigned int q;
 
       sprintf(name, "anchor%02lu", floorProc);
-      if (cmGetField(argv[5], name, anchor, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+      if (cmGetField(argv[5], name, anchor, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
         fprintf(stderr, "%s: no %s in %s\n", argv[0], name, argv[5]);
         goto done;
       }
@@ -237,11 +237,11 @@ main(
    || !(rproof = malloc(pfsR)) || !(shard = malloc(cfg->ctMax)))
     goto done;
   if (cmGetU(spath, "process", &proc)) goto badfile;
-  if (cmGetField(spath, "orig_hash", orig_hash, CM_SIGN_HSZ) != CM_SIGN_HSZ) goto badfile;
+  if (cmGetField(spath, "orig_hash", orig_hash, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) goto badfile;
   if (cmGetField(spath, "sssmk_root", sssRoot, CM_SSS_HSZ) != CM_SSS_HSZ) goto badfile;
   if (cmGetField(spath, "rsecmk_root", rsecRoot, CM_RSEC_HSZ) != CM_RSEC_HSZ) goto badfile;
   if (cmGetField(spath, "mls_sig", sig, (unsigned int)sgsz) != (int)sgsz) goto badfile;
-  if (cmGetField(spath, "apex", apex, CM_SIGN_HSZ) != CM_SIGN_HSZ) goto badfile;   /* the apex receive matched (the mask domain) */
+  if (cmGetField(spath, "apex", apex, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) goto badfile;   /* the apex receive matched (the mask domain) */
   if (sOk && cmGetField(spath, "share_clear", share, CM_MVAL_LEN) != CM_MVAL_LEN) goto badfile;
   if (sOk && cmGetField(spath, "sssmk_proof", sproof, pfsS) != (int)pfsS) goto badfile;
   shardLen = 0;
@@ -275,7 +275,7 @@ main(
     if (!(of = fopen(opath, "w")))
       goto done;
     fprintf(of, "phase: exchange\n");
-    cmPutField(of, "apex", apex, CM_SIGN_HSZ);
+    cmPutField(of, "apex", apex, CM_COMMIT_HSZ);
     fclose(of); of = 0;
     if (cmHmacAppend(opath, cfg->mac[j + 1], CM_PSK_LEN, idx + 1, j + 1)) {
       fprintf(stderr, "%s: cannot hmac %s\n", argv[0], opath);
@@ -302,7 +302,7 @@ main(
     fprintf(of, "phase: exchange\n");
     fprintf(of, "tag: %s\n", apexName);                 /* the tag */
     cmPutU(of, "process", proc);
-    cmPutField(of, "orig_hash", orig_hash, CM_SIGN_HSZ);
+    cmPutField(of, "orig_hash", orig_hash, CM_COMMIT_HSZ);
     cmPutField(of, "sssmk_root", sssRoot, CM_SSS_HSZ);
     cmPutField(of, "rsecmk_root", rsecRoot, CM_RSEC_HSZ);
     cmPutField(of, "mls_sig", sig, (unsigned int)sgsz);

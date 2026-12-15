@@ -25,9 +25,9 @@
  * render each message's fields readably, hmac included; they are not the
  * transport's bytes).  The wire is THREE directed messages per recipient, each
  * under its own pairwise hmac and no two alike in content: the apex alone (one
- * hash width, the same to everyone: the value signed), the shard
+ * commit width, the same to everyone: the value signed), the shard
  * alone (the one shard-sized part), and the sign message (everything else,
- * the dispersal label and every hash-width scaled field: the signed inputs,
+ * the dispersal label and every field scaled by a hash width: the signed inputs,
  * the signature, the masked value, both proofs).  The shard and sign
  * messages carry a TAG, the apex message's file name, so a reader knows
  * which apex message a part is of before verifying it.  The arithmetic ties
@@ -47,9 +47,10 @@
  *               -> ciphertext = that XOR keystream(K), the thing dispersed
  *               -> rsecMk shards (R = N-1, k=T data, m=R-T parity)
  *               K -> sss shares (R, threshold T) -> sssMk tree
- *               apex = H(signer pub || signing offset || orig_hash ||
- *                        rsecmk_root || sssmk_root)
- *               MLS-signed once by the initiator, under that pub at that offset.
+ *               apex = commit-hash(signer pub || signing offset ||
+ *                                  orig_hash || rsecmk_root || sssmk_root)
+ *               MLS-signed once by the initiator (its sign-hash), under that
+ *               pub at that offset.
  *   value   = [seed][SSS key-share] masked as one UNIT; sidecar = the clear
  *             RSEC shard.  Each carries its Merkle proof against the signed
  *             roots.  All the SSS code points (scp + R ocps, N distinct points)
@@ -62,7 +63,7 @@
  *             inside the mask).
  *
  * Dispersal identity and retention (cmChain, cmFloorLoad below):
- *   chain_0 = the dealt genesis; chain_{k+1} = H(chain_k || the dispersal's
+ *   chain_0 = the dealt genesis; chain_{k+1} = commit-hash(chain_k || the dispersal's
  *   message hash, orig_hash).  The chain is the application's: it knows its
  *   message and so that hash, and can fold and check the chain with nothing of
  *   the dispersal.  The mask ratchet steps on the LINK, so the key for dispersal k+1 is
@@ -109,17 +110,20 @@
  *   it holds and a leaf committed at another length fails its Merkle check at
  *   receive.
  *
- * Hash roles (each named once at its seam; see the CM_*_H defines below and the
- * plug fills in cm.c).  The mule runs a single concrete hash, but the roles are
- * separated in the source so a lift to a runtime suite changes definitions, not
- * scattered call sites:
- *   sign -- apex + MLS signature + signer pub + orig_hash, ONE width.  mlsExtract
- *           verifies a signed hash of exactly 2^CM_SIGN_H bytes and the apex IS
- *           that signed hash, so the apex hash and MLS share the sign plug.
+ * Hash roles (each named once at its seam; see the CM_* defines below and the
+ * plug fills in cm.c), each named by the property its uses need.  The mule
+ * runs one concrete hash a role, but the roles are separated in the source so
+ * a lift to a runtime suite changes definitions, not scattered call sites:
+ *   commit -- every commitment: the apex, orig_hash, both Merkle trees (the
+ *           sss and rsec roles below), the dispersal chain's links and its
+ *           genesis.  A commitment needs collision resistance: two inputs
+ *           under one value are two messages a seat cannot tell apart, and
+ *           what is agreed and recorded is the value.  Its width is a power
+ *           of two, as the Merkle trees take 2^h bytes a hash.
  *           Every apex preimage starts with the SIGNER'S CURRENT PUB and
  *           the SIGNING OFFSET it signs at: a payload's apex is the
- *           sign-hash of them, orig_hash and the two roots (cmApex), a
- *           rotation's the sign-hash of them and the successor pub its sign
+ *           commit-hash of them, orig_hash and the two roots (cmApex), a
+ *           rotation's the commit-hash of them and the successor pub its sign
  *           message carries as pub_hash (cmApexRot).  The sign message
  *           carries the rest of the preimage, never the signer pub or the
  *           offset: a reader takes the pub from its book and the offset from
@@ -130,9 +134,18 @@
  *           under another of the signer's keys, and not signed at two
  *           offsets -- every seat that holds the value holds the offset it
  *           was signed at, whichever copy reached it.
- *   sss  -- Shamir Merkle tree (root + per-recipient proof).  Independent.
- *   rsec -- Reed-Solomon Merkle tree (root + per-recipient proof).  Independent.
- *   kdf  -- keystream + mask + ratchet HKDF.  Off-wire (speed, not bandwidth).
+ *   sign -- MLS alone: its signatures, the signer pub (a book's current, a
+ *           rotation's pub_hash), and the digest it signs, which is the
+ *           sign-hash of the apex (cmMlsSign, cmMlsVerify).  mlsExtract
+ *           verifies a signed hash of exactly 2^CM_SIGN_H bytes.  A signature
+ *           needs second-preimage resistance alone: two apexes under one
+ *           digest, which only the signer can choose, are one signature over
+ *           two values at one signing offset, as signing that offset twice is.
+ *   sss  -- Shamir Merkle tree (root + per-recipient proof): the commit hash.
+ *   rsec -- Reed-Solomon Merkle tree (root + per-recipient proof): the commit
+ *           hash.
+ *   kdf  -- keystream + mask + ratchet + code points HKDF.  Off-wire, a
+ *           keyed pseudorandom use: any width.
  *   hmac -- pairwise wire-message tamper MAC.  Between phases an adversary can
  *           alter any disk file OUTSIDE priv/ (the disk IS the wire), so every
  *           wire message carries, as its mandatory LAST field, hmac =
@@ -150,7 +163,7 @@
 
 #include <stdio.h>
 #include "rmd128.h"
-#include "rmd160.h"
+#include "sha256.h"
 #include "sss.h"
 #include "sssMk.h"
 #include "rsec.h"
@@ -158,14 +171,16 @@
 #include "huf.h"
 #include "mls.h"
 
-#define CM_SIGN_H     4              /* sign: 2^4 bytes; apex + MLS + pub + orig_hash */
+#define CM_SIGN_H     4              /* sign: 2^4 bytes; MLS alone -- signatures, signer pub, the digest signed */
 #define CM_SIGN_HSZ   RMD128_SZ      /* == (1 << CM_SIGN_H) */
-#define CM_SSS_H      4              /* sss Merkle tree: 2^4 bytes per tree element */
-#define CM_SSS_HSZ    RMD128_SZ      /* == (1 << CM_SSS_H) */
-#define CM_RSEC_H     4              /* rsec Merkle tree: 2^4 bytes per tree element */
-#define CM_RSEC_HSZ   RMD128_SZ      /* == (1 << CM_RSEC_H) */
-#define CM_KDF        rmd160hkdf     /* kdf: keystream + mask + ratchet (off-wire) */
-#define CM_KDF_HSZ    RMD160_SZ      /* kdf hash output (chunk/info sizing) */
+#define CM_COMMIT_H   5              /* commit: 2^5 bytes; apex, orig_hash, both Merkle trees, chain link and genesis */
+#define CM_COMMIT_HSZ SHA256_SZ      /* == (1 << CM_COMMIT_H) */
+#define CM_SSS_H      CM_COMMIT_H    /* sss Merkle tree: the commit hash */
+#define CM_SSS_HSZ    CM_COMMIT_HSZ
+#define CM_RSEC_H     CM_COMMIT_H    /* rsec Merkle tree: the commit hash */
+#define CM_RSEC_HSZ   CM_COMMIT_HSZ
+#define CM_KDF        sha256hkdf     /* kdf: keystream + mask + ratchet + code points (off-wire) */
+#define CM_KDF_HSZ    SHA256_SZ      /* kdf hash output (chunk/info sizing) */
 #define CM_HMAC       rmd128hmac     /* hmac: pairwise wire-message tamper MAC */
 #define CM_HMAC_SZ    RMD128_SZ      /* hmac output (the wire "hmac" field) */
 #define CM_MLS_S      2              /* 2^2 = 4 signing offsets: 0 the rotation, signing offsets 1..3 a run of payloads */
@@ -212,7 +227,7 @@ typedef struct {
   unsigned int ctMax;                        /* T x shardMax, the padded ciphertext's bound (k x shard_len, the thing dispersed): every shard reader's buffer, so a shard past shardMax is read and refused by name */
   unsigned char psk[CM_MAXPROC][CM_PSK_LEN]; /* psk[q] = pairwise mask PSK(self,q) */
   unsigned char mac[CM_MAXPROC][CM_PSK_LEN]; /* mac[q] = pairwise wire-hmac PSK(self,q), static */
-  unsigned char genesis[CM_SIGN_HSZ];        /* the chain's base; PUBLIC, dealt to all (see cmChain) */
+  unsigned char genesis[CM_COMMIT_HSZ];      /* the chain's base; PUBLIC, dealt to all (see cmChain) */
   unsigned char pskHave[CM_MAXPROC];         /* pskHave[q]: this seat holds PSK(self,q) */
   unsigned char macHave[CM_MAXPROC];         /* macHave[q]: this seat holds mac(self,q) */
   unsigned char genesisHave;                 /* the deal carried a genesis row */
@@ -276,15 +291,15 @@ void cmKsPath(const char *cfgPath, char *out);
 void cmRatchet(const unsigned char *prev, unsigned int prevLen
               ,const unsigned char *hk, unsigned char *next, unsigned int nextLen);
 
-/* rmd128 hash plugs for the three Merkle/identity consumers */
+/* hash plugs: the commit hash for the two Merkle trees, the sign hash for MLS */
 void cmSssMkPlug(sssMkHsh_t *p);
 void cmRsecMkPlug(rsecMkHsh_t *p);
 void cmMlsPlug(mlsHsh_t *p);
 
-/* one sign-role hash over a single buffer -> CM_SIGN_HSZ bytes */
-void cmHash(const unsigned char *b, unsigned int l, unsigned char *o);
+/* one commit-hash over a single buffer -> CM_COMMIT_HSZ bytes */
+void cmCommit(const unsigned char *b, unsigned int l, unsigned char *o);
 
-/* chain = sign-hash(prev || msg) -- one link of the dispersal chain; msg is the
+/* chain = commit-hash(prev || msg) -- one link of the dispersal chain; msg is the
  * dispersal's MESSAGE hash, the orig_hash its signed header carries.
  *
  * The ratchet has to key on something, and the mule's forward secrecy is only as
@@ -311,9 +326,10 @@ void cmHash(const unsigned char *b, unsigned int l, unsigned char *o);
  * fold from the same place or nothing ever agrees. */
 void cmChain(const unsigned char *prev, const unsigned char *msg, unsigned char *o);
 
-/* apex = sign-hash(signerPub || off || orig_hash || rsecmk_root || sssmk_root),
- * signerPub the CM_SIGN_HSZ-byte pub of the context that signs the apex and
- * off the signing offset it signs at, 4 bytes big-endian.  The apex commits
+/* apex = commit-hash(signerPub || off || orig_hash || rsecmk_root ||
+ * sssmk_root), CM_COMMIT_HSZ bytes: signerPub the CM_SIGN_HSZ-byte pub of the
+ * context that signs the apex, off the signing offset it signs at, 4 bytes
+ * big-endian, and the rest CM_COMMIT_HSZ bytes each.  The apex commits
  * the identity that signs it and the offset it is signed at, so a value
  * signed under one of a signer's keys does not verify under another, and a
  * value is one signing at one offset: a verifier recomputes under the pub it
@@ -327,16 +343,17 @@ void cmChain(const unsigned char *prev, const unsigned char *msg, unsigned char 
 void cmApex(const unsigned char *signerPub, unsigned int off, const unsigned char *origHash
            ,const unsigned char *rsecRoot, const unsigned char *sssRoot, unsigned char *o);
 
-/* a rotation's apex = sign-hash(signerPub || off || succPub): signerPub the
+/* a rotation's apex = commit-hash(signerPub || off || succPub): signerPub the
  * current context's pub, the one that signs; off the offset it signs at,
  * encoded as cmApex encodes it (CM_SLOT_ROT for a genuine rotation, and
  * rotverify refuses any other); succPub the successor pub the rotation's
- * sign message carries as pub_hash and the verifier installs. */
+ * sign message carries as pub_hash and the verifier installs, CM_SIGN_HSZ
+ * bytes like signerPub; the apex CM_COMMIT_HSZ bytes. */
 void cmApexRot(const unsigned char *signerPub, unsigned int off, const unsigned char *succPub
               ,unsigned char *o);
 
 /* XOR buf in place with the bulk keystream CM_KDF(K, nonce||'K'||seg).
- * nonce is orig_hash (CM_SIGN_HSZ bytes): known before the apex, which depends
+ * nonce is orig_hash (CM_COMMIT_HSZ bytes): known before the apex, which depends
  * on the ciphertext via the roots, so the apex cannot key the keystream. */
 void cmKeystream(const unsigned char *k, unsigned int kl
                 ,const unsigned char *nonce, unsigned char *buf, unsigned int len);
@@ -355,10 +372,11 @@ void cmMask(const unsigned char *ikm, unsigned int ikml, const unsigned char *ap
            ,unsigned char dom, unsigned char idx, unsigned char *buf, unsigned int len);
 
 /* MLS identity helpers (the rotation/payload signing boundary).
- * sign: load private data, derive the signer pub, sign anchor (CM_SIGN_HSZ) at signing offset;
- *       returns malloc'd sig in *sig (caller frees) + *sigLen, writes signer pub.
- * verify: mlsExtract(anchor, sig) == pub ? (1 ok / 0 bad).  The offset is
- *       cmMlsOff's, read first by every verifier.
+ * sign: load private data, derive the signer pub, sign the sign-hash of anchor
+ *       (CM_COMMIT_HSZ bytes: an apex, or a run's label) at signing offset; returns malloc'd sig
+ *       in *sig (caller frees) + *sigLen, writes signer pub.
+ * verify: mlsExtract(sign-hash(anchor), sig) == pub ? (1 ok / 0 bad).  The
+ *       offset is cmMlsOff's, read first by every verifier.
  * off: the signing offset a signature yields (mlsEgOf - 1), read from its
  *       structure before anything is verified (1 ok / 0 malformed): the
  *       offset is an input of the apex, so a verifier needs it to recompute

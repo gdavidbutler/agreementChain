@@ -182,6 +182,12 @@ static const struct acHash Sign = {
 , (void (*)(void *, unsigned char *))rmd128final, rmd128ktsize
 , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
 , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, RMD128_SZ, 4 };
+static const struct acHash Commit = {
+  "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
+, (void (*)(void *, const unsigned char *, unsigned int))sha256update
+, (void (*)(void *, unsigned char *))sha256final, sha256ktsize
+, (void (*)(void *, const unsigned char *, unsigned int))sha256kinit
+, (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))sha256khmac, sha256hkdf, SHA256_SZ, 5 };
 static const struct acHash Kdf = {
   "sha256", sha256Alloc, sha256tsize, (void (*)(void *))sha256init
 , (void (*)(void *, const unsigned char *, unsigned int))sha256update
@@ -207,11 +213,11 @@ static const struct acHash Kdf = {
 static FILE *Out;
 static char OutBuf[1 << 16];
 
-/* the link's mark, "acT2": the first word up the link and the last of the
+/* the link's mark, "acT3": the first word up the link and the last of the
  * deal down it, so an operator and a seat of different builds each
  * name the other's, the frames between them being one build's; changed
  * with any change to what the link carries */
-#define LINK_MARK 0x61635432UL
+#define LINK_MARK 0x61635433UL
 /* the operator's parameters down the link, sixteen 4-byte big-endian
  * words: n, t, bwLimit, lossPct, delayMs, dgramMax, abandon, mlsS,
  * messages, burstMs, longest (-m), the retention's low word, hostMs,
@@ -245,7 +251,7 @@ static const char *const Cause[] = {
 #define LIST_MAX   65535
 /* a seat's entry on the link: [id][secret][key][list length], the list
  * after */
-#define ENTRY_LEN(hashSz) (1 + AC_PSK + (hashSz) + 2)
+#define ENTRY_LEN(signSz) (1 + AC_PSK + (signSz) + 2)
 #define PUT32(p, v) ((p)[0] = ((v) >> 24) & 0xff, (p)[1] = ((v) >> 16) & 0xff, (p)[2] = ((v) >> 8) & 0xff, (p)[3] = (v) & 0xff)
 #define GET32(p)    (((unsigned long)(p)[0] << 24) | ((unsigned long)(p)[1] << 16) | ((unsigned long)(p)[2] << 8) | (p)[3])
 #define PUT16(p, v) ((p)[0] = ((v) >> 8) & 0xff, (p)[1] = (v) & 0xff)
@@ -331,7 +337,8 @@ struct seat {
   unsigned int        nl;
   unsigned int        self;
   unsigned int        n;
-  unsigned int        hashSz;
+  unsigned int        commitSz;       /* a link, the genesis, a message hash */
+  unsigned int        signSz;         /* a key */
   unsigned int        hkSz;           /* Kdf's keyed HMAC, ktsize */
   unsigned int        dgramMax;
   unsigned int        tickMs;
@@ -413,7 +420,7 @@ chain(
 
   s = ctx;
   fprintf(Out, "seat %u chain %u: ", s->self, c->position);
-  hex(c->prev, s->hashSz);
+  hex(c->prev, s->commitSz);
   for (j = 0; j < s->n; ++j) {
     if (!(c->subset[j >> 3] & (1 << (j & 7))))
       continue;
@@ -422,10 +429,10 @@ chain(
       fprintf(Out, "rotation ");
     else if (c->kind[j] == AC_NOOP)
       fprintf(Out, "noop ");
-    hex(c->hash + j * s->hashSz, s->hashSz);
+    hex(c->hash + j * s->commitSz, s->commitSz);
   }
   fprintf(Out, ":");
-  hex(c->next, s->hashSz);
+  hex(c->next, s->commitSz);
   fprintf(Out, "%s\n", c->end ? " the end" : "");
   fflush(Out);
   ++s->folded;
@@ -456,10 +463,10 @@ message(
   if (m->kind != AC_PAYLOAD)
     return;
   fprintf(Out, "seat %u message %u member %u: ", s->self, m->position, m->member);
-  hex(m->prev, s->hashSz);
+  hex(m->prev, s->commitSz);
   fprintf(Out, ":");
   if (m->hash)
-    hex(m->hash, s->hashSz);
+    hex(m->hash, s->commitSz);
   fprintf(Out, ": ");
   if (m->verdict == AC_PASS && s->longest)
     fprintf(Out, "%u bytes", m->len);
@@ -770,6 +777,7 @@ seatMain(
     goto done;
   }
   memset(&par, 0, sizeof (par));
+  par.commit = &Commit;
   par.sign = &Sign;
   par.kdf = &Kdf;
   par.n = GET32(deal);
@@ -833,7 +841,8 @@ seatMain(
    || !(s.dialNext = calloc(s.n, sizeof (*s.dialNext)))
    || !(s.hsLate = calloc(s.n, sizeof (*s.hsLate))))
     goto memoryBefore;
-  s.hashSz = acPar(s.ac)->hashSz;
+  s.commitSz = acPar(s.ac)->commitSz;
+  s.signSz = acPar(s.ac)->signSz;
   s.dgramMax = acPar(s.ac)->dgramMax;
   s.tickMs = acPar(s.ac)->tickMs;
   /* down: what this seat binds; up: the public key */
@@ -844,7 +853,7 @@ seatMain(
   if (!readAll(down, list[s.self], GET16(e)))
     goto linkBefore;
   list[s.self][GET16(e)] = 0;
-  if (!writeAll(up, "", 1) || !writeAll(up, acPub(s.ac), s.hashSz)) {
+  if (!writeAll(up, "", 1) || !writeAll(up, acPub(s.ac), s.signSz)) {
     fprintf(stderr, "seat %u: its link ended at its key\n", s.self);
     goto done;
   }
@@ -856,7 +865,7 @@ seatMain(
     unsigned int x;
     unsigned int l;
 
-    if (!readAll(down, e, ENTRY_LEN(s.hashSz)))
+    if (!readAll(down, e, ENTRY_LEN(s.signSz)))
       goto linkBefore;
     if ((x = e[0]) >= s.n || x == s.self || list[x] || acDeal(s.ac, x, e + 1, e + 1 + AC_PSK)) {
       fprintf(stderr, "seat %u: an entry dealt names seat %u: no other seat, one dealt already, or one acDeal"
@@ -868,7 +877,7 @@ seatMain(
     Kdf.hkdf(e + 1, AC_PSK, hkLabel, sizeof (hkLabel) - 1, hk, HK_LEN);
     Kdf.kinit(s.hk + x * s.hkSz, hk, HK_LEN);
     wipe(hk, sizeof (hk));
-    l = GET16(e + 1 + AC_PSK + s.hashSz);
+    l = GET16(e + 1 + AC_PSK + s.signSz);
     if (!(list[x] = malloc(l + 1)))
       goto memoryBefore;
     if (!readAll(down, list[x], l))
@@ -876,7 +885,7 @@ seatMain(
     list[x][l] = 0;
   }
   wipe(e, sizeof (e));
-  if (!readAll(down, genesis, s.hashSz))
+  if (!readAll(down, genesis, s.commitSz))
     goto linkBefore;
   /* every list, resolved here: this seat's own a listening socket at
    * each address; every other seat's the addresses it is dialed at,
@@ -1543,6 +1552,7 @@ main(
    * the process before it can say so */
   signal(SIGPIPE, SIG_IGN);
   memset(&par, 0, sizeof (par));
+  par.commit = &Commit;
   par.sign = &Sign;
   par.kdf = &Kdf;
   par.bwLimit = 2500000;
@@ -1628,7 +1638,7 @@ main(
    || !(bindL = calloc(n, sizeof (*bindL)))
    || !(reachL = calloc((unsigned long)n * n, sizeof (*reachL)))
    || !(execL = calloc(n, sizeof (*execL)))
-   || !(pubs = malloc(n * par.hashSz))
+   || !(pubs = malloc(n * par.signSz))
    || !(up = malloc(2 * n * sizeof (*up)))
    || !(pid = malloc(n * sizeof (*pid)))) {
     fprintf(stderr, "allocation failed\n");
@@ -1834,7 +1844,7 @@ badLine:
       arc4random_buf(mesh + (i * n + k) * AC_PSK, AC_PSK);
       memcpy(mesh + (k * n + i) * AC_PSK, mesh + (i * n + k) * AC_PSK, AC_PSK);
     }
-  arc4random_buf(genesis, par.hashSz);
+  arc4random_buf(genesis, par.commitSz);
   /* down: the parameters, the seat's number and what it binds; up:
    * every key before any row goes down */
   for (i = 0; i < n; ++i) {
@@ -1859,7 +1869,7 @@ badLine:
         break;
     f[4] = KEY_LINK;
     if (got < 4 || GET32(f) != LINK_MARK || !readAll(up[i], f + 4, 1) || f[4]
-     || !readAll(up[i], pubs + i * par.hashSz, par.hashSz)) {
+     || !readAll(up[i], pubs + i * par.signSz, par.signSz)) {
       fprintf(stderr, "seat %u gave no key: %s\n", i, !got ? Cause[KEY_LINK] : got < 4 || GET32(f) != LINK_MARK
               ? "its link does not begin with this build's mark: the operator and its seats run one build"
               : f[4] < sizeof (Cause) / sizeof (Cause[0]) ? Cause[f[4]] : "a cause this operator does not name");
@@ -1878,14 +1888,14 @@ badLine:
       r = reachL[i * n + k];
       e[0] = k;
       memcpy(e + 1, mesh + (i * n + k) * AC_PSK, AC_PSK);
-      memcpy(e + 1 + AC_PSK, pubs + k * par.hashSz, par.hashSz);
-      PUT16(e + 1 + AC_PSK + par.hashSz, strlen(r));
-      bad = !writeAll(down[i], e, ENTRY_LEN(par.hashSz)) || !writeAll(down[i], r, strlen(r));
+      memcpy(e + 1 + AC_PSK, pubs + k * par.signSz, par.signSz);
+      PUT16(e + 1 + AC_PSK + par.signSz, strlen(r));
+      bad = !writeAll(down[i], e, ENTRY_LEN(par.signSz)) || !writeAll(down[i], r, strlen(r));
       wipe(e, sizeof (e));
       if (bad)
         goto linkLost;
     }
-    if (!writeAll(down[i], genesis, par.hashSz))
+    if (!writeAll(down[i], genesis, par.commitSz))
       goto linkLost;
   }
   wipe(mesh, (unsigned long)n * n * AC_PSK);

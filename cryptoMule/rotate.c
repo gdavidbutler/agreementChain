@@ -25,8 +25,8 @@
  * CM_SLOT_ROT -- the one signing offset of a context that is the rotation's and no
  * payload's (rotverify refuses a rotation at any other offset; receive and
  * assemble refuse a payload at this one).  The anchor is the rotation's
- * apex, the sign-hash of the signer's current pub, the offset it signs at
- * and the successor pub (cmApexRot), as a payload's apex is the sign-hash of
+ * apex, the commit-hash of the signer's current pub, the offset it signs at
+ * and the successor pub (cmApexRot), as a payload's apex is the commit-hash of
  * the signer's pub, the offset, its orig_hash and roots: the apex message
  * carries a hash alone either way, and the sign message carries the rest of
  * what hashes to it (here pub_hash, the successor pub), never the signer pub,
@@ -42,7 +42,7 @@
  * confidentiality and integrity under that pair's keys): the one signed rotation is sent to each recipient p as the
  * same two DIRECTED messages a payload's apex and signature take, each
  * ending in that pair's wire hmac (static mac(0,p)):
- *   wire/rot/00_rotate_<process>_to_<p>_apex.txt  the apex alone, a hash
+ *   wire/rot/00_rotate_<process>_to_<p>_apex.txt  the apex alone, a commit
  *          width -- the apex message is the same message for a rotation and
  *          for a payload;
  *   wire/rot/00_rotate_<process>_to_<p>_sign.txt  the tag (the apex
@@ -71,7 +71,7 @@ main(
 ){
   cmCfg *cfg;
   unsigned char pubNext[CM_SIGN_HSZ];
-  unsigned char apex[CM_SIGN_HSZ];
+  unsigned char apex[CM_COMMIT_HSZ];
   unsigned char pubSigner[CM_SIGN_HSZ];
   unsigned char *sig;
   unsigned long sigLen;
@@ -124,7 +124,7 @@ main(
     if (!(of = fopen(path, "w")))
       goto done;
     fprintf(of, "phase: rotate\n");
-    cmPutField(of, "apex", apex, CM_SIGN_HSZ);          /* the value signed */
+    cmPutField(of, "apex", apex, CM_COMMIT_HSZ);        /* the value signed */
     fclose(of);
     if (cmHmacAppend(path, cfg->mac[p], CM_PSK_LEN, 0, p)) {
       fprintf(stderr, "%s: cannot hmac %s\n", argv[0], path);

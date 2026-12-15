@@ -20,7 +20,7 @@
 
 /*
  * cryptoMule offsetrun - one identity signs a RUN of values at successive
- * signing offsets: offset 0 the rotation (over the rotation's apex, the hash of
+ * signing offsets: offset 0 the rotation (over the rotation's apex, the commit-hash of
  * the signer's pub, offset 0 and the successor pub, the value rotate signs: the same
  * context's signing offset 0 must not sign two values),
  * signing offsets 1..N the payload apexes.  This isolates the MLS signing-offset sequence so the
@@ -48,7 +48,7 @@ main(
   cmCfg *cfg;
   unsigned char pubNext[CM_SIGN_HSZ];
   unsigned char pubSigner[CM_SIGN_HSZ];
-  unsigned char anchor[CM_SIGN_HSZ];
+  unsigned char anchor[CM_COMMIT_HSZ];
   unsigned char *sig;
   FILE *of;
   char path[1024];
@@ -95,7 +95,7 @@ main(
       int ln;
 
       ln = sprintf((char *)lbl, "offsetrun payload %u", j);
-      cmHash(lbl, (unsigned int)ln, anchor);
+      cmCommit(lbl, (unsigned int)ln, anchor);
     }
     if (cmMlsSign(argv[2], j, anchor, &sig, &sigLen, pubSigner)) {
       fprintf(stderr, "%s: cannot sign at signing offset %u with %s\n", argv[0], j, argv[2]);
@@ -107,7 +107,7 @@ main(
         goto done;
       fprintf(of, "phase: %s\n", j ? "payload" : "rotation");
       cmPutU(of, "slot", j);
-      cmPutField(of, "anchor", anchor, CM_SIGN_HSZ);
+      cmPutField(of, "anchor", anchor, CM_COMMIT_HSZ);
       cmPutField(of, "mls_sig", sig, (unsigned int)sigLen);
       fclose(of);
       if (cmHmacAppend(path, cfg->mac[p], CM_PSK_LEN, 0, p)) {

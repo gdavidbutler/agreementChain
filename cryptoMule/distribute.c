@@ -25,7 +25,7 @@
  *        -> ciphertext = that XOR keystream(K, orig_hash): the thing dispersed
  *        -> rsecMk shards (R = N-1; k = T data, m = R-T parity)
  *   K    -> sss shares (R, threshold T) -> sssMk tree
- *   apex = H(signer pub || signing offset || orig_hash || rsecmk_root ||
+ *   apex = commit-hash(signer pub || signing offset || orig_hash || rsecmk_root ||
  *            sssmk_root).
  *
  * The apex is signed by the initiator's CURRENT MLS context at the payload signing offset,
@@ -42,7 +42,7 @@
  * <out>/wire/dist/, each ending in the pair's wire hmac (static mac PSK;
  * tamper detection on the disk wire, see cm.h), carrying only what the
  * recipient cannot derive:
- *   00_to_<p>_apex.txt   the apex alone: one hash width, the same to every
+ *   00_to_<p>_apex.txt   the apex alone: one commit width, the same to every
  *                        recipient -- the value signed;
  *   00_to_<p>_shard.txt  the recipient's clear ciphertext shard alone: the
  *                        one shard-sized sidecar;
@@ -153,10 +153,10 @@ main(
   unsigned char *p;
   unsigned char *leafBuf;             /* r sssMk leaves: [seed][share_i] */
   const unsigned char **leafPtr;
-  unsigned char orig_hash[CM_SIGN_HSZ];
+  unsigned char orig_hash[CM_COMMIT_HSZ];
   unsigned char sssRoot[CM_SSS_HSZ];
   unsigned char rsecRoot[CM_RSEC_HSZ];
-  unsigned char apex[CM_SIGN_HSZ];
+  unsigned char apex[CM_COMMIT_HSZ];
   unsigned char signerPub[CM_SIGN_HSZ];
   unsigned char apexPub[CM_SIGN_HSZ];  /* the pub the apex commits: the signer's (the signer fault: another's) */
   unsigned char seed[CM_SEED_LEN];    /* hidden seed of the code points for this distribution */
@@ -283,7 +283,7 @@ main(
     goto done;
   }
   fclose(bf); bf = 0;
-  cmHash(blob, (unsigned int)origLen, orig_hash);
+  cmCommit(blob, (unsigned int)origLen, orig_hash);
 
   /* huffman compress (self-describing length); retry if the guess is short */
   cap = origLen + 1024;
@@ -483,7 +483,7 @@ main(
     if (!(of = fopen(path, "w")))
       goto done;
     fprintf(of, "phase: distribute\n");
-    cmPutField(of, "apex", apex, CM_SIGN_HSZ);
+    cmPutField(of, "apex", apex, CM_COMMIT_HSZ);
     fclose(of); of = 0;
     if (cmHmacAppend(path, cfg->mac[i + 1], CM_PSK_LEN, 0, i + 1)) {
       fprintf(stderr, "%s: cannot hmac %s\n", argv[0], path);
@@ -506,7 +506,7 @@ main(
     fprintf(of, "phase: distribute\n");
     fprintf(of, "tag: %s\n", apexName);                 /* the tag */
     cmPutU(of, "process", process);
-    cmPutField(of, "orig_hash", orig_hash, CM_SIGN_HSZ);
+    cmPutField(of, "orig_hash", orig_hash, CM_COMMIT_HSZ);
     cmPutField(of, "sssmk_root", sssRoot, CM_SSS_HSZ);
     cmPutField(of, "rsecmk_root", rsecRoot, CM_RSEC_HSZ);
     cmPutField(of, "mls_sig", sig2 && i >= (r + 1) / 2 ? sig2 : sig, (unsigned int)sgsz);

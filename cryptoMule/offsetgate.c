@@ -22,8 +22,8 @@
  * cryptoMule offsetgate - a recipient's per-initiator signing-offset FLOOR,
  * the re-injection defense.  Gate the directed run message's pairwise wire
  * hmac FIRST (static mac(self,0); a failure is a wire-tamper verdict and
- * nothing is parsed), verify the run signature against the recipient's book
- * current pub, read its offset via mlsEgOf, and decide against the high-water
+ * nothing is parsed), verify the run signature (over the anchor's sign-hash)
+ * against the recipient's book current pub, read its offset via mlsEgOf, and decide against the high-water
  * already recorded for that identity.  A signature from an identity other than
  * the floor's (pub mismatch) resets the high-water -- a fresh root's offsets
  * restart at 0, admitted by threshold elsewhere.
@@ -39,7 +39,8 @@
  *   offset <  high-water                 REJECT: re-injection
  * The equal-and-different case is not merely a policy violation, it is a
  * DETECTED KEY COMPROMISE: MLS signing offsets are one-time, so two distinct apexes at
- * one offset leak the signing offset's private material.  Re-presentation must therefore
+ * one offset leak the signing offset's private material (or are the signer's
+ * own two apexes under one sign-hash: two values at one offset either way).  Re-presentation must therefore
  * be byte-identical to the first authored form, and this gate is what makes a
  * re-authored one detectably distinct rather than silently admitted.
  *
@@ -47,8 +48,8 @@
  * value (for a payload it is the apex, which commits the whole distribution
  * and the offset it is signed at, so every seat that admits one apex records
  * one offset for it);
- * comparing the signature bytes would decide the same question at 2^s times
- * the storage.
+ * comparing the signature bytes would decide less, at over a hundred times
+ * the storage: two apexes under one sign-hash carry one signature.
  *
  * Book, floor, and run message are per seat (there is no broadcast; see
  * offsetrun.c): priv/<p>_book.txt, priv/<p>_floor.txt, wire/run_<slot>_to_<p>.txt.
@@ -70,8 +71,8 @@ main(
   mlsHsh_t plug;
   unsigned char current[CM_SIGN_HSZ];
   unsigned char floorPub[CM_SIGN_HSZ];
-  unsigned char floorAnc[CM_SIGN_HSZ];
-  unsigned char anchor[CM_SIGN_HSZ];
+  unsigned char floorAnc[CM_COMMIT_HSZ];
+  unsigned char anchor[CM_COMMIT_HSZ];
   unsigned char *sig;
   FILE *of;
   char bpath[1024];
@@ -120,7 +121,7 @@ main(
     fprintf(stderr, "%s: no book current at %s\n", argv[0], bpath);
     goto done;
   }
-  if (cmGetField(rpath, "anchor", anchor, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+  if (cmGetField(rpath, "anchor", anchor, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
     fprintf(stderr, "%s: no anchor at %s\n", argv[0], rpath);
     goto done;
   }
@@ -149,7 +150,7 @@ main(
   }
   haveFloor = cmGetField(fpath, "pub", floorPub, CM_SIGN_HSZ) == CM_SIGN_HSZ
            && cmGetU(fpath, "highwater", &hw) == 0
-           && cmGetField(fpath, "anchor", floorAnc, CM_SIGN_HSZ) == CM_SIGN_HSZ
+           && cmGetField(fpath, "anchor", floorAnc, CM_COMMIT_HSZ) == CM_COMMIT_HSZ
            && !memcmp(floorPub, current, CM_SIGN_HSZ);
 
   if (haveFloor && off < hw) {
@@ -159,7 +160,7 @@ main(
   }
   /* the RETRY / re-authoring split: identical bytes are the same message
    * again, a different apex at one one-time signing offset is leaked key material */
-  if (haveFloor && off == hw && memcmp(floorAnc, anchor, CM_SIGN_HSZ)) {
+  if (haveFloor && off == hw && memcmp(floorAnc, anchor, CM_COMMIT_HSZ)) {
     fprintf(stderr, "%s: seat %u signing offset %u REJECT: offset %u re-authored"
                     " (different apex at one signing offset; signature not checked)\n"
            ,argv[0], idx + 1, slot, off);
@@ -182,7 +183,7 @@ main(
     goto done;
   cmPutField(of, "pub", current, CM_SIGN_HSZ);
   cmPutU(of, "highwater", off);
-  cmPutField(of, "anchor", anchor, CM_SIGN_HSZ);
+  cmPutField(of, "anchor", anchor, CM_COMMIT_HSZ);
   fclose(of);
 
   fprintf(stderr, "%s: seat %u signing offset %u ACCEPT: offset %u (high-water %s -> %u)\n"

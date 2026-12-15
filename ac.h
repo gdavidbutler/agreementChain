@@ -176,23 +176,27 @@ struct ac;                              /* one seat */
  * context type is plugged through casts to these types; alloc returns a
  * context of tsize bytes from malloc, which the seat frees, and final
  * leaves nothing of what was hashed in it: the seat, and the libraries
- * it lends the sign role to, free a context after its final as it is,
- * one key's private data or a share's leaf among what it hashed.  The HMAC
+ * it lends the commit and sign roles to, free a context after its
+ * final as it is, one key's private data or a share's leaf among what
+ * it hashed.  The HMAC
  * is keyed once and run many times: kinit (keyed, key, keyLen) hashes
  * the key into a keyed state of ktsize bytes, at least one and
  * AC_SEATS of them within what an unsigned int counts, and khmac
  * (keyed, data, dataLen, out) runs it; the seat holds a state a pair,
  * the pairs' at multiples of ktsize in one allocation, so ktsize is a
  * multiple of the state's alignment, as a sizeof is, and wipes them at
- * acFree.  hkdf is (ikm, ikmLen, info, infoLen, out, outLen).  The
- * sign role (the agreed value, the signatures and keys, both Merkle
- * trees, and a payload's message hash, the hash of its bytes alone,
- * which the reports carry) needs a power-of-two width, h its exponent,
- * h at least 1; the kdf role (the keystream, the masks, the key walk,
- * the message authentication) any width.  Neither may exceed
- * AC_HASH_MAX.  The seat calls the sign role's alloc, tsize, init,
- * update and final and the kdf role's ktsize, kinit, khmac and hkdf;
- * the rest are the caller's.
+ * acFree.  hkdf is (ikm, ikmLen, info, infoLen, out, outLen).  Three
+ * roles, each named by what its uses need.  The commit role takes every
+ * commitment: the agreed value, a payload's message hash (the hash of
+ * its bytes alone, which the reports carry), both Merkle trees, the
+ * chain's link and genesis and a description's hash.  The sign role is
+ * the signatures alone: the keys, and the commit-width value's sign
+ * hash, which is what a key signs.  Both need a power-of-two width, h
+ * its exponent, h at least 1.  The kdf role (the keystream, the masks,
+ * the key walk, the message authentication) any width.  None may exceed
+ * AC_HASH_MAX.  The seat calls the commit and sign roles' alloc, tsize,
+ * init, update and final and the kdf role's ktsize, kinit, khmac and
+ * hkdf; the rest are the caller's.
  */
 struct acHash {
   const char *name;                     /* the caller's, for its prints */
@@ -222,15 +226,16 @@ struct acHash {
  * alignment.
  */
 struct acPar {
-  const struct acHash *sign;         /* the sign role: the value, the
-                                      * signatures and keys, both Merkle trees */
+  const struct acHash *commit;       /* the commit role: the value, the message
+                                      * hash, both Merkle trees, the link */
+  const struct acHash *sign;         /* the sign role: the signatures and keys */
   const struct acHash *kdf;          /* the kdf role: keystream, masks,
                                       * the key walk, the message MAC */
   unsigned long retention;              /* the records kept for the seats that return,
                                          * bytes, at least recMax, the operator's to size:
                                          * the default holds one record of 28 seats at
-                                         * 1232 bytes and no loss (rmd128), and no more;
-                                         * 0 for 16 MiB */
+                                         * 1232 bytes and no loss (an rmd128 sign role),
+                                         * and no more; 0 for 16 MiB */
   long          shardDelayUs;           /* derived: -1, the inter-shard pacing is per message,
                                          * one datagram's wire time at bwLimit, in microseconds */
   /* the physics, at the 99th percentile */
@@ -294,11 +299,12 @@ struct acPar {
                                          * left of trains no sender has in flight.  An
                                          * entry in use holds its train's k + m shards, at
                                          * most 256 x shard bytes, and about 320 bytes and
-                                         * twice the tag (5 + hashSz) besides; the table
+                                         * twice the tag (5 + commitSz) besides; the table
                                          * holds a pointer an entry from the go */
   /* derived from here on */
   unsigned int  T;                      /* the secret-sharing threshold, above t and above 1 */
-  unsigned int  hashSz;                 /* the sign role's width, 1 << signH */
+  unsigned int  commitSz;               /* the commit role's width, 1 << commitH */
+  unsigned int  signSz;                 /* the sign role's width, 1 << signH: a key */
   unsigned int  msgMax;                 /* the longest message a proposal admits: one whose
                                          * ciphertext is T shards at shardMax */
   unsigned int  recMax;                 /* the longest record a position can leave in
@@ -352,7 +358,8 @@ struct acPar {
   unsigned int  partMax;                /* the longest message any seat makes, shardMax:
                                          * a sign part and a description fit it */
   unsigned int  shard;                  /* the framer's shard at the tag's size */
-  unsigned char signH;                  /* the sign role's exponent: hashSz is 1 << signH */
+  unsigned char commitH;                /* the commit role's exponent */
+  unsigned char signH;                  /* the sign role's exponent */
 };
 
 /* what a member of a position is */
@@ -398,13 +405,13 @@ struct acPar {
 /* the chain's report, at the fold of a position; the tables by seat
  * hold zero for a seat outside the subset; a bitmap is (n + 7) / 8
  * bytes, bit j of seat j at byte j / 8, 1 << (j % 8).  The chain hash
- * after the position is the sign hash of the one before it, the subset
+ * after the position is the commit hash of the one before it, the subset
  * bitmap and every member's hash in seat order, so a reader of the
  * reports folds the chain for itself, and the link commits who the
  * members were, two of whom may say the same bytes; it is the name
  * every row of the next position carries.  A caller finds which of its
  * messages landed by its own member: in the subset as AC_PAYLOAD, its
- * hash is the sign role's hash of the bytes the caller gave, which the
+ * hash is the commit role's hash of the bytes the caller gave, which the
  * caller matches by hashing what it gave; outside the subset, or a
  * noop, no message of its landed at the position, and it may give the
  * same bytes again */
@@ -412,9 +419,9 @@ struct acChain {
   const unsigned char *prev;            /* the chain hash before the position: its name */
   const unsigned char *next;            /* and after it: the next position's name */
   const unsigned char *subset;          /* bitmap by seat */
-  const unsigned char *hash;            /* N x HashSz by seat: a payload's message hash, the sign
+  const unsigned char *hash;            /* N x commitSz by seat: a payload's message hash, the commit
                                          * role's hash of its bytes; a rotation's or noop's value */
-  const unsigned char *successor;       /* N x HashSz by seat: a rotation member's successor
+  const unsigned char *successor;       /* N x signSz by seat: a rotation member's successor
                                          * key, installed in the book at this fold */
   const unsigned char *kind;            /* N by seat: AC_PAYLOAD, AC_ROTATION, AC_NOOP */
   const unsigned char *ending;          /* N by seat: 1 where the member's value carries the end its
@@ -456,7 +463,10 @@ struct acMessage {
                                          * parts in the pool at the report */
   const unsigned char *heldShards;
   const unsigned char *badShares;       /* of those, off the dealer's
-                                         * commitment, at AC_INCONSISTENT */
+                                         * commitment, at AC_INCONSISTENT
+                                         * (a share off the polynomial of the
+                                         * shares the message came from, or
+                                         * of another seed) */
   const unsigned char *badShards;
   unsigned int position;
   unsigned int len;
@@ -908,20 +918,20 @@ int acDerive(struct acPar *);
  */
 int acParity(const struct ac *, unsigned int cls, unsigned int kind, unsigned int k);
 
-/* this seat's public key, hashSz bytes: minted at acInit, the caller
+/* this seat's public key, signSz bytes: minted at acInit, the caller
  * publishes it */
 const unsigned char *acPub(const struct ac *);
 
 /*
  * One other seat's row entry: the pairwise secret, AC_PSK bytes, and
- * that seat's public key, hashSz bytes, both copied, so the caller may
+ * that seat's public key, signSz bytes, both copied, so the caller may
  * wipe its own.  0, or -1 for a seat outside 0..n-1, self, one already
  * dealt, or any after the go.
  */
 int acDeal(struct ac *, unsigned char seat, const unsigned char *psk, const unsigned char *pub);
 
 /*
- * The go: every other seat dealt, the chain's genesis, hashSz bytes,
+ * The go: every other seat dealt, the chain's genesis, commitSz bytes,
  * copied, and the caller's clock.  The framers are keyed and position 1
  * launches, every seat's rotation.  0, or -1 with a seat undealt, a go
  * already made, or the framers refused -- memory alone, and the seat

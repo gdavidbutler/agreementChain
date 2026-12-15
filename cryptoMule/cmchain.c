@@ -22,7 +22,7 @@
  * cryptoMule cmchain - fold one link of the dispersal chain and print it.
  *
  *   chain_0     = the dealt genesis (config's "genesis" row)
- *   chain_{k+1} = H(chain_k || msg_k), msg_k the dispersal's message hash
+ *   chain_{k+1} = commit-hash(chain_k || msg_k), msg_k the dispersal's message hash
  *
  * The mask ratchet keys on the LINK, not on a bare value, so the sequence of
  * ratchet triggers is pinned end to end from a base every seat was dealt.  It
@@ -50,10 +50,10 @@ main(
  ,char *argv[]
 ){
   cmCfg *cfg;
-  unsigned char prev[CM_SIGN_HSZ];
-  unsigned char msg[CM_SIGN_HSZ];
-  unsigned char out[CM_SIGN_HSZ];
-  char hx[2 * CM_SIGN_HSZ + 1];
+  unsigned char prev[CM_COMMIT_HSZ];
+  unsigned char msg[CM_COMMIT_HSZ];
+  unsigned char out[CM_COMMIT_HSZ];
+  char hx[2 * CM_COMMIT_HSZ + 1];
   int rc;
 
   cfg = 0;
@@ -72,19 +72,19 @@ main(
       fprintf(stderr, "%s: no genesis dealt in %s\n", argv[0], argv[1]);
       goto done;
     }
-    memcpy(prev, cfg->genesis, CM_SIGN_HSZ);
-  } else if (cmHexDec(argv[2], prev, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+    memcpy(prev, cfg->genesis, CM_COMMIT_HSZ);
+  } else if (cmHexDec(argv[2], prev, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
     fprintf(stderr, "%s: bad previous link hex %s\n", argv[0], argv[2]);
     goto done;
   }
-  if (cmHexDec(argv[3], msg, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+  if (cmHexDec(argv[3], msg, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
     fprintf(stderr, "%s: bad message hash hex %s\n", argv[0], argv[3]);
     goto done;
   }
 
   cmChain(prev, msg, out);
-  cmHexEnc(out, CM_SIGN_HSZ, hx);
-  hx[2 * CM_SIGN_HSZ] = 0;
+  cmHexEnc(out, CM_COMMIT_HSZ, hx);
+  hx[2 * CM_COMMIT_HSZ] = 0;
   printf("%s\n", hx);
   rc = 0;
  done:

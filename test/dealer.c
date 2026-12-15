@@ -29,8 +29,8 @@
  * (-B), the longest round trip (-P), the signings a key (-s), the
  * messages each seat proposes (-e) and, where the load is shorter than
  * the seats admit, its length (-u), n and t.  The seats' suites are
- * built in, rmd128 the sign role and sha256 the kdf role, acSize's
- * defaults, so the sizing is run without -H or -k.  The dealer runs
+ * built in, rmd128 the sign role and sha256 the commit and kdf roles,
+ * acSize's defaults, so the sizing is run without -H or -k.  The dealer runs
  * acSize on every host a seat runs on, at once, through that host's
  * command, with those inputs, and takes the least -W any host
  * declared; then again on every host at that -W, and combines the
@@ -156,9 +156,9 @@
 #include "ac.h"
 
 /* the link's mark, the deal's words and the frames: seat.c's head */
-#define LINK_MARK  0x61634436UL
+#define LINK_MARK  0x61634437UL
 #define DEAL_WORDS 18
-#define ENTRY_LEN(hashSz) (1 + AC_PSK + (hashSz) + 2)
+#define ENTRY_LEN(signSz) (1 + AC_PSK + (signSz) + 2)
 #define FRAME_MAX  (1UL << 20)
 #define KW_MS        0
 #define KW_FOLDED    1
@@ -552,7 +552,8 @@ main(
   unsigned long qBytes;               /* the seats' queue: -Q, else from acSize's figure */
   unsigned int round;
   unsigned int msgLen;                /* each message's bytes: 0 a short text, ~0 the longest the seats admit */
-  unsigned int hashSz;
+  unsigned int commitSz;              /* a link, the genesis */
+  unsigned int signSz;                /* a key */
   int opt;
   int rc;
   int keep;
@@ -1281,8 +1282,9 @@ deal:
       memcpy(mesh + (k * n + i) * AC_PSK, mesh + (i * n + k) * AC_PSK, AC_PSK);
     }
   /* the keys, each at most AC_HASH_MAX bytes, at that stride: the sign
-   * role's width is the seats' to say, and every seat's alike */
-  hashSz = 0;
+   * and commit roles' widths are the seats' to say, and every seat's
+   * alike */
+  signSz = commitSz = 0;
   if (!(pubs = malloc(n * AC_HASH_MAX))) {
     fprintf(stderr, "allocation failed\n");
     goto done;
@@ -1298,7 +1300,7 @@ deal:
       goto linkLost;
   }
   for (i = 0; i < n; ++i) {
-    unsigned char f[13];
+    unsigned char f[17];
     unsigned long w;
     unsigned int got;
     long r;
@@ -1310,7 +1312,7 @@ deal:
         break;
     f[4] = 1;
     if (got < 4 || GET32(f) != LINK_MARK || !readAll(ss[i].up, f + 4, 1) || f[4]
-     || !readAll(ss[i].up, f + 5, 8)) {
+     || !readAll(ss[i].up, f + 5, 12)) {
       fprintf(stderr, "seat %u on %s gave no key: %s\n", i, hs[ss[i].host].name, !got ? Cause[1] : got < 4
               || GET32(f) != LINK_MARK
               ? "its link does not begin with this build's mark: the dealer and its seats run one build"
@@ -1318,19 +1320,25 @@ deal:
       goto done;
     }
     ss[i].proc = GET32(f + 5);
-    if (!(w = GET32(f + 9)) || w > AC_HASH_MAX || (hashSz && w != hashSz)) {
+    if (!(w = GET32(f + 9)) || w > AC_HASH_MAX || (signSz && w != signSz)) {
       fprintf(stderr, "seat %u on %s says its sign hash is %lu bytes, where %s %u\n", i, hs[ss[i].host].name, w,
-              hashSz ? "an earlier seat's is" : "a key is 1 to", hashSz ? hashSz : AC_HASH_MAX);
+              signSz ? "an earlier seat's is" : "a key is 1 to", signSz ? signSz : AC_HASH_MAX);
       goto done;
     }
-    hashSz = w;
-    if (!readAll(ss[i].up, pubs + i * AC_HASH_MAX, hashSz)) {
+    signSz = w;
+    if (!(w = GET32(f + 13)) || w > AC_HASH_MAX || (commitSz && w != commitSz)) {
+      fprintf(stderr, "seat %u on %s says its commit hash is %lu bytes, where %s %u\n", i, hs[ss[i].host].name, w,
+              commitSz ? "an earlier seat's is" : "a hash is 1 to", commitSz ? commitSz : AC_HASH_MAX);
+      goto done;
+    }
+    commitSz = w;
+    if (!readAll(ss[i].up, pubs + i * AC_HASH_MAX, signSz)) {
       fprintf(stderr, "seat %u on %s gave no key: %s\n", i, hs[ss[i].host].name, Cause[1]);
       goto done;
     }
   }
   keyed = 1;
-  arc4random_buf(genesis, hashSz);
+  arc4random_buf(genesis, commitSz);
   for (i = 0; i < n; ++i) {
     for (k = 0; k < n; ++k) {
       unsigned char e[ENTRY_LEN(AC_HASH_MAX)];
@@ -1342,14 +1350,14 @@ deal:
       r = reachL[i * n + k];
       e[0] = k;
       memcpy(e + 1, mesh + (i * n + k) * AC_PSK, AC_PSK);
-      memcpy(e + 1 + AC_PSK, pubs + k * AC_HASH_MAX, hashSz);
-      PUT16(e + 1 + AC_PSK + hashSz, strlen(r));
-      bad = !writeAll(ss[i].down, e, ENTRY_LEN(hashSz)) || !writeAll(ss[i].down, r, strlen(r));
+      memcpy(e + 1 + AC_PSK, pubs + k * AC_HASH_MAX, signSz);
+      PUT16(e + 1 + AC_PSK + signSz, strlen(r));
+      bad = !writeAll(ss[i].down, e, ENTRY_LEN(signSz)) || !writeAll(ss[i].down, r, strlen(r));
       wipe(e, sizeof (e));
       if (bad)
         goto linkLost;
     }
-    if (!writeAll(ss[i].down, genesis, hashSz))
+    if (!writeAll(ss[i].down, genesis, commitSz))
       goto linkLost;
   }
   wipe(mesh, (unsigned long)n * n * AC_PSK);
@@ -1465,32 +1473,32 @@ deal:
         }
         if (s->inLen - (b - s->in) < 5 + fl)
           break;
-        if (*b == 'C' && fl >= 20 + 2 * hashSz) {
+        if (*b == 'C' && fl >= 20 + 2 * commitSz) {
           unsigned long pos;
 
           pos = GET32(b + 5);
           if (pos != s->folded + 1
-           || memcmp(b + 25, s->folded ? s->link + (s->folded - 1) * hashSz : genesis, hashSz)) {
+           || memcmp(b + 25, s->folded ? s->link + (s->folded - 1) * commitSz : genesis, commitSz)) {
             printf("seat %u on %s: chain report %lu out of order, or not headed by the link before it\n", i,
                    hs[s->host].name, pos);
             s->bad = 1;
           } else {
             if (s->folded == s->cap) {
-              if (!(v = realloc(s->link, (s->cap + 64) * hashSz))) {
+              if (!(v = realloc(s->link, (s->cap + 64) * commitSz))) {
                 fprintf(stderr, "allocation failed\n");
                 goto done;
               }
               s->link = v;
               s->cap += 64;
             }
-            memcpy(s->link + s->folded * hashSz, b + 25 + hashSz, hashSz);
+            memcpy(s->link + s->folded * commitSz, b + 25 + commitSz, commitSz);
             ++s->folded;
             if (GET32(b + 13))
               s->endAt = pos;
           }
           printf("seat %u chain %lu at %lu s: %lu members, ticks %lu to %lu, ", i, pos, ms / 1000, GET32(b + 9),
                  GET32(b + 17), GET32(b + 21));
-          hex(b + 25 + hashSz, hashSz);
+          hex(b + 25 + commitSz, commitSz);
           printf("%s\n", GET32(b + 13) ? " the end" : "");
         } else if (*b == 'K') {
           if (fl > s->kwLen && !(v = realloc(s->kw, fl))) {
@@ -1560,7 +1568,7 @@ deal:
            : s->ended ? "failed" : "did not end");
     if (s->endAt) {
       printf(" at %lu s, the chain's end link %u of %u folded, final hash ", s->endMs / 1000, s->endAt, s->folded);
-      hex(s->link + (s->endAt - 1) * hashSz, hashSz);
+      hex(s->link + (s->endAt - 1) * commitSz, commitSz);
     } else
       printf(", %u links folded, no end", s->folded);
     printf("\n");
@@ -1641,7 +1649,7 @@ deal:
 
       m = ss[i].folded < ss[k].folded ? ss[i].folded : ss[k].folded;
       for (j = 0; j < m; ++j)
-        if (memcmp(ss[i].link + j * hashSz, ss[k].link + j * hashSz, hashSz))
+        if (memcmp(ss[i].link + j * commitSz, ss[k].link + j * commitSz, commitSz))
           break;
       if (j < m) {
         printf("seats %u and %u disagree at link %u\n", i, k, j + 1);

@@ -21,7 +21,7 @@
 /*
  * cryptoMule cmapex - recompute and print a fragment's apex (the value
  * signed) from its SIGN message and the signer's pub:
- * H(signer pub || signing offset || orig_hash || rsecmk_root || sssmk_root),
+ * commit-hash(signer pub || signing offset || orig_hash || rsecmk_root || sssmk_root),
  * the signed inputs from the sign message, the offset from the structure of
  * the signature it carries, and the pub from a book's `current` (the pub a
  * verifier holds; the sign message never carries it) -- the apex the
@@ -41,12 +41,12 @@ main(
  ,char *argv[]
 ){
   unsigned char pub[CM_SIGN_HSZ];
-  unsigned char orig_hash[CM_SIGN_HSZ];
+  unsigned char orig_hash[CM_COMMIT_HSZ];
   unsigned char sssRoot[CM_SSS_HSZ];
   unsigned char rsecRoot[CM_RSEC_HSZ];
-  unsigned char apex[CM_SIGN_HSZ];
+  unsigned char apex[CM_COMMIT_HSZ];
   unsigned char *sig;
-  char hex[2 * CM_SIGN_HSZ + 1];
+  char hex[2 * CM_COMMIT_HSZ + 1];
   mlsCtx_t v;
   mlsHsh_t plug;
   unsigned long sgsz;
@@ -69,7 +69,7 @@ main(
   if (!(sig = malloc(sgsz)))
     return (1);
   rc = 1;
-  if (cmGetField(argv[1], "orig_hash", orig_hash, CM_SIGN_HSZ) != CM_SIGN_HSZ
+  if (cmGetField(argv[1], "orig_hash", orig_hash, CM_COMMIT_HSZ) != CM_COMMIT_HSZ
    || cmGetField(argv[1], "sssmk_root", sssRoot, CM_SSS_HSZ) != CM_SSS_HSZ
    || cmGetField(argv[1], "rsecmk_root", rsecRoot, CM_RSEC_HSZ) != CM_RSEC_HSZ
    || cmGetField(argv[1], "mls_sig", sig, (unsigned int)sgsz) != (int)sgsz
@@ -78,8 +78,8 @@ main(
     goto done;
   }
   cmApex(pub, off, orig_hash, rsecRoot, sssRoot, apex);
-  cmHexEnc(apex, CM_SIGN_HSZ, hex);
-  hex[2 * CM_SIGN_HSZ] = 0;
+  cmHexEnc(apex, CM_COMMIT_HSZ, hex);
+  hex[2 * CM_COMMIT_HSZ] = 0;
   printf("%s\n", hex);
   rc = 0;
  done:

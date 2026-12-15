@@ -42,7 +42,7 @@ main(
  ,char *argv[]
 ){
   cmCfg *cfg;
-  unsigned char anchor[CM_SIGN_HSZ];
+  unsigned char anchor[CM_COMMIT_HSZ];
   unsigned char nxt[CM_PSK_LEN];
   FILE *of;
   char name[sizeof ("anchor") + 3 * sizeof (unsigned long)];
@@ -73,7 +73,7 @@ main(
 
   for (rr = from; rr < to; ++rr) {            /* step over the public anchors */
     sprintf(name, "anchor%02lu", rr);
-    if (cmGetField(argv[3], name, anchor, CM_SIGN_HSZ) != CM_SIGN_HSZ) {
+    if (cmGetField(argv[3], name, anchor, CM_COMMIT_HSZ) != CM_COMMIT_HSZ) {
       fprintf(stderr, "%s: no %s in %s\n", argv[0], name, argv[3]);
       goto done;
     }

@@ -651,9 +651,10 @@
  *                    each other seat's egress holds; 0 for the floor,
  *                    the default.  -L's :n stands in its place, below
  *                    the floor too
- *     -H hash        the sign role: rmd128 (default), sha256, sha3256 or
- *                    sha3512, whose sign part a high declared loss's
- *                    longest message refuses
+ *     -H sign[:commit] the sign role: rmd128 (default), sha256, sha3256
+ *                    or sha3512, whose sign part a high declared loss's
+ *                    longest message refuses; and the commit role, any
+ *                    of the four (sha256 the default)
  *     -k hash        the kdf and message-MAC role: sha256 (default),
  *                    rmd128, rmd160, sha3256 or sha3512
  *     -f 13:h        as -f 13, and the dealer sends seat t nothing of
@@ -667,6 +668,10 @@
  *     -f 13:w        as -f 13:h, the second value's data part after its
  *                    sign part: its unit whole at seat t, which then
  *                    takes the first value from the others
+ *     -f 13:o        as -f 13, the second value signed at the first's
+ *                    slot: two values at one offset, which a sign-hash
+ *                    collision would also give, and no weaker hash is
+ *                    needed to deal them; the agreement keeps one
  *     -f fault       seat N-1 commits a fault in every payload it deals
  *                    and otherwise runs as a correct seat: 1 a shard
  *                    flipped before the tree (a non-codeword), 2 a
@@ -698,8 +703,9 @@
  *                    canonical stream names the leaf); 7 two-faced: in place of its
  *                    rotation at instance 1 it deals a payload, and
  *                    signs that payload's apex at slot 0 too, dealing
- *                    it to seat 0 in a rotation's shape, the apex where
- *                    the successor key rides (a rotation's value is
+ *                    it to seat 0 in a rotation's shape, the apex's
+ *                    first key width, zeros past it, where the
+ *                    successor key rides (a rotation's value is
  *                    the hash of the signing key and the key it
  *                    carries, so the carried apex recomputes to
  *                    another value, under which that part's signature
@@ -1379,7 +1385,7 @@ static unsigned int        ByzTags;
  * annotation; the member, the initiator and the round, each a code --
  * 0 the sender, 1 the destination, 2 and 3 two other seats, 4 N, 5 a
  * round past the ceiling, 6 a round of 1, 7 0; the payload, 0 none, 1
- * HashSz - 1 bytes, 2 HashSz; and 1 where the refusal is that the
+ * CommitSz - 1 bytes, 2 CommitSz; and 1 where the refusal is that the
  * sender does not initiate it */
 static const unsigned char ByzShapes[][9] = {
   {AC_CLS_ACS, BRACHA87_READY, 0, 0, 1, 1, 5, 0, 0},    /* a round past the ceiling */
@@ -1420,6 +1426,7 @@ static unsigned char       PoolV[AC_HASH_MAX];
 static unsigned int        PoolAt;
 static int                 PoolInit;            /* -f 13:i: the first value's INITIALs to seat t
                                                  * dropped four ticks, so its unit lands without one */
+static int                 PoolSame;            /* -f 13:o: the second value at the first's slot */
 static int                 PoolHold;            /* -f 13:h (1): the dealer sends seat t nothing of the
                                                  * second value's position past its sign part;
                                                  * -f 13:w (2): past its sign and data parts */
@@ -1555,8 +1562,8 @@ static const struct acHash Suites[] = {
   , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))sha3512khmac, sha3512hkdf, SHA3512_SZ, 6 },
 };
 
-/* a sign role of 8 bytes, rmd128's first eight: narrow enough that at
- * many seats a description is longer than any part */
+/* a suite of 8 bytes, rmd128's first eight: as the commit role, narrow
+ * enough that at many seats a description is longer than any part */
 static void
 rmd128final8(
   void *c
@@ -1573,6 +1580,26 @@ static const struct acHash Sign8 = { "rmd128/8", rmd128Alloc, rmd128tsize, (void
   , rmd128final8, rmd128ktsize
   , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
   , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, 8, 3 };
+
+/* a commit role of 2 bytes, rmd128's first two: beside a sign role of
+ * 64 at four seats, a rotation's sign part carrying the end is the
+ * longest, 3 bytes past a payload's */
+static void
+rmd128final2(
+  void *c
+ ,unsigned char *h
+){
+  unsigned char f[RMD128_SZ];
+
+  rmd128final(c, f);
+  memcpy(h, f, 2);
+}
+
+static const struct acHash Commit2 = { "rmd128/2", rmd128Alloc, rmd128tsize, (void (*)(void *))rmd128init
+  , (void (*)(void *, const unsigned char *, unsigned int))rmd128update
+  , rmd128final2, rmd128ktsize
+  , (void (*)(void *, const unsigned char *, unsigned int))rmd128kinit
+  , (void (*)(const void *, const unsigned char *, unsigned int, unsigned char *))rmd128khmac, rmd128hkdf, 2, 1 };
 
 /* a kdf role's keyed state of no bytes, and one so wide that 256 of
  * them pass what an unsigned int counts: the derivation refuses both */
@@ -1602,7 +1629,7 @@ static int Fault;
  * seat's reports are read from theirs alone */
 #define FAULTY(s) ((Byz && (s) == BzSeat) || (Fault && (s) == N - 1) || (Accomplice && (s) == N - 2) || (Censor && !(s)))
 
-/* one sign-role hash over a buffer, the judge's */
+/* one commit-role hash over a buffer, the judge's */
 static void
 hHash(
   const unsigned char *b
@@ -1613,13 +1640,13 @@ hHash(
   void *x;
 
   S = &P;
-  if (!(x = Sign->alloc())) {
-    memset(o, 0, HashSz);
+  if (!(x = Commit->alloc())) {
+    memset(o, 0, CommitSz);
     return;
   }
-  Sign->init(x);
-  Sign->update(x, b, l);
-  Sign->final(x, o);
+  Commit->init(x);
+  Commit->update(x, b, l);
+  Commit->final(x, o);
   free(x);
 }
 
@@ -1777,6 +1804,7 @@ struct wire {
   unsigned int unprovedAt;            /* the re-send sites met unproved, a bit a site (acTest.h) */
   unsigned int legReplaced;           /* -b 65536: sign parts on a leg under its (initial, v)
                                        * that replaced one held under another apex */
+  unsigned int offReplaced;           /* -f 13: of the sign parts replaced, those at the same offset */
   unsigned int searchOther[2];        /* -b 65536: the fold's and the reports' searches past a part
                                        * under another apex (acTest.h) */
   unsigned int stoppedUnfolded;       /* -I :s: value broadcast rows counted stopped at a
@@ -1950,9 +1978,9 @@ struct processResult {
   struct instRes ir[1];
 };
 #define RP_SZ             (sizeof (struct processResult) + (Slots - 1) * sizeof (struct instRes) \
-                           + N * (HashSz + 5) + 2 * BITS(N))
-#define RP_HASH(rp, x)    ((unsigned char *)((rp)->ir + Slots) + (x) * HashSz)
-#define RP_MKIND(rp)      ((unsigned char *)((rp)->ir + Slots) + N * HashSz)
+                           + N * (CommitSz + 5) + 2 * BITS(N))
+#define RP_HASH(rp, x)    ((unsigned char *)((rp)->ir + Slots) + (x) * CommitSz)
+#define RP_MKIND(rp)      ((unsigned char *)((rp)->ir + Slots) + N * CommitSz)
 #define RP_PROMOTED(rp)   (RP_MKIND(rp) + N)
 #define RP_SUBSET(rp)     (RP_PROMOTED(rp) + N)
 #define RP_KNOWN(rp)      (RP_SUBSET(rp) + BITS(N))
@@ -2455,11 +2483,11 @@ linkAt(
   monoNow(&now);
   ms = (MONO(now) - h->goUs) / 1000;
   *pos = 0;
-  if (!memcmp(name, h->genesis, HashSz))
+  if (!memcmp(name, h->genesis, CommitSz))
     *pos = 1;
   else
     for (k = 0; k < Slots && h->res[k].stepped; ++k)
-      if (!memcmp(name, h->res[k].link, HashSz)) {
+      if (!memcmp(name, h->res[k].link, CommitSz)) {
         *pos = k + 2;
         break;
       }
@@ -2592,7 +2620,7 @@ hEnd(
   rp->c = c;
   for (j = 0; j < N; ++j)
     acSeatCounters(h->seat, j, &rp->sc[j]);
-  memcpy(rp->head, h->chains ? h->res[h->chains - 1].link : h->genesis, HashSz);
+  memcpy(rp->head, h->chains ? h->res[h->chains - 1].link : h->genesis, CommitSz);
   memcpy(rp->ir, h->res, Slots * sizeof (*h->res));
   if (!opSend(h->op, &rp, sizeof (rp)))
     free(rp);
@@ -2648,12 +2676,12 @@ hChain(
       ++h->w.hwPos;
     a = &h->hwPrev[j];
     if (!BIT_TST(rc->subset, j)
-     && (now.set != a->set || now.gen != a->gen || now.off != a->off || memcmp(now.apex, a->apex, HashSz)))
+     && (now.set != a->set || now.gen != a->gen || now.off != a->off || memcmp(now.apex, a->apex, CommitSz)))
       ++h->w.hwMoved;
     /* a member raises its signer's high water, or is the value at it
      * presented again, the same offset under the same apex: the
      * signer's one signing agreed again (-f 17) */
-    if (BIT_TST(rc->subset, j) && a->set && now.gen == a->gen && now.off == a->off && !memcmp(now.apex, a->apex, HashSz))
+    if (BIT_TST(rc->subset, j) && a->set && now.gen == a->gen && now.off == a->off && !memcmp(now.apex, a->apex, CommitSz))
       ++h->w.hwAgain;
     else if (BIT_TST(rc->subset, j) && a->set
      && !(now.gen > a->gen || (now.gen == a->gen && now.off > a->off)))
@@ -2666,7 +2694,7 @@ hChain(
     if (!a->seen) {
       *a = now;
       a->seen = 1;
-    } else if (now.set != a->set || now.gen != a->gen || now.off != a->off || memcmp(now.apex, a->apex, HashSz))
+    } else if (now.set != a->set || now.gen != a->gen || now.off != a->off || memcmp(now.apex, a->apex, CommitSz))
       ++h->w.hwSplit;
     pthread_mutex_unlock(&FoldMu);
   }
@@ -2684,7 +2712,7 @@ hChain(
     }
     /* -f 18: its fault's payload, the empty message in the place of the
      * one given, is the fault's, at the position it was dealt */
-    if ((!h->given || memcmp(g, rc->hash + h->self * HashSz, HashSz))
+    if ((!h->given || memcmp(g, rc->hash + h->self * CommitSz, CommitSz))
      && !(h->test.fault == AC_FAULT_EMPTY && h->test.dealt && rc->position == h->test.dealtAt))
       ++h->w.notGiven;
     ++h->w.agreed;
@@ -2708,7 +2736,7 @@ hChain(
    && rc->tick < h->cutFrom + CutEgr)
     ++h->w.foldEgrCut;
   memcpy(r->subset, rc->subset, BITS(N));
-  memcpy(r->link, rc->next, HashSz);
+  memcpy(r->link, rc->next, CommitSz);
   ++h->chains;
   if (NLinks) {
     unsigned int ph;
@@ -2754,15 +2782,15 @@ hChain(
   memcpy(RP_ENTERED(rp), rc->entered, N);
   memcpy(RP_ROUND(rp), rc->round, N);
   memcpy(RP_ENDING(rp), rc->ending, N);
-  memcpy(rp->prev, rc->prev, HashSz);
-  memcpy(rp->link, rc->next, HashSz);
+  memcpy(rp->prev, rc->prev, CommitSz);
+  memcpy(rp->link, rc->next, CommitSz);
   for (j = 0; j < N; ++j) {
     if (!BIT_TST(rc->subset, j))
       continue;
     if (j != h->self)
       ++h->due;
     RP_MKIND(rp)[j] = rc->kind[j];
-    memcpy(RP_HASH(rp, j), rc->hash + j * HashSz, HashSz);
+    memcpy(RP_HASH(rp, j), rc->hash + j * CommitSz, CommitSz);
     RP_KNOWN(rp)[j >> 3] |= 1 << (j & 7);
     r->rot += rc->kind[j] == AC_ROTATION;
     r->noop += rc->kind[j] == AC_NOOP;
@@ -2810,12 +2838,12 @@ hMessage(
   mr->hdr.inst = rm->position;
   mr->hdr.tick = rm->tick;
   mr->hdr.member = rm->member;
-  memcpy(mr->prev, rm->prev, HashSz);
+  memcpy(mr->prev, rm->prev, CommitSz);
   if (rm->hash) {
     mr->known = 1;
     mr->mkind = rm->kind;
-    memcpy(mr->hash, rm->hash, HashSz);
-    memcpy(mr->value, rm->hash, HashSz);
+    memcpy(mr->hash, rm->hash, CommitSz);
+    memcpy(mr->value, rm->hash, CommitSz);
   }
   mr->verdict = rm->verdict;
   mr->tries = rm->tries;
@@ -3004,7 +3032,7 @@ hEgress(
    * own egress, so the seat holds nothing in hand for it, the asker
    * asks again and the record says it again */
   if (NoDesc && h->self == 1 && dest == NoDescAsk && (!h->descCut || (NoDescEnd && !h->lastOut)) && h->lapseSet
-   && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
+   && !memcmp(h->lapseName, tag + AC_TAG_NAME, CommitSz)
    && AC_TAG_CLASS(tag[0]) == AC_CLS_RCV && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DESC) {
     h->descCut = 1;
     ++h->w.cut;
@@ -3012,7 +3040,7 @@ hEgress(
   }
   /* -4 :e: and past the cut, the description still owed said */
   if (NoDescEnd && h->self == 1 && dest == NoDescAsk && h->lastOut && h->lapseSet
-   && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
+   && !memcmp(h->lapseName, tag + AC_TAG_NAME, CommitSz)
    && AC_TAG_CLASS(tag[0]) == AC_CLS_RCV && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DESC)
     ++h->w.descPast;
   /* the stop's quiet, inside the send: the message in hand still goes */
@@ -3036,15 +3064,15 @@ hEgress(
   if (Fault == AC_FAULT_POOLS && dest < N && tag[AC_TAG_BA] == N - 1) {
     pthread_mutex_lock(&FoldMu);
     if (h->self == N - 1 && !PoolAt && h->test.dealt && inst == h->test.dealtAt && dest < MaxByz
-     && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && len >= HashSz) {
-      memcpy(PoolV, payload, HashSz);
+     && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && len >= CommitSz) {
+      memcpy(PoolV, payload, CommitSz);
       PoolAt = inst;
     } else if (h->self < N - 1 && PoolAt && inst == PoolAt) {
       if (AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && (AC_TAG_KIND(tag[0]) == BRACHA87_ECHO || AC_TAG_KIND(tag[0]) == BRACHA87_READY)
-       && len >= HashSz && !memcmp(payload, PoolV, HashSz))
+       && len >= CommitSz && !memcmp(payload, PoolV, CommitSz))
         ++h->w.poolEcho;
       if (AC_TAG_CLASS(tag[0]) == AC_CLS_LEG && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && tag[AC_TAG_INIT] == h->self) {
-        if (len >= HashSz && !memcmp(payload, PoolV, HashSz))
+        if (len >= CommitSz && !memcmp(payload, PoolV, CommitSz))
           ++h->w.poolEcho;              /* an exchange of the second value */
         else
           ++h->w.poolLeg;
@@ -3082,7 +3110,7 @@ hEgress(
     int lift;
 
     pthread_mutex_lock(&FoldMu);
-    lift = !DescLift ? 0 : DescNamed && !memcmp(DescName, tag + AC_TAG_NAME, HashSz) ? 1 : 2;
+    lift = !DescLift ? 0 : DescNamed && !memcmp(DescName, tag + AC_TAG_NAME, CommitSz) ? 1 : 2;
     pthread_mutex_unlock(&FoldMu);
     if (lift && !h->descLift && h->self != N - 1) {
       struct acCounters lc;
@@ -3115,12 +3143,12 @@ hEgress(
       }
       if (RelPart && x < N && x != BzSeat && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN
        && (AC_TAG_CLASS(tag[0]) == AC_CLS_LEG || AC_TAG_CLASS(tag[0]) == AC_CLS_RCV)
-       && memcmp(tag + AC_TAG_NAME, h->genesis, HashSz) && (len == SigLen || len == SigLen + 1) && !RelLen[x]) {
+       && memcmp(tag + AC_TAG_NAME, h->genesis, CommitSz) && (len == SigLen || len == SigLen + 1) && !RelLen[x]) {
         memcpy(RelPart + x * (SigLen + 1), payload, len);
         RelLen[x] = len;
       }
       if (RelPart && AC_TAG_CLASS(tag[0]) == AC_CLS_RCV && dest == N - 1 && x < N && x != BzSeat
-       && !memcmp(tag + AC_TAG_NAME, h->genesis, HashSz)
+       && !memcmp(tag + AC_TAG_NAME, h->genesis, CommitSz)
        && (RelX ? RelX == x + 1 : RelLen[x] != 0 && (!RelWant || RelWant == x + 1))) {
         pthread_mutex_lock(&FoldMu);
         if (!RelX && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN) {
@@ -3130,7 +3158,7 @@ hEgress(
           ++h->w.byz;
           return (RelLen[x]);
         }
-        for (sa = Seen; sa < Seen + Seens && (sa->seat != N - 1 || memcmp(sa->name, h->genesis, HashSz)); ++sa)
+        for (sa = Seen; sa < Seen + Seens && (sa->seat != N - 1 || memcmp(sa->name, h->genesis, CommitSz)); ++sa)
           ;
         unit = RelX && sa < Seen + Seens && (sa->unit[x >> 3] >> (x & 7) & 1);
         open = unit && (sa->opened[x >> 3] >> (x & 7) & 1);
@@ -3168,7 +3196,7 @@ hEgress(
       at = SentAt[dest];                /* the receiver live at the position: the adversary sees it */
       pthread_mutex_unlock(&FoldMu);
       for (pos = 0, k = 0; k < Slots && h->res[k].stepped; ++k)
-        if (!memcmp(tag + AC_TAG_NAME, h->res[k].link, HashSz)) {
+        if (!memcmp(tag + AC_TAG_NAME, h->res[k].link, CommitSz)) {
           pos = k + 2;
           break;
         }
@@ -3248,13 +3276,13 @@ hEgress(
     /* bit 2: an agreement row under a name nobody minted, a fresh one
      * at every re-send */
     if ((Byz & 2) && AC_TAG_CLASS(tag[0]) == AC_CLS_ACS) {
-      rndBuf(tag + AC_TAG_NAME, HashSz);
+      rndBuf(tag + AC_TAG_NAME, CommitSz);
       ++h->w.byz;
     }
     /* bit 4: its own value broadcast's INITIAL under position 1's name */
     if ((Byz & 4) && AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL
      && tag[AC_TAG_BA] == h->self) {
-      memcpy(tag + AC_TAG_NAME, h->genesis, HashSz);
+      memcpy(tag + AC_TAG_NAME, h->genesis, CommitSz);
       ++h->w.byz;
     }
     /* bit 1048576: on its own value broadcast, every other sign part of
@@ -3285,13 +3313,13 @@ hEgress(
         len = 1 + (h->byzNoop >> 1 & 1);
         ++h->w.byz;
       } else if ((Byz & 8) && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN
-              && (len == SigLen + 1 || len == HashSz + SigLen + 1) && !(h->byzEnd++ & 1)) {
+              && (len == SigLen + 1 || len == SignSz + SigLen + 1) && !(h->byzEnd++ & 1)) {
         payload[len - 1] ^= 1;          /* the end's shape, its mark not the end's */
         ++h->w.byz;
       } else if ((Byz & 8) && AC_TAG_VALUE(tag[0]) == AC_PART_SIGN) {
         unsigned char *g;
 
-        g = payload + (len == UnitFixed ? 3 * HashSz : len >= HashSz + SigLen ? HashSz : 0);
+        g = payload + (len == UnitFixed ? 3 * CommitSz : len >= SignSz + SigLen ? SignSz : 0);
         switch (h->byzSign++ % 3) {
         case 1:
           g[0] ^= 1;
@@ -3342,8 +3370,8 @@ hEgress(
         case 4:
           /* past the most a description holds: every bit and every
            * value, and a byte more (the message's room, ac.c) */
-          memset(payload + len, 0, BITS(N) + N * HashSz + 1 - len);
-          len = BITS(N) + N * HashSz + 1;
+          memset(payload + len, 0, BITS(N) + N * CommitSz + 1 - len);
+          len = BITS(N) + N * CommitSz + 1;
           break;
         case 1:
           if (N & 7) {
@@ -3355,10 +3383,10 @@ hEgress(
           payload[0] ^= 1;
           break;
         case 3:
-          if (c > N - MaxByz && len == BITS(N) + c * HashSz) {
+          if (c > N - MaxByz && len == BITS(N) + c * CommitSz) {
             for (m = N; !(payload[(m - 1) >> 3] & 1 << ((m - 1) & 7)); --m);
             payload[(m - 1) >> 3] &= ~(1 << ((m - 1) & 7));
-            len -= HashSz;
+            len -= CommitSz;
             break;
           }
           /* FALLTHROUGH */
@@ -3397,13 +3425,13 @@ hEgress(
      * parts, and the recover leg is one no row of the seat's asked for:
      * at a live position 1 or at its record */
     if ((Byz & 512) && AC_TAG_CLASS(tag[0]) != AC_CLS_ACS && AC_TAG_KIND(tag[0]) != BRACHA87_BESIDE
-     && len == HashSz) {
+     && len == CommitSz) {
       if (AC_TAG_CLASS(tag[0]) == AC_CLS_DIST && AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL && dest < N
        && h->byzFirst[dest] != inst) {
         h->byzFirst[dest] = inst;
         tag[0] = AC_TAG_BYTE(AC_CLS_RCV, BRACHA87_INITIAL, 0);
         tag[AC_TAG_ROUND] = dest;
-        memcpy(tag + AC_TAG_NAME, h->genesis, HashSz);
+        memcpy(tag + AC_TAG_NAME, h->genesis, CommitSz);
       }
       payload[0] ^= 1;
       ++h->w.byz;
@@ -3439,7 +3467,7 @@ hEgress(
       code[7] = 0;
       if (row && (code[3] >= N || (row[6] == 5 && Rounds >= 255)))
         ++h->byzShape;                  /* not for this run: the next */
-      else if (row ? !row[7] || len >= HashSz : shape == 6 || shape == 8 || shape == 10 ? len >= HashSz && c != AC_CLS_ACS : 1) {
+      else if (row ? !row[7] || len >= CommitSz : shape == 6 || shape == 8 || shape == 10 ? len >= CommitSz && c != AC_CLS_ACS : 1) {
         switch (row ? 11 : shape) {
         case 0:
           tag[AC_TAG_BA] = N;
@@ -3468,7 +3496,7 @@ hEgress(
           tag[0] = AC_TAG_BYTE(AC_CLS_DIST, BRACHA87_INITIAL, 0);
           tag[AC_TAG_ROUND] = 0;
           tag[AC_TAG_BA] = tag[AC_TAG_INIT] = (h->self + 1) % N;
-          len = HashSz;
+          len = CommitSz;
           break;
         case 7:
           tag[0] = (tag[0] & 0xcf) | AC_CLS_LEG << 4;
@@ -3480,7 +3508,7 @@ hEgress(
           tag[AC_TAG_ROUND] = 0;
           tag[AC_TAG_INIT] = (h->self + 1) % N;
           tag[AC_TAG_BA] = (h->self + 2) % N;
-          len = HashSz;
+          len = CommitSz;
           break;
         case 9:
           tag[0] = (tag[0] & 0xcf) | AC_CLS_RCV << 4;
@@ -3490,14 +3518,14 @@ hEgress(
           tag[0] = AC_TAG_BYTE(AC_CLS_RCV, BRACHA87_INITIAL, 0);
           tag[AC_TAG_ROUND] = h->self;
           tag[AC_TAG_INIT] = tag[AC_TAG_BA] = dest;
-          len = HashSz;
+          len = CommitSz;
           break;
         default:
           tag[0] = AC_TAG_BYTE(row[0], row[1], row[2]) | row[3] << AC_TAG_ANN_SHIFT;
           tag[AC_TAG_BA] = code[row[4]];
           tag[AC_TAG_INIT] = code[row[5]];
           tag[AC_TAG_ROUND] = code[row[6]];
-          len = !row[7] ? 0 : row[7] == 1 ? HashSz - 1 : HashSz;
+          len = !row[7] ? 0 : row[7] == 1 ? CommitSz - 1 : CommitSz;
           break;
         }
         ++h->byzShape;
@@ -3509,7 +3537,7 @@ hEgress(
           pthread_mutex_lock(&FoldMu);
           for (bt = ByzTag; bt < ByzTag + ByzTags * BYZTAG_SZ
                && (bt[0] != dest || bt[2] != (len >> 8 & 0xff) || bt[3] != (len & 0xff)
-                || memcmp(bt + 4, tag, AC_TAG_SIZE(HashSz))); bt += BYZTAG_SZ)
+                || memcmp(bt + 4, tag, AC_TAG_SIZE(CommitSz))); bt += BYZTAG_SZ)
             ;
           if (bt == ByzTag + ByzTags * BYZTAG_SZ && (grown = realloc(ByzTag, (ByzTags + 1) * BYZTAG_SZ))) {
             ByzTag = grown;
@@ -3518,7 +3546,7 @@ hEgress(
             bt[1] = row ? row[8] : shape == 4 || shape == 6 || shape == 8 || shape == 10;
             bt[2] = len >> 8 & 0xff;
             bt[3] = len & 0xff;
-            memcpy(bt + 4, tag, AC_TAG_SIZE(HashSz));
+            memcpy(bt + 4, tag, AC_TAG_SIZE(CommitSz));
           }
           pthread_mutex_unlock(&FoldMu);
         }
@@ -3696,7 +3724,7 @@ hEgress(
     unsigned int i;
     unsigned int j;
 
-    e = 6 + HashSz;
+    e = 6 + CommitSz;
     h->test.badMac = (Byz & 4096) && AC_TAG_CLASS(tag[0]) == AC_CLS_RCV && AC_TAG_KIND(tag[0]) == BRACHA87_BESIDE
                   && (AC_TAG_VALUE(tag[0]) == AC_PART_DATA || AC_TAG_VALUE(tag[0]) == AC_PART_DESC);
     if ((Byz & 2048) && 2 * h->byzRowsIn >= h->byzRows) {
@@ -3722,7 +3750,7 @@ hEgress(
       kb[2] = tag[AC_TAG_BA];
       kb[3] = tag[AC_TAG_ROUND];
       kb[4] = tag[AC_TAG_INIT];
-      memcpy(kb + 5, tag + AC_TAG_NAME, HashSz);
+      memcpy(kb + 5, tag + AC_TAG_NAME, CommitSz);
       for (k = 2166136261UL, i = 0; i < e - 1; ++i)
         k = ((k ^ kb[i]) * 16777619UL) & 0xffffffffUL;
       for (k &= h->byzRows - 1; (r = h->byzRow + k * e)[0] && memcmp(r + 1, kb, e - 1);
@@ -3752,7 +3780,7 @@ hEgress(
         int sUnit;
         int ready;
 
-        for (j = 0; j < h->bzLegs && (h->bzLeg[j].dest != dest || memcmp(h->bzLeg[j].name, tag + AC_TAG_NAME, HashSz)); ++j)
+        for (j = 0; j < h->bzLegs && (h->bzLeg[j].dest != dest || memcmp(h->bzLeg[j].name, tag + AC_TAG_NAME, CommitSz)); ++j)
           ;
         bl = 0;
         if (j < h->bzLegs)
@@ -3763,7 +3791,7 @@ hEgress(
           bl += j;
           memset(bl, 0, sizeof (*bl));
           bl->dest = dest;
-          memcpy(bl->name, tag + AC_TAG_NAME, HashSz);
+          memcpy(bl->name, tag + AC_TAG_NAME, CommitSz);
         }
         if (bl) {
           x = tag[AC_TAG_BA];
@@ -3771,7 +3799,7 @@ hEgress(
           if (AC_TAG_KIND(tag[0]) == BRACHA87_INITIAL)
             bl->sent[x >> 3] |= 1 << (x & 7);
           pthread_mutex_lock(&FoldMu);
-          for (sa = Seen; sa < Seen + Seens && (sa->seat != dest || memcmp(sa->name, bl->name, HashSz)); ++sa)
+          for (sa = Seen; sa < Seen + Seens && (sa->seat != dest || memcmp(sa->name, bl->name, CommitSz)); ++sa)
             ;
           if (sa == Seen + Seens)
             sa = 0;
@@ -3864,7 +3892,7 @@ hSeen(
   if (!(Byz & (32768 | 65536)) || s != BzSeat || h->self == BzSeat)
     return;
   pthread_mutex_lock(&FoldMu);
-  for (sa = Seen; sa < Seen + Seens && (sa->seat != h->self || memcmp(sa->name, name, HashSz)); ++sa)
+  for (sa = Seen; sa < Seen + Seens && (sa->seat != h->self || memcmp(sa->name, name, CommitSz)); ++sa)
     ;
   if (sa == Seen + Seens) {
     if (!(sa = realloc(Seen, (Seens + 1) * sizeof (*sa)))) {
@@ -3875,7 +3903,7 @@ hSeen(
     sa += Seens++;
     memset(sa, 0, sizeof (*sa));
     sa->seat = h->self;
-    memcpy(sa->name, name, HashSz);
+    memcpy(sa->name, name, CommitSz);
   }
   if (what & 1)
     sa->opened[x >> 3] |= 1 << (x & 7);
@@ -3966,7 +3994,7 @@ hIngress(
       pthread_mutex_lock(&FoldMu);
       if (!DescNamed) {
         DescNamed = 1;
-        memcpy(DescName, tag + AC_TAG_NAME, HashSz);
+        memcpy(DescName, tag + AC_TAG_NAME, CommitSz);
       }
       pthread_mutex_unlock(&FoldMu);
       ++h->w.descHeld;
@@ -3977,12 +4005,12 @@ hIngress(
    * holds the noop the Byzantine seat's leg carried first, so nothing
    * gives it X's value there before */
   if ((Byz & 65536) && h->self == N - 1 && cls == AC_CLS_RCV && kind == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DESC
-   && !memcmp(tag + AC_TAG_NAME, h->genesis, HashSz)) {
+   && !memcmp(tag + AC_TAG_NAME, h->genesis, CommitSz)) {
     const struct seenAt *sa;
     int held;
 
     pthread_mutex_lock(&FoldMu);
-    for (sa = Seen; sa < Seen + Seens && (sa->seat != h->self || memcmp(sa->name, h->genesis, HashSz)); ++sa)
+    for (sa = Seen; sa < Seen + Seens && (sa->seat != h->self || memcmp(sa->name, h->genesis, CommitSz)); ++sa)
       ;
     held = RelX && sa < Seen + Seens && (sa->unit[(RelX - 1) >> 3] >> ((RelX - 1) & 7) & 1);
     pthread_mutex_unlock(&FoldMu);
@@ -4009,9 +4037,9 @@ hIngress(
    && tag[AC_TAG_BA] == N - 1) {
     if (!h->lapseSet) {
       h->lapseSet = 1;
-      memcpy(h->lapseName, tag + AC_TAG_NAME, HashSz);
+      memcpy(h->lapseName, tag + AC_TAG_NAME, CommitSz);
     }
-    if (!memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz) && tag[AC_TAG_SENDER] != 2
+    if (!memcmp(h->lapseName, tag + AC_TAG_NAME, CommitSz) && tag[AC_TAG_SENDER] != 2
      && !(h->self && !tag[AC_TAG_SENDER])
      && !(!h->self && tag[AC_TAG_SENDER] == N - 1 && (LapseWord ? h->lapseGo : ticks >= LapseAt))) {
       ++h->w.cut;
@@ -4033,9 +4061,9 @@ hIngress(
    * 3's recover legs, so its second description can only be seat 1's */
   if (NoDesc && !h->lapseSet) {
     h->lapseSet = 1;
-    memcpy(h->lapseName, tag + AC_TAG_NAME, HashSz);
+    memcpy(h->lapseName, tag + AC_TAG_NAME, CommitSz);
   }
-  if (NoDesc && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
+  if (NoDesc && !memcmp(h->lapseName, tag + AC_TAG_NAME, CommitSz)
    && (h->self == 1 ? cls == AC_CLS_DIST && kind == BRACHA87_BESIDE
                     : (cls == AC_CLS_DIST && tag[AC_TAG_BA] == 1)
                    || (h->self == NoDescAsk && ((ticks < NoDesc && cls == AC_CLS_ACS) || (cls == AC_CLS_RCV && tag[AC_TAG_SENDER] == 3))))) {
@@ -4056,14 +4084,14 @@ hIngress(
     pthread_mutex_unlock(&FoldMu);
     if (h->self < 2 && kind == BRACHA87_BESIDE && AC_TAG_VALUE(tag[0]) == AC_PART_DATA && !h->lapseSet) {
       h->lapseSet = 1;
-      memcpy(h->lapseName, tag + AC_TAG_NAME, HashSz);
+      memcpy(h->lapseName, tag + AC_TAG_NAME, CommitSz);
     }
     if (h->self == N - 1
      ? cls == AC_CLS_DIST && !tag[AC_TAG_SENDER]
      : h->self < 2 && kind == BRACHA87_BESIDE
        && ((!h->self && cls == AC_CLS_DIST && !back
             && (LatePast == 1 || AC_TAG_VALUE(tag[0]) == AC_PART_DATA))
-        || (AC_TAG_VALUE(tag[0]) == AC_PART_DATA && !memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz)
+        || (AC_TAG_VALUE(tag[0]) == AC_PART_DATA && !memcmp(h->lapseName, tag + AC_TAG_NAME, CommitSz)
          && tag[AC_TAG_SENDER] != 2 && tag[AC_TAG_SENDER] != (h->self ? 0 : 3)
          && (h->self || tag[AC_TAG_SENDER] != N - 1)))) {
       ++h->w.cut;
@@ -4079,16 +4107,16 @@ hIngress(
 
     /* names, not runs of them: an earlier position's part re-sent after
      * a newer one's is that earlier position still */
-    for (j = 0; j < h->holdSet && memcmp(h->holdName[j], tag + AC_TAG_NAME, HashSz); ++j)
+    for (j = 0; j < h->holdSet && memcmp(h->holdName[j], tag + AC_TAG_NAME, CommitSz); ++j)
       ;
     if (j == h->holdSet && h->holdSet < 3)
-      memcpy(h->holdName[h->holdSet++], tag + AC_TAG_NAME, HashSz);
+      memcpy(h->holdName[h->holdSet++], tag + AC_TAG_NAME, CommitSz);
     if (!h->holdPass) {
       pthread_mutex_lock(&FoldMu);
       h->holdPass = HoldOn;
       pthread_mutex_unlock(&FoldMu);
     }
-    if (h->holdSet == 3 && !h->holdPass && !memcmp(h->holdName[2], tag + AC_TAG_NAME, HashSz)) {
+    if (h->holdSet == 3 && !h->holdPass && !memcmp(h->holdName[2], tag + AC_TAG_NAME, CommitSz)) {
       ++h->w.cut;
       ++h->w.cutUnit;
       return (0);
@@ -4100,9 +4128,9 @@ hIngress(
    && tag[AC_TAG_BA] == N - 1) {
     if (!h->lapseSet) {
       h->lapseSet = 1;
-      memcpy(h->lapseName, tag + AC_TAG_NAME, HashSz);
+      memcpy(h->lapseName, tag + AC_TAG_NAME, CommitSz);
     }
-    if (!memcmp(h->lapseName, tag + AC_TAG_NAME, HashSz) && (tag[AC_TAG_SENDER] == N - 1 || ticks < StrandAt)) {
+    if (!memcmp(h->lapseName, tag + AC_TAG_NAME, CommitSz) && (tag[AC_TAG_SENDER] == N - 1 || ticks < StrandAt)) {
       ++h->w.cut;
       ++h->w.cutUnit;
       return (0);
@@ -4134,7 +4162,7 @@ hIngress(
     pthread_mutex_lock(&FoldMu);
     for (bt = ByzTag; bt < ByzTag + ByzTags * BYZTAG_SZ
          && (bt[0] != h->self || bt[2] != (len >> 8 & 0xff) || bt[3] != (len & 0xff)
-          || memcmp(bt + 4, tag, AC_TAG_SIZE(HashSz))); bt += BYZTAG_SZ)
+          || memcmp(bt + 4, tag, AC_TAG_SIZE(CommitSz))); bt += BYZTAG_SZ)
       ;
     if (bt < ByzTag + ByzTags * BYZTAG_SZ)
       ++*(bt[1] ? &h->w.byzNotInit : &h->w.byzMal);
@@ -4198,15 +4226,15 @@ hSend(
       pthread_mutex_lock(&FoldMu);
       go = sc->go || !sc->started;          /* released, or not yet holding */
       pthread_mutex_unlock(&FoldMu);
-      for (take = 0, cp = 0; !go && !take && cp + AC_TAG_SIZE(HashSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
+      for (take = 0, cp = 0; !go && !take && cp + AC_TAG_SIZE(CommitSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
         t = dg + cp;
         take = (sc->cls < 0 || AC_TAG_CLASS(t[0]) == sc->cls) && (sc->kind < 0 || AC_TAG_KIND(t[0]) == sc->kind)
             && (sc->val < 0 || (AC_TAG_KIND(t[0]) == BRACHA87_BESIDE && AC_TAG_VALUE(t[0]) == sc->val))
             && (sc->x == AC_SEATS || t[AC_TAG_BA] == sc->x);
         if (take && sc->pos == 1)
-          take = !memcmp(t + AC_TAG_NAME, h->genesis, HashSz);
+          take = !memcmp(t + AC_TAG_NAME, h->genesis, CommitSz);
         else if (take && sc->pos) {
-          for (k = 0; k < Slots && h->res[k].stepped && memcmp(t + AC_TAG_NAME, h->res[k].link, HashSz); ++k)
+          for (k = 0; k < Slots && h->res[k].stepped && memcmp(t + AC_TAG_NAME, h->res[k].link, CommitSz); ++k)
             ;
           take = k < Slots && h->res[k].stepped && k + 2 == sc->pos;
         }
@@ -4214,9 +4242,9 @@ hSend(
          * re-sends go as one, so the receiver's framer never meets half
          * of one beside another */
         for (k = 0; !take && k < h->scTags[si]; ++k)
-          take = !memcmp(t, h->scTag[si] + k * AC_TAG_SIZE(HashSz), AC_TAG_SIZE(HashSz));
-        fl = dg[cp + AC_TAG_SIZE(HashSz) + 4];
-        cp += AC_TAG_SIZE(HashSz) + 5;
+          take = !memcmp(t, h->scTag[si] + k * AC_TAG_SIZE(CommitSz), AC_TAG_SIZE(CommitSz));
+        fl = dg[cp + AC_TAG_SIZE(CommitSz) + 4];
+        cp += AC_TAG_SIZE(CommitSz) + 5;
         if (fl & 0x80)
           fl = (((fl & 0x7f) << 7) | (dg[cp++] & 0x7f)) + 1;
         cp += fl;
@@ -4225,30 +4253,30 @@ hSend(
         continue;
       mask |= 1u << si;
       /* each train of more than one fragment it carries, held from here */
-      for (cp = 0; cp + AC_TAG_SIZE(HashSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
+      for (cp = 0; cp + AC_TAG_SIZE(CommitSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
         t = dg + cp;
-        fl = dg[cp + AC_TAG_SIZE(HashSz)] || dg[cp + AC_TAG_SIZE(HashSz) + 1];  /* k - 1 or m: fragments more */
-        for (k = 0; fl && k < h->scTags[si] && memcmp(t, h->scTag[si] + k * AC_TAG_SIZE(HashSz), AC_TAG_SIZE(HashSz)); ++k)
+        fl = dg[cp + AC_TAG_SIZE(CommitSz)] || dg[cp + AC_TAG_SIZE(CommitSz) + 1];  /* k - 1 or m: fragments more */
+        for (k = 0; fl && k < h->scTags[si] && memcmp(t, h->scTag[si] + k * AC_TAG_SIZE(CommitSz), AC_TAG_SIZE(CommitSz)); ++k)
           ;
         if (fl && k == h->scTags[si]) {
           if (h->scTags[si] == h->scTagCap[si]) {
             unsigned char *g;
 
-            if ((g = realloc(h->scTag[si], (h->scTagCap[si] ? 2 * h->scTagCap[si] : 16) * AC_TAG_SIZE(HashSz)))) {
+            if ((g = realloc(h->scTag[si], (h->scTagCap[si] ? 2 * h->scTagCap[si] : 16) * AC_TAG_SIZE(CommitSz)))) {
               h->scTag[si] = g;
               h->scTagCap[si] = h->scTagCap[si] ? 2 * h->scTagCap[si] : 16;
             }
           }
           if (h->scTags[si] < h->scTagCap[si])
-            memcpy(h->scTag[si] + h->scTags[si]++ * AC_TAG_SIZE(HashSz), t, AC_TAG_SIZE(HashSz));
+            memcpy(h->scTag[si] + h->scTags[si]++ * AC_TAG_SIZE(CommitSz), t, AC_TAG_SIZE(CommitSz));
           else {
             pthread_mutex_lock(&FoldMu);
             ++ScTagOver;
             pthread_mutex_unlock(&FoldMu);
           }
         }
-        fl = dg[cp + AC_TAG_SIZE(HashSz) + 4];
-        cp += AC_TAG_SIZE(HashSz) + 5;
+        fl = dg[cp + AC_TAG_SIZE(CommitSz) + 4];
+        cp += AC_TAG_SIZE(CommitSz) + 5;
         if (fl & 0x80)
           fl = (((fl & 0x7f) << 7) | (dg[cp++] & 0x7f)) + 1;
         cp += fl;
@@ -4384,12 +4412,12 @@ hSend(
       olderPlay(h);
       /* -h: a fragment at a time, for a recover leg's INITIAL among them */
       take = !OlderRcv;
-      for (cp = 0; !take && cp + AC_TAG_SIZE(HashSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
+      for (cp = 0; !take && cp + AC_TAG_SIZE(CommitSz) + 5 <= dgl - HALFSIPHASH_HSH_SZ;) {
         unsigned int fl;
 
         take = AC_TAG_CLASS(dg[cp]) == AC_CLS_RCV && AC_TAG_KIND(dg[cp]) == BRACHA87_INITIAL;
-        fl = dg[cp + AC_TAG_SIZE(HashSz) + 4];
-        cp += AC_TAG_SIZE(HashSz) + 5;
+        fl = dg[cp + AC_TAG_SIZE(CommitSz) + 4];
+        cp += AC_TAG_SIZE(CommitSz) + 5;
         if (fl & 0x80)
           fl = (((fl & 0x7f) << 7) | (dg[cp++] & 0x7f)) + 1;
         cp += fl;
@@ -4506,6 +4534,7 @@ processT(
   h->test.seen = hSeen;
   h->test.fault = h->self == N - 1 ? Fault : 0;
   h->test.poolWhole = h->self == N - 1 && PoolHold == 2;
+  h->test.poolSame = h->self == N - 1 && PoolSame;
   h->test.badMac = (Byz & 128) && h->self == BzSeat;
   h->test.tagAudit = TagAudit;
   h->test.lag = h->self == N - 1 ? Lag : 0;
@@ -4560,9 +4589,9 @@ processT(
     }
   }
   /* up: the public key */
-  if (!(kp = malloc(HashSz)))
+  if (!(kp = malloc(SignSz)))
     goto bootFail;
-  memcpy(kp, acPub(h->seat), HashSz);
+  memcpy(kp, acPub(h->seat), SignSz);
   if (!opSend(h->op, &kp, sizeof (kp)))
     goto bootFail;
   kp = 0;
@@ -4580,7 +4609,7 @@ rosterIn:
   }
   if (ros->cnt != N - 1)
     goto bootFail;
-  memcpy(h->genesis, ros->genesis, HashSz);
+  memcpy(h->genesis, ros->genesis, CommitSz);
   h->addr[h->self] = h->listen;
   for (e = 0; e < ros->cnt; ++e) {
     if (ros->e[e].id >= N || ros->e[e].id == h->self
@@ -4898,7 +4927,7 @@ frozen5:
       met = 1;
       if (h->bzWait) {
         bl = h->bzLeg + h->bzWaitLeg;
-        for (sa = Seen; sa < Seen + Seens && (sa->seat != bl->dest || memcmp(sa->name, bl->name, HashSz)); ++sa)
+        for (sa = Seen; sa < Seen + Seens && (sa->seat != bl->dest || memcmp(sa->name, bl->name, CommitSz)); ++sa)
           ;
         met = sa < Seen + Seens;
         if (met && h->bzWait == 2)
@@ -5092,7 +5121,7 @@ capCheck:
         for (e = 0; e < N; ++e)
           acSeatCounters(h->seat, e, &rp->sc[e]);
         rp->endPos = h->endPos;
-        memcpy(rp->head, h->chains ? h->res[h->chains - 1].link : h->genesis, HashSz);
+        memcpy(rp->head, h->chains ? h->res[h->chains - 1].link : h->genesis, CommitSz);
         memcpy(rp->ir, h->res, Slots * sizeof (*h->res));
         if (!opSend(h->op, &rp, sizeof (rp)))
           free(rp);
@@ -5242,6 +5271,7 @@ dWait:
     rp->w.dataBeside = h->test.dataBeside;
     memcpy(rp->w.unlikeHeld, h->test.unlikeHeld, sizeof (rp->w.unlikeHeld));
     rp->w.legReplaced = h->test.legReplaced;
+    rp->w.offReplaced = h->test.offReplaced;
     rp->w.searchOther[0] = h->test.searchOther[0];
     rp->w.searchOther[1] = h->test.searchOther[1];
     rp->w.stoppedUnfolded = h->test.stoppedUnfolded;
@@ -5482,6 +5512,7 @@ main(
   unsigned char *pub[AC_SEATS];
   unsigned int i;
   unsigned int k;
+  unsigned int hc;                     /* -H: where the commit hash's name starts, less one */
   unsigned int igr;                    /* the ingress table dealt, aside while the
                                         * self-checks derive copies of P */
   int opt;
@@ -5496,6 +5527,7 @@ main(
 
   mesh = 0;
   S = &P;
+  Commit = &Suites[2];
   Sign = &Suites[0];
   Kdf = &Suites[2];
   Abandon = 0;                          /* the harness's own declaration, after the patience */
@@ -5600,6 +5632,7 @@ main(
       Fault = atoi(optarg);
       PoolHold = Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:h") ? 1 : Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:w") ? 2 : 0;
       PoolInit = Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:i");
+      PoolSame = Fault == AC_FAULT_POOLS && !strcmp(optarg, "13:o");
       if (Fault < AC_FAULT_SHARD || Fault > AC_FAULT_EMPTY) {
         fprintf(stderr, "-f needs 1 (shard), 2 (share), 3 (geometry), 4 (ciphertext), 5 (salted shares), 6 (padding), 7 (two-faced), 8 (split), 9 (a shard and a share), 10 (one apex at two slots), 11 (the second payload at the first's slot), ");
         fprintf(stderr, "12 (the third payload at the first's slot), 13 (two values for one position), 14 (one header under both keys), 15 (the payload at slot 0), 16 (a second rotation of the first context), 17 (its rotation presented again)\n");
@@ -5616,19 +5649,33 @@ main(
       break;
     case 'H':
     case 'k':
+      /* -H sign[:commit], -k kdf */
+      for (hc = 0; optarg[hc] && optarg[hc] != ':'; ++hc)
+        ;
       for (i = 0; i < sizeof (Suites) / sizeof (Suites[0])
-       && strcmp(Suites[i].name, optarg); ++i)
+       && (strncmp(Suites[i].name, optarg, hc) || Suites[i].name[hc]); ++i)
         ;
       if (i == sizeof (Suites) / sizeof (Suites[0])
-       || (opt == 'H' && !Suites[i].h)) {
+       || (opt == 'H' && !Suites[i].h) || (opt == 'k' && optarg[hc])) {
         fprintf(stderr, "-%c %s: not a %shash here\n", opt, optarg,
                 opt == 'H' ? "power-of-two " : "");
         return (1);
       }
-      if (opt == 'H')
-        Sign = &Suites[i];
-      else
+      if (opt == 'k') {
         Kdf = &Suites[i];
+        break;
+      }
+      Sign = &Suites[i];
+      if (!optarg[hc])
+        break;
+      for (i = 0; i < sizeof (Suites) / sizeof (Suites[0])
+       && strcmp(Suites[i].name, optarg + hc + 1); ++i)
+        ;
+      if (i == sizeof (Suites) / sizeof (Suites[0]) || !Suites[i].h) {
+        fprintf(stderr, "-H %s: not a power-of-two hash here\n", optarg);
+        return (1);
+      }
+      Commit = &Suites[i];
       break;
     case 'n':
       Count = atoi(optarg);
@@ -6565,8 +6612,8 @@ main(
   if ((abandonOwn = !Abandon))
     Abandon = 1u << 30;                 /* the patience first */
   if (acTestDerive(S, &Knobs)) {
-    fprintf(stderr, "no seat from these parameters: %s/%s, N=%u t=%u, -s %u, -F %u, -M %lu (a retention below one record, or an abandon below 1 + 7 patiences at t > 0, among the reasons)\n",
-            Sign->name, Kdf->name, N, MaxByz, MlsS, DgramMax, Retention);
+    fprintf(stderr, "no seat from these parameters: %s:%s/%s, N=%u t=%u, -s %u, -F %u, -M %lu (a retention below one record, or an abandon below 1 + 7 patiences at t > 0, among the reasons)\n",
+            Sign->name, Commit->name, Kdf->name, N, MaxByz, MlsS, DgramMax, Retention);
     return (1);
   }
   if (BlobLen > MsgMax) {
@@ -6668,6 +6715,8 @@ main(
     q = P;
     q.self = N;
     bad |= !acTestDerive(&q, &Knobs) << 1;
+    /* the sign role, then the commit role: a width not 1 << h, an h
+     * past the width's bits, no final */
     q = P;
     hs = *P.sign;
     hs.size = 1U << (hs.h - 1);
@@ -6680,6 +6729,19 @@ main(
     hs = *P.sign;
     hs.final = 0;
     q.sign = &hs;
+    bad |= !acTestDerive(&q, &Knobs) << 4;
+    q = P;
+    hs = *P.commit;
+    hs.size = 1U << (hs.h - 1);
+    q.commit = &hs;
+    bad |= !acTestDerive(&q, &Knobs) << 2;
+    hs = *P.commit;
+    hs.h = 8 * sizeof (hs.size);
+    q.commit = &hs;
+    bad |= !acTestDerive(&q, &Knobs) << 3;
+    hs = *P.commit;
+    hs.final = 0;
+    q.commit = &hs;
     bad |= !acTestDerive(&q, &Knobs) << 4;
     q = P;
     hk = *P.kdf;
@@ -6822,7 +6884,7 @@ main(
       k.shardDelayUs = n0 == 1 ? 1250000000 : -1;
       k.tickMs = n0 == 3 ? 50 : 0;
       q = P;
-      q.sign = &Suites[0];
+      q.commit = q.sign = &Suites[0];
       q.kdf = &Suites[1];
       q.n = n0 == 2 || n0 == 4 ? 100 : 8;
       q.t = n0 == 2 || n0 == 4 ? 33 : 2;
@@ -6851,7 +6913,7 @@ main(
      * tick its longest, the legs' sign part more parity than under a
      * leg tick set at that longest, whose wait is the longest itself */
     q = P;
-    q.sign = &Suites[0];
+    q.commit = q.sign = &Suites[0];
     q.kdf = &Suites[1];
     q.n = 100;
     q.t = 33;
@@ -6884,7 +6946,7 @@ main(
      * shards and 214 parity on the value broadcast's column, 5227 bytes)
      * and 93% (under the sign part's ten shards, 4292 bytes) */
     q = P;
-    q.sign = &Suites[0];
+    q.commit = q.sign = &Suites[0];
     q.kdf = &Suites[1];
     q.n = 4;
     q.t = 1;
@@ -6937,7 +6999,7 @@ main(
      * all four others and T three, a part of four data shards has no
      * less than at 4 1, where both are its two others */
     q = P;
-    q.sign = &Suites[0];
+    q.commit = q.sign = &Suites[0];
     q.kdf = &Suites[1];
     q.n = 3;
     q.t = 0;
@@ -7056,7 +7118,7 @@ main(
         k.tickMs = k.legTickMs = 0;
         k.shardDelayUs = -1;
         q = P;
-        q.sign = &Suites[0];
+        q.commit = q.sign = &Suites[0];
         q.kdf = &Suites[1];
         q.n = nf[n0 / 2][0];
         q.t = 4;
@@ -7072,7 +7134,7 @@ main(
         d0 = acTestDerive(&q, &k);
         k.shardDelayUs = (unsigned long)-1 / 4 / ((q.partMax + q.hmacSz + q.shard - 1) / q.shard) / 64 * nf[n0 / 2][1];
         q = P;
-        q.sign = &Suites[0];
+        q.commit = q.sign = &Suites[0];
         q.kdf = &Suites[1];
         q.n = nf[n0 / 2][0] - n0 % 2;
         q.t = 4;
@@ -7093,7 +7155,7 @@ main(
       k.tickMs = k.legTickMs = 0;
       k.shardDelayUs = -1;
       q = P;
-      q.sign = q.kdf = &Suites[2];
+      q.commit = q.sign = q.kdf = &Suites[2];
       q.n = 12;
       q.t = 1;
       q.self = 0;
@@ -7109,7 +7171,7 @@ main(
       k.legTickMs = q.tickMs;
       bad |= !acTestDerive(&q, &k) << 24;
     }
-    /* a description longer than the sign part: the 8-byte sign role at
+    /* a description longer than the sign part: the 8-byte suite at
      * 256 seats, held by the longest message at no loss, and refused
      * where that message holds the sign part and not the description:
      * 30 bytes, 256 shards of 7 less the proof, 1772 bytes, between a
@@ -7120,7 +7182,7 @@ main(
      * ticks set, so the description alone refuses it */
     k = Knobs;
     q = P;
-    q.sign = &Sign8;
+    q.commit = q.sign = &Sign8;
     q.n = 256;
     q.t = 85;
     q.self = 0;
@@ -7131,7 +7193,7 @@ main(
     k.legTickMs = q.tickMs;
     bad |= (acTestDerive(&q, &k) || q.partMax < BITS(256) + 256 * Sign8.size) << 22;
     q = P;
-    q.sign = &Sign8;
+    q.commit = q.sign = &Sign8;
     q.n = 256;
     q.t = 85;
     q.self = 0;
@@ -7141,6 +7203,20 @@ main(
     q.abandon = (unsigned int)-1;
     k.tickMs = k.legTickMs = 1000;
     bad |= !acTestDerive(&q, &k) << 22;
+    /* the 2-byte commit role beside sha3-512's 64 at four seats, where
+     * the rotation's sign part carrying the end is the longest: derived */
+    k = Knobs;
+    q = P;
+    q.commit = &Commit2;
+    q.sign = &Suites[4];
+    q.n = 4;
+    q.t = 1;
+    q.self = 0;
+    q.lossPct = 0;
+    q.dgramMax = 508;
+    q.retention = (unsigned long)-1;
+    q.abandon = (unsigned int)-1;
+    bad |= (acTestDerive(&q, &k) || q.unitFixed + 3 != q.signSz + q.sigLen + 1) << 22;
     if (LONG_MAX / 65536 > 65535) {
       k = Knobs;
       k.tickMs = k.legTickMs = 0;
@@ -7161,11 +7237,11 @@ main(
     k.shardDelayUs = 1;
     q = P;
     bad |= !!acTestDerive(&q, &k) << 30;
-    printf("parameters refused: a self past n - 1, a sign width not 1 << h, an h past the width's, a sign role without final, a kdf of no width, a kdf role without hkdf, ktsize, kinit or khmac, a keyed state of no bytes or past the count, ");
+    printf("parameters refused: a self past n - 1, a sign or commit width not 1 << h, an h past the width's, a sign or commit role without final, a kdf of no width, a kdf role without hkdf, ktsize, kinit or khmac, a keyed state of no bytes or past the count, ");
     printf("a patience past the counts, a pacing set at 0, a pacing past the framer's four bytes, derived or "
            "set, and where a long is 32 bits a datagram past 508 bytes, a tick past half the clock, a train past "
            "the framer's quarter, a train with the talk past half the clock; a description in the parts; the "
-           "words a row carries for its sender alone and a part's gate; a burst's patience and a delay's tick in "
+           "longest sign part a rotation's; the words a row carries for its sender alone and a part's gate; a burst's patience and a delay's tick in "
            "full: %s%s\n",
            bad ? "FAIL" : "ok", kOk ? "" : " (a delay's tick not checked: this run's physics refuses the delays or"
            " saturates the tick)");
@@ -7399,8 +7475,10 @@ main(
      * role, or one without alloc, tsize, init or update, of h 0, or
      * wider than AC_HASH_MAX; no kdf role, or one wider than
      * AC_HASH_MAX; a sign role whose sign part passes the longest
-     * message (sha3512 at 99% loss); a datagram no shard fits, and one
-     * whose shards of a byte hold no sign part.  And a rounds past the byte, which acDerive
+     * message (sha3512 at 99% loss); a datagram no shard fits; no
+     * commit role, or one without alloc, tsize, init or update, of h 0,
+     * or wider than AC_HASH_MAX; and a datagram whose shards of a byte
+     * hold no sign part.  And a rounds past the byte, which acDerive
      * derives and a test's knobs alone set */
     if (!dr) {
       struct acTest kr;
@@ -7408,10 +7486,10 @@ main(
       struct acHash hk;
       unsigned int r;
 
-      for (r = 0; r < 20; ++r) {
+      for (r = 0; r < 27; ++r) {
         q = P;
         q.self = 0;
-        hs = *P.sign;
+        hs = r >= 21 && r <= 26 ? *P.commit : *P.sign;
         hk = *P.kdf;
         switch (r) {
         case 0:
@@ -7476,12 +7554,38 @@ main(
         case 18:
           q.dgramMax = 8;
           break;
+        case 20:
+          q.commit = 0;
+          break;
+        case 21:
+          hs.alloc = 0;
+          break;
+        case 22:
+          hs.tsize = 0;
+          break;
+        case 23:
+          hs.init = 0;
+          break;
+        case 24:
+          hs.update = 0;
+          break;
+        case 25:
+          hs.h = 0;
+          hs.size = 1;
+          break;
+        case 26:
+          for (hs.h = 1; 1U << hs.h <= AC_HASH_MAX; ++hs.h)
+            ;
+          hs.size = 1U << hs.h;
+          break;
         default:
-          q.dgramMax = AC_TAG_SIZE(q.sign->size) + HALFSIPHASH_HSH_SZ + 7;
+          q.dgramMax = AC_TAG_SIZE(q.commit->size) + HALFSIPHASH_HSH_SZ + 7;
           break;
         }
         if (r >= 9 && r <= 14)
           q.sign = &hs;
+        if (r >= 21 && r <= 26)
+          q.commit = &hs;
         if (acDerive(&q) != -1) {
           fprintf(stderr, "the deployment's entry: acDerive's refusal %u not refused\n", r);
           bad |= 1U << 22;
@@ -7531,11 +7635,15 @@ main(
           bad |= 1U << 25;
           continue;
         }
-        /* the sign part, the data part, the description, each at the
-         * most of the classes it rides (the description's the recover
-         * leg's alone); the rows by class */
+        /* the longest sign part (a payload's, or a rotation's carrying
+         * the end: longer only beside a 64-byte sign role, where both
+         * are many datagrams, so the count below is alike), the data
+         * part, the description, each at the most of the classes it
+         * rides (the description's the recover leg's alone); the rows
+         * by class */
         for (u = j = 0; j < 3; ++j) {
-          pl = !j ? q.unitFixed : j == 1 ? q.shardMax : BITS(q.n) + q.n * q.hashSz;
+          pl = j == 1 ? q.shardMax : j == 2 ? BITS(q.n) + q.n * q.commitSz
+             : q.unitFixed > q.signSz + q.sigLen + 1 ? q.unitFixed : q.signSz + q.sigLen + 1;
           pk = (pl + q.hmacSz + q.shard - 1) / q.shard;
           for (pmx = 0, c = j == 2 ? 2 : 0; c < 3; ++c) {
             if (acTestPace(&q, &kz, AC_TAG_BYTE(pc[c], AC_KIND_BESIDE, j), pl, &pm0, &pd0))
@@ -7597,7 +7705,7 @@ main(
   }
 
   /* the chain's genesis: public, dealt */
-  rndBuf(genesis, HashSz);
+  rndBuf(genesis, CommitSz);
 
   /* The operator's deal: one secret per unordered pair, sliced for the
    * message HMAC, the framer's gate and the mask, and each seat's address.  The
@@ -7677,14 +7785,14 @@ deal:
       goto shutdown;
     }
     rs->cnt = N - 1;
-    memcpy(rs->genesis, genesis, HashSz);
+    memcpy(rs->genesis, genesis, CommitSz);
     for (e = 0, k = 0; k < N; ++k) {
       if (k == i)
         continue;
       rs->e[e].id = k;
       rs->e[e].addr = listen[k];
       memcpy(rs->e[e].psk, MESH(i, k), AC_PSK);
-      memcpy(rs->e[e].pub, pub[k], HashSz);
+      memcpy(rs->e[e].pub, pub[k], SignSz);
       ++e;
     }
     if (!opSend(opFd[i], &rs, sizeof (rs))) {
@@ -7914,10 +8022,10 @@ deal:
       unsigned long d1;
       unsigned long du;
 
-      acTestPace(S, &Knobs, AC_TAG_BYTE(AC_CLS_ACS, AC_KIND_ECHO, 0), HashSz, &m1, &d1);
+      acTestPace(S, &Knobs, AC_TAG_BYTE(AC_CLS_ACS, AC_KIND_ECHO, 0), CommitSz, &m1, &d1);
       acTestPace(S, &Knobs, AC_TAG_BYTE(AC_CLS_DIST, AC_KIND_BESIDE, AC_PART_DATA), PartMax, &mu, &du);
       printf("\n--- ac results (N=%u t=%u T=%u D=%u L=%u%s S=%u B=%u W=%u"
-             " m=%u/%u d=%lu/%lu blob=%u sign=%s kdf=%s sig=%u signpart=%u shard<=%u dgram=%u"
+             " m=%u/%u d=%lu/%lu blob=%u sign=%s commit=%s kdf=%s sig=%u signpart=%u shard<=%u dgram=%u"
              " r=%u:%u patience=%u rounds=%u abandon=%u retention=%lu record<=%u igr=%u"
             ,N, MaxByz, Threshold
             ,DropPct
@@ -7925,7 +8033,7 @@ deal:
             ,SizeMs
             ,BurstLen
             ,BwLimit
-            ,m1, mu, d1, du, BlobLen, Sign->name, Kdf->name, SigLen, UnitFixed, ShardMax, DgramMax
+            ,m1, mu, d1, du, BlobLen, Sign->name, Commit->name, Kdf->name, SigLen, UnitFixed, ShardMax, DgramMax
             ,TickMs, LegTickMs, Patience, Rounds, Abandon, Retention, RecMax, IgrTable ? IgrTable : P.igrTable);
     }
     if (Byz)
@@ -8205,16 +8313,16 @@ deal:
            * between seats that folded (an unfolded report promotes
            * nobody) */
           if (sp->cnt != sbase->cnt || memcmp(RP_SUBSET(sp), RP_SUBSET(sbase), BITS(N))
-           || memcmp(sp->prev, sbase->prev, HashSz)
+           || memcmp(sp->prev, sbase->prev, CommitSz)
            || (sp->stepped && sbase->stepped && memcmp(RP_PROMOTED(sp), RP_PROMOTED(sbase), N)))
             allAgree = 0;
           for (j = 0; j < N; ++j)
             if (BIT_TST(RP_SUBSET(sp), j)
              && (RP_MKIND(sp)[j] != RP_MKIND(sbase)[j] || RP_ENDING(sp)[j] != RP_ENDING(sbase)[j]
-              || memcmp(RP_HASH(sp, j), RP_HASH(sbase, j), HashSz)))
+              || memcmp(RP_HASH(sp, j), RP_HASH(sbase, j), CommitSz)))
               allAgree = 0;
         }
-        if ((!sp->stepped && !FAULTY(i)) || (sp->stepped && sp != sbase && memcmp(sp->link, sbase->link, HashSz)))
+        if ((!sp->stepped && !FAULTY(i)) || (sp->stepped && sp != sbase && memcmp(sp->link, sbase->link, CommitSz)))
           allLinked = 0;
         /* a reader of the reports folds the link for itself: the head,
          * the subset, and each member's hash in seat order, so the link
@@ -8225,18 +8333,18 @@ deal:
           /* the head: the dealt genesis at position 1, the link before
            * at every later one */
           pp = k ? sub[i * Slots + k - 1] : 0;
-          if (k ? (!pp && !FAULTY(i)) || (pp && memcmp(sp->prev, pp->link, HashSz)) : memcmp(sp->prev, genesis, HashSz))
+          if (k ? (!pp && !FAULTY(i)) || (pp && memcmp(sp->prev, pp->link, CommitSz)) : memcmp(sp->prev, genesis, CommitSz))
             allFolded = 0;
-          memcpy(fold, sp->prev, HashSz);
-          memcpy(fold + HashSz, RP_SUBSET(sp), BITS(N));
-          foldLen = HashSz + BITS(N);
+          memcpy(fold, sp->prev, CommitSz);
+          memcpy(fold + CommitSz, RP_SUBSET(sp), BITS(N));
+          foldLen = CommitSz + BITS(N);
           for (j = 0; j < N; ++j)
             if (BIT_TST(RP_SUBSET(sp), j)) {
-              memcpy(fold + foldLen, RP_HASH(sp, j), HashSz);
-              foldLen += HashSz;
+              memcpy(fold + foldLen, RP_HASH(sp, j), CommitSz);
+              foldLen += CommitSz;
             }
           hHash(fold, foldLen, h);
-          if (memcmp(h, sp->link, HashSz))
+          if (memcmp(h, sp->link, CommitSz))
             allFolded = 0;
         }
         /* the second reports, the messages': the chain hash before the
@@ -8297,19 +8405,19 @@ deal:
             ++budgetHit;
           ok = (mp->verdict == want || (Accomplice && want == AC_INCONSISTENT && mp->verdict == AC_EXHAUSTED)
              || (want != AC_PASS && mp->verdict == AC_BUDGET))
-            && !memcmp(mp->prev, sp->prev, HashSz)
+            && !memcmp(mp->prev, sp->prev, CommitSz)
             && mp->known == 1 && mp->mkind == RP_MKIND(sp)[j];
           if (mp->mkind) {
             /* a rotation or a noop: its value, the hash the chain
              * report carries for it */
-            if (memcmp(mp->value, RP_HASH(sp, j), HashSz))
+            if (memcmp(mp->value, RP_HASH(sp, j), CommitSz))
               ok = 0;
             printf("%s%s", mp->mkind == AC_ROTATION ? "rotation" : "noop", ok ? "" : " WRONG");
           } else if (mp->verdict == AC_PASS) {
             /* the message hashes to its reported hash, the same hash
              * the chain report carried, and is the blob dealt to j */
             hHash(mp->msg, mp->msgLen, h);
-            if (memcmp(h, mp->hash, HashSz) || memcmp(h, RP_HASH(sp, j), HashSz))
+            if (memcmp(h, mp->hash, CommitSz) || memcmp(h, RP_HASH(sp, j), CommitSz))
               ok = 0;
             /* -f 18: the dealer's empty message, its first payload's */
             if (Fault == AC_FAULT_EMPTY && j == N - 1 && !mp->msgLen)
@@ -8319,7 +8427,7 @@ deal:
               for (q = 1; q <= QUOTA(j); ++q) {
                 blobFill(j, q, expected);
                 hHash(expected, BlobLen, h);
-                if (!memcmp(h, mp->hash, HashSz))
+                if (!memcmp(h, mp->hash, CommitSz))
                   break;
               }
               if (q > QUOTA(j) || mp->msgLen != BlobLen || memcmp(mp->msg, expected, BlobLen))
@@ -8336,7 +8444,11 @@ deal:
             /* the leaves named are the fault's and no other: shard 0
              * for -f 1, share 0 for -f 2, shares 0..R-T-1 for -f 5,
              * data shard T-1 for -f 6, none for the rest and for every
-             * honest member; each named iff held at the report */
+             * honest member; each named iff held at the report.  -f 5
+             * flips another byte of each salted share, so a subset
+             * mixing good and salted shares has one share's error in a
+             * byte, never zero at the secret's point: no such subset
+             * gives the key while R - T is at most the share's 32 bytes */
             for (q = 0; q < N - 1; ++q) {
               int share;
               int shard;
@@ -8415,7 +8527,7 @@ deal:
           endOk = 0;
         else if (!StopAt && !e0)
           e0 = got[i];
-        else if (!StopAt && (got[i]->endPos != e0->endPos || memcmp(got[i]->head, e0->head, HashSz)))
+        else if (!StopAt && (got[i]->endPos != e0->endPos || memcmp(got[i]->head, e0->head, CommitSz)))
           endOk = 0;
       }
       if (StopAt)
@@ -8441,8 +8553,8 @@ deal:
         unsigned int alike;
 
         for (alike = 0, i = 0; i < N; ++i)
-          alike += got[i] && got[i]->exited && got[i]->endPos && !memcmp(got[i]->head, e0->head, HashSz);
-        memcpy(next, e0->head, HashSz);
+          alike += got[i] && got[i]->exited && got[i]->endPos && !memcmp(got[i]->head, e0->head, CommitSz);
+        memcpy(next, e0->head, CommitSz);
         printf("the next chain's genesis: the final hash %02x%02x.., reported alike by %u seats, more than t: %s\n",
                next[0], next[1], alike, alike > MaxByz ? "ok" : "FAIL");
         if (alike <= MaxByz)
@@ -8461,7 +8573,7 @@ deal:
         for (from = owed = 0, i = 0; i < N; ++i)
           if (!FAULTY(i) || (sub && sub[i * Slots])) {
             ++owed;
-            from += sub && sub[i * Slots] && !memcmp(sub[i * Slots]->prev, next, HashSz);
+            from += sub && sub[i * Slots] && !memcmp(sub[i * Slots]->prev, next, CommitSz);
           }
         for (h0 = 0; h0 < N - 1 && FAULTY(h0); ++h0)
           ;
@@ -8832,6 +8944,7 @@ deal:
         for (j = 0; j < sizeof (wtot.unlikeHeld) / sizeof (wtot.unlikeHeld[0][0]); ++j)
           wtot.unlikeHeld[j >> 1][j & 1] += ctr[i]->w.unlikeHeld[j >> 1][j & 1];
         wtot.legReplaced += ctr[i]->w.legReplaced;
+        wtot.offReplaced += ctr[i]->w.offReplaced;
         wtot.searchOther[0] += ctr[i]->w.searchOther[0];
         wtot.searchOther[1] += ctr[i]->w.searchOther[1];
         wtot.recDataNone += ctr[i]->w.recDataNone;
@@ -9544,7 +9657,7 @@ deal:
        || tot.aheadMem - (MemOnce && ctr[MemSeat] ? ctr[MemSeat]->c.aheadMem : 0)
        || (tot.asmAlloc - (MemOnce && ctr[MemSeat] ? ctr[MemSeat]->c.asmAlloc : 0) && !Refuse)
        || tot.proposeLong - ((LongAt || HufShort) && ctr[N - 1] ? ctr[N - 1]->c.proposeLong : 0)
-       || (!Byz && (tot.notInitiator || (Fault != AC_FAULT_REUSE && tot.slotReused - (Fault == AC_FAULT_BOOK ? attr[N - 1].slotReused : 0)) || (Fault != AC_FAULT_BELOW && tot.offsetReplay)
+       || (!Byz && (tot.notInitiator || (Fault != AC_FAULT_REUSE && tot.slotReused - (Fault == AC_FAULT_BOOK || PoolSame ? attr[N - 1].slotReused : 0)) || (Fault != AC_FAULT_BELOW && tot.offsetReplay)
                    || tot.secondApex - (AC_FAULT_OWNAPEX(Fault) ? attr[N - 1].secondApex : 0)
                    || tot.signReplaced - (AC_FAULT_OWNAPEX(Fault) ? attr[N - 1].signReplaced : 0)
                    || tot.initOther - (Fault == AC_FAULT_POOLS ? attr[N - 1].initOther : 0)))) {
@@ -9891,12 +10004,15 @@ deal:
      * sweep, and once the first is accepted there, that value alone
      * judges it: held, and exchanged */
     if (Fault == AC_FAULT_POOLS && (!wtot.faultDealt || (!PoolHold && !attr[N - 1].signReplaced) || wtot.heldOther < MaxByz
-                                    || (PoolHold && (!ctr[N - 1] || !ctr[N - 1]->w.poolHeld)))) {
+                                    || (PoolHold && (!ctr[N - 1] || !ctr[N - 1]->w.poolHeld))
+                                    || (!PoolHold && !wtot.offReplaced != !PoolSame))) {
       printf("the second value %s: the arm did not run\n",
              !wtot.faultDealt ? "was never dealt"
              : !PoolHold && !attr[N - 1].signReplaced ? "replaced no sign part held ahead of its (initial, v)"
              : wtot.heldOther < MaxByz ? "left a seat holding its (initial, v) without the first's unit once the first was accepted"
-             : "-f 13:h: the dealer dropped nothing to seat t");
+             : PoolHold ? "-f 13:h: the dealer dropped nothing to seat t"
+             : PoolSame ? "-f 13:o: replaced no sign part at its own offset"
+             : "replaced a sign part at its own offset, not the next");
       exitCode = 1;
     }
     /* -f 13:i: the first value's INITIALs to seat t dropped, its unit
@@ -10026,7 +10142,7 @@ deal:
       socklen_t rl;
 
       printf("\n--- rsecFrm counters (tag %u, shard %u, hmac %u, gate %u; ",
-             AC_TAG_SIZE(HashSz), Shard, HmacSz, (unsigned int)HALFSIPHASH_HSH_SZ);
+             AC_TAG_SIZE(CommitSz), Shard, HmacSz, (unsigned int)HALFSIPHASH_HSH_SZ);
       /* a seat's receive buffer, this kernel's default; under -V no
        * socket, the host's nothing to the run */
       if (Exec)
@@ -10390,7 +10506,7 @@ deal:
     ByzTag = 0;
     ByzTags = 0;
     PoolAt = 0;
-    memcpy(genesis, next, HashSz);
+    memcpy(genesis, next, CommitSz);
     free(mesh);
     mesh = 0;
     for (i = 0; i < N; ++i) {
@@ -10449,7 +10565,7 @@ usage:
     "usage: acTest -W bps [-D drop] [-L delayms[:f][:n]] [-B burstms] [-K burstdrop]\n"
     "            [-d shardus] [-p baseport]\n"
     "          [-r tick[:legs]] [-g patience] [-c ticks]\n"
-    "            [-u blobbytes[r][:k]] [-F dgram] [-H sign] [-k kdf]\n"
+    "            [-u blobbytes[r][:k]] [-F dgram] [-H sign[:commit]] [-k kdf]\n"
     "            [-n instances] [-e step[:p]] [-E k] [-s signings] [-z lagticks] [-w slowness] [-v seats]\n");
   fprintf(stderr,
     "            [-x cutticks[:l] | rK] [-7] [-X egressticks] [-U legticks[:l] | r] [-O at:m] [-C] [-S ms | k:m] [-y cutstart | e | pP] [-Y] [-Z from|fK:len|fK]\n"
@@ -10488,7 +10604,7 @@ usage:
     "  -u  each seat's blob in bytes (default 200); r after the bytes, a blob nothing compresses; :k seat N-1's k-th asked answered past the bound\n"
     "  -s  2^s one-time signings a signing context, the first its rotation (1..8, default 2)\n"
     "  -P  phases an agreement may run, 1..85, in place of the byte's 85\n"
-    "  -F  datagram bytes (default 1232, 508 where a long is 32 bits); -H sign hash; -k kdf hash\n");
+    "  -F  datagram bytes (default 1232, 508 where a long is 32 bits); -H sign hash[:commit hash]; -k kdf hash\n");
   fprintf(stderr,
     "  -T  the directed links over time: ms=pairs (or Nt=pairs, N ticks) phases split by '/', ab the link a to b,\n"
     "      '*' all\n");
@@ -10616,7 +10732,7 @@ usage:
     "      each one's INITIAL kept from seat 0; 13 two values for one position: the second's\n"
     "      INITIAL to seats 0..t-1 beside the first's unit, its sign part to seat t first;\n"
     "      13:h, seat t nothing more of that position; 13:w, the second's data part too, then nothing;\n"
-    "      13:i, the first's INITIALs to seat t dropped four ticks\n");
+    "      13:i, the first's INITIALs to seat t dropped four ticks; 13:o, the second at the first's slot\n");
   fprintf(stderr,
     "      14 the second payload's header signed by the successor too, at its slot, to seat 0;\n"
     "      15 the payload's apex signed at slot 0 too, to seat 0, its INITIAL kept from seat 0;\n");
