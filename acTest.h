@@ -135,7 +135,9 @@
 #define Shard        (S->shard)
 #define TickMs       (S->tickMs)
 #define LegTickMs    (S->legTickMs)
+#define BaseTickMs   (S->baseTickMs)
 #define Patience     (S->patience)
+#define RowPatience  (S->rowPatience)
 #define Rounds       (S->rounds)
 #define Abandon      (S->abandon)
 #define Retention    (S->retention)
@@ -212,12 +214,19 @@ struct acTest {
                                          * physics, raised to the tick, tickMs set or not;
                                          * set, a tick at least or the derive refuses, and
                                          * the parity's cadence of class 2 */
-  unsigned int patience;
+  unsigned int baseTickMs;              /* the base tick; 0: derived from the
+                                         * physics, the tick at most */
+  unsigned int patience;                /* the patience, in re-sends: a round's in base
+                                         * ticks and one more, step 2's ceil(tick / base)
+                                         * + 1 base ticks each */
   unsigned int rounds;
   unsigned int fault;
   unsigned int badMac;
   unsigned int noMac;
   unsigned int lag;
+  unsigned int lose;                    /* -z l: this seat's (initial, v) of its value, its unit
+                                         * beside it, said once to each other seat and lost */
+  unsigned int lost;                    /* the sends lost so */
   unsigned int refuse;                  /* 1 + the member whose search this seat's memory refuses
                                          * until its position's end keeps it, or 0 */
   unsigned int refuseAt;                /* where: 0 the search's buffers, 1 the pool's */
@@ -246,6 +255,9 @@ struct acTest {
   unsigned int holdKept;                /* -8: the framer full while the send in hand is
                                          * a kept assembly's, its record the retention's
                                          * oldest, and another is kept */
+  unsigned int sayPast;                 /* a faulty seat's, what a correct seat stops saying to
+                                         * a seat past it said on: 1 its recover legs' units,
+                                         * 2 its exchange legs' and left-out value's */
   unsigned int holdIdle;                /* -O H: -8's hold taken between passes too,
                                          * the kept assembly's send in hand whether or
                                          * not it has more recipients, and no pass
@@ -355,6 +367,37 @@ struct acTest {
                                          * unsaid, a quiet seat's too */
   unsigned int letGoOwed;               /* first sends and replies owed, each kind a
                                          * send, cleared at their agreement's let-go */
+  unsigned int saidFalse;               /* such a one under a proof that fails, so none */
+  unsigned int saidAgain;               /* a description said again, T seats' held under
+                                         * its name: a reason to launch */
+  unsigned int pastFirst;               /* of the units not said, the returner past them
+                                         * (legPast), those never said before */
+  unsigned int ownPast;                 /* a recover leg of this seat's own value re-sent
+                                         * its unit, the returner past the position */
+  unsigned int outPast;                 /* of the INITIALs not said again (unitPast), this
+                                         * seat's value's, the subset having left it out */
+  unsigned int firstPast;               /* INITIALs of exchange legs said a first time to a
+                                         * seat past the position */
+  unsigned int owedPast;                /* INITIALs of this seat's value said again to a seat
+                                         * past the position, the subset holding it */
+  unsigned int drained;                 /* ticks that found the framer empty, and no position
+                                         * counting a message in it */
+  unsigned int sweptSoon[3];            /* sweeps sooner than their cadence, by the test's
+                                         * own clock marks: an agreement's under a base tick
+                                         * after its last; a leg's, and a unit's re-send after
+                                         * it last left, under the cadence less its own send */
+  unsigned int goneN;                   /* units' messages that left, and the last of them */
+  struct {
+    unsigned long at;
+    unsigned char key[16];
+    unsigned char cls;
+    unsigned char x;
+    unsigned char to;
+  } gone[512];
+  unsigned int sweptAgain[4][4];        /* messages a sweep said again with the last copy
+                                         * still leaving, so before the want of a word
+                                         * on it says anything: by
+                                         * class and kind */
   unsigned char rcvAgainFrom[AC_SEATS / 8]; /* rcvAgain's initiators, a bit a seat */
 };
 

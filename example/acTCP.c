@@ -138,11 +138,11 @@
  * command that starts it, which runs ./acTCP -l at the seat's end.
  *
  * Usage:
- *   ./acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
- *           [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]
+ *   ./acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *           [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]
  *           [-p baseport] [-e messages] [-m] N t
- *   ./acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
- *           [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]
+ *   ./acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *           [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]
  *           [-e messages] [-m] -o config N t
  *   ./acTCP -l
  *
@@ -213,19 +213,19 @@ static const struct acHash Kdf = {
 static FILE *Out;
 static char OutBuf[1 << 16];
 
-/* the link's mark, "acT3": the first word up the link and the last of the
+/* the link's mark, "acT4": the first word up the link and the last of the
  * deal down it, so an operator and a seat of different builds each
  * name the other's, the frames between them being one build's; changed
  * with any change to what the link carries */
-#define LINK_MARK 0x61635433UL
-/* the operator's parameters down the link, sixteen 4-byte big-endian
+#define LINK_MARK 0x61635434UL
+/* the operator's parameters down the link, seventeen 4-byte big-endian
  * words: n, t, bwLimit, lossPct, delayMs, dgramMax, abandon, mlsS,
  * messages, burstMs, longest (-m), the retention's low word, hostMs,
- * the retention's high word, igrTable, the link's mark.  An address list on the link is its
+ * the retention's high word, igrTable, rowHostMs, the link's mark.  An address list on the link is its
  * text, a 2-byte big-endian length and the bytes, which the seat
  * reading it resolves: never a socket structure, whose layout is each
  * system's own */
-#define DEAL_WORDS 16
+#define DEAL_WORDS 17
 /* the byte a seat sends up its link after the mark, before its key: 0,
  * the key after it; else why it makes no seat, the link's end after
  * it.  A seat that fails after its key and before its go sends one of
@@ -771,7 +771,7 @@ seatMain(
     rc = KEY_LINK;
     goto done;
   }
-  if (GET32(deal + 60) != LINK_MARK) {
+  if (GET32(deal + 64) != LINK_MARK) {
     fprintf(stderr, "a seat: its deal is not this build's: the operator and its seats run one build\n");
     rc = KEY_BUILD;
     goto done;
@@ -794,6 +794,7 @@ seatMain(
   par.retention = GET32(deal + 44);
   par.hostMs = GET32(deal + 48);
   par.igrTable = GET32(deal + 56);
+  par.rowHostMs = GET32(deal + 60);
   if (GET32(deal + 52)) {
     if (!((unsigned long)-1 >> 16 >> 16)) {
       fprintf(stderr, "seat %u: the retention dealt passes what a long holds here\n", id);
@@ -1408,7 +1409,7 @@ due:
      * the retention, the parts refused */
     acCounters(s.ac, &c);
     fprintf(Out, "seat %u counters: ticks %u of %u ms, late by at most %lu ms, %u passes past their tick, patience %u, abandon %u,"
-           " the longest agreement %u sweeps, agreements abandoned without a subset %u, at most %u positions live;"
+           " the longest agreement %u ticks, agreements abandoned without a subset %u, at most %u positions live;"
            " lost %u, refused at the gate %u, by a message's HMAC %u, held already and refused unread %u, HMACs run %u;"
            " held %u, not held %u, naming a record %u, recover legs started %u, retained %u, let go %u;",
            s.self, acTicks(s.ac), acPar(s.ac)->tickMs, c.overUs / 1000, c.passLong,
@@ -1438,8 +1439,8 @@ due:
     fprintf(Out, "seat %u ingress: most %lu bit/s in a tick, declared %u bit/s a seat's send; egress: a message waited at most %lu ms, the tick %u ms\n",
             s.self, c.recvTickMost * 8000UL / acPar(s.ac)->tickMs, acPar(s.ac)->bwLimit,
             c.egrWaitUs / 1000, acPar(s.ac)->tickMs);
-    fprintf(Out, "seat %u datagrams: %u sent carrying %u fragments, %lu bytes as the library counts them, as UDP datagrams, %lu ms at the declared bandwidth; launch checks the assembly held %u; positions a pass passed over %u; ingress evicted %u, %u of them by a full table\n",
-            s.self, c.dgSent, c.dgFrg, c.dgBytes, c.dgBytes * 8000 / acPar(s.ac)->bwLimit, c.launchHeld, c.sweepYoung, c.igrEvict, c.igrEvictFull);
+    fprintf(Out, "seat %u datagrams: %u sent carrying %u fragments, %lu bytes as the library counts them, as UDP datagrams, %lu ms at the declared bandwidth; launch checks the assembly held %u; ingress evicted %u, %u of them by a full table\n",
+            s.self, c.dgSent, c.dgFrg, c.dgBytes, c.dgBytes * 8000 / acPar(s.ac)->bwLimit, c.launchHeld, c.igrEvict, c.igrEvictFull);
     /* what the framer took, by why, class and kind: messages, bytes */
     fprintf(Out, "seat %u said:", s.self);
     for (k = 0; k < 3 * 4 * 4; ++k)
@@ -1448,7 +1449,8 @@ due:
                 (k >> 2 & 3) == AC_CLS_ACS ? "ACS" : (k >> 2 & 3) == AC_CLS_DIST ? "DIST" : (k >> 2 & 3) == AC_CLS_LEG ? "LEG" : "RCV",
                 (k & 3) == AC_KIND_INITIAL ? "INITIAL" : (k & 3) == AC_KIND_ECHO ? "ECHO" : (k & 3) == AC_KIND_READY ? "READY" : "BESIDE",
                 c.said[k >> 4][k >> 2 & 3][k & 3], c.saidBytes[k >> 4][k >> 2 & 3][k & 3], c.saidUs[k >> 4][k >> 2 & 3][k & 3] / 1000);
-    fprintf(Out, " re-sends by their position's age in ticks: under 1 %u, 1-2 %u, 2-4 %u, 4 or more %u\n",
+    fprintf(Out, " re-sends by their age in ticks, a unit's since it was last said, a leg's row since its position's"
+            " launch: under 1 %u, 1-2 %u, 2-4 %u, 4 or more %u\n",
             c.sweepAge[0], c.sweepAge[1], c.sweepAge[2], c.sweepAge[3]);
     /* the links: message bytes each way and the most in one tick, as
      * bits a second at the tick, against the declared bandwidth */
@@ -1567,7 +1569,10 @@ main(
     switch (opt) {
     case 'W': par.bwLimit = atoi(optarg); break;
     case 'L': par.delayMs = atoi(optarg); break;
-    case 'S': par.hostMs = atoi(optarg); break;
+    case 'S':
+      par.hostMs = atoi(optarg);
+      par.rowHostMs = strchr(optarg, '/') ? atoi(strchr(optarg, '/') + 1) : 0;
+      break;
     case 'D': par.lossPct = atoi(optarg); break;
     case 'B': par.burstMs = atoi(optarg); break;
     case 'd':
@@ -1616,13 +1621,13 @@ main(
    * rest derives here for the operator and again, the same, in every
    * seat.  The abandon is -A's, the deployment's tolerance */
   if (!par.abandon) {
-    fprintf(stderr, "-A is required: at t > 0 at least 1 + 7 patiences, an agreement with one seat gone, and"
+    fprintf(stderr, "-A is required: at t > 0 at least the ticks an agreement with one seat gone runs, and"
                     " acSize declares twice it\n");
     goto usage;
   }
   if (acDerive(&par)) {
-    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
-            n, t, par.bwLimit, par.delayMs, par.hostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
+    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u/%u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
+            n, t, par.bwLimit, par.delayMs, par.hostMs, par.rowHostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
             par.retention, par.abandon, par.igrTable);
     return (1);
   }
@@ -1794,7 +1799,8 @@ badLine:
   PUT32(deal + 48, par.hostMs);
   PUT32(deal + 52, par.retention >> 16 >> 16);
   PUT32(deal + 56, par.igrTable);
-  PUT32(deal + 60, LINK_MARK);
+  PUT32(deal + 60, par.rowHostMs);
+  PUT32(deal + 64, LINK_MARK);
   /* every seat a process on two pipes: forked here, or the command its
    * exec line names run with the pipes its standard input and output --
    * ssh to the seat's host, say, which keeps the deal private and the
@@ -1985,11 +1991,11 @@ done:
   return (rc);
 
 usage:
-  fprintf(stderr, "usage: acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]\n"
+  fprintf(stderr, "usage: acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
+                  " [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]\n"
                   "             [-p baseport] [-e messages] [-m] N t\n"
-                  "       acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]\n"
+                  "       acTCP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
+                  " [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]\n"
                   "             [-e messages] [-m] -o config N t\n"
                   "       acTCP -l\n");
   return (1);

@@ -86,10 +86,11 @@
  * 2-byte length, every address its text, which the seat resolves where
  * it runs:
  *
- *   down  the deal, fourteen words: n, t, bwLimit, lossPct, delayMs,
+ *   down  the deal, fifteen words: n, t, bwLimit, lossPct, delayMs,
  *         hostMs, burstMs, dgramMax, abandon, mlsS, igrTable, the
  *         retention's low word and high word, and the transport, 0 UDP,
- *         1 TCP; then what this seat binds, a 2-byte length and the text
+ *         1 TCP, and rowHostMs; then what this seat binds, a 2-byte
+ *         length and the text
  *   up    a 0 byte and the seat's public key; or a cause byte
  *   down  every other seat's entry: its number, a byte, the pair's
  *         secret, its public key, and where this seat reaches it, a
@@ -131,8 +132,8 @@
  *
  * Usage:
  *   ./acDealer [-T] [-g genesis_hex] [-a [host]:port] [-o config | -p baseport]
- *              [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
- *              [-R retention_bytes] -A abandon_sweeps [-I igr_entries] [-s signings_exp] N t
+ *              [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *              [-R retention_bytes] -A abandon_ticks [-I igr_entries] [-s signings_exp] N t
  *
  * -T deals TCP between the seats, else UDP.  -g is the genesis, the
  * commit role's width in hex, for a next chain: the final hash more than
@@ -198,11 +199,11 @@ static const struct acHash Kdf = {
 #define DGRAM_UDP  1232
 #define DGRAM_TCP  4096
 
-/* the link's mark, "acC3": the first word each way, so a dealer and a
+/* the link's mark, "acC4": the first word each way, so a dealer and a
  * seat of different builds each name the other's; changed with any
  * change to what the link carries */
-#define LINK_MARK  0x61634333UL
-#define DEAL_WORDS 14
+#define LINK_MARK  0x61634334UL
+#define DEAL_WORDS 15
 #define LIST_MAX   65535
 /* a seat's key, the bytes the dealer prints for it */
 #define KEY_LEN    32
@@ -467,7 +468,10 @@ main(
     case 'p': port = atoi(optarg); break;
     case 'W': par.bwLimit = atoi(optarg); break;
     case 'L': par.delayMs = atoi(optarg); break;
-    case 'S': par.hostMs = atoi(optarg); break;
+    case 'S':
+      par.hostMs = atoi(optarg);
+      par.rowHostMs = strchr(optarg, '/') ? atoi(strchr(optarg, '/') + 1) : 0;
+      break;
     case 'D': par.lossPct = atoi(optarg); break;
     case 'B': par.burstMs = atoi(optarg); break;
     case 'd':
@@ -500,14 +504,14 @@ main(
   if (!par.dgramMax)
     par.dgramMax = tcp ? DGRAM_TCP : DGRAM_UDP;
   if (!par.abandon) {
-    fprintf(stderr, "-A is required: at t > 0 at least 1 + 7 patiences, an agreement with one seat gone, and"
+    fprintf(stderr, "-A is required: at t > 0 at least the ticks an agreement with one seat gone runs, and"
                     " acSize declares twice it\n");
     goto usage;
   }
   /* the declaration, derived here as every seat will derive it */
   if (acDerive(&par)) {
-    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
-            n, t, par.bwLimit, par.delayMs, par.hostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
+    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u/%u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
+            n, t, par.bwLimit, par.delayMs, par.hostMs, par.rowHostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
             par.retention, par.abandon, par.igrTable);
     return (1);
   }
@@ -765,8 +769,9 @@ badLine:
   PUT32(deal + 44, par.retention);
   PUT32(deal + 48, par.retention >> 16 >> 16);
   PUT32(deal + 52, tcp);
-  printf("dealer: %u seats, t %u, over %s: -W %u -L %u -S %u -D %u -B %u -d %u -R %lu -A %u -I %u -s %u;"
-         " listening at %s\n", n, t, tcp ? "TCP" : "UDP", par.bwLimit, par.delayMs, par.hostMs, par.lossPct,
+  PUT32(deal + 56, par.rowHostMs);
+  printf("dealer: %u seats, t %u, over %s: -W %u -L %u -S %u/%u -D %u -B %u -d %u -R %lu -A %u -I %u -s %u;"
+         " listening at %s\n", n, t, tcp ? "TCP" : "UDP", par.bwLimit, par.delayMs, par.hostMs, par.rowHostMs, par.lossPct,
          par.burstMs, par.dgramMax, par.retention, par.abandon, par.igrTable, par.mlsS, listenAt);
   printf("give each seat its key, the first line of its standard input:\n");
   for (i = 0; i < n; ++i) {
@@ -1229,8 +1234,8 @@ done:
 
 usage:
   fprintf(stderr, "usage: acDealer [-T] [-g genesis_hex] [-a [host]:port] [-o config | -p baseport]\n"
-                  "                [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms]"
+                  "                [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms]"
                   " [-d dgram_bytes]\n"
-                  "                [-R retention_bytes] -A abandon_sweeps [-I igr_entries] [-s signings_exp] N t\n");
+                  "                [-R retention_bytes] -A abandon_ticks [-I igr_entries] [-s signings_exp] N t\n");
   return (1);
 }

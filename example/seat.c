@@ -156,8 +156,8 @@ static const struct acHash Kdf = {
 #define USEC(ts) ((unsigned long)(ts).tv_sec * 1000000UL + (ts).tv_nsec / 1000)
 
 /* the dealer's link: dealer.c's head */
-#define LINK_MARK  0x61634333UL
-#define DEAL_WORDS 14
+#define LINK_MARK  0x61634334UL
+#define DEAL_WORDS 15
 #define LIST_MAX   65535
 #define KEY_LEN    32
 #define NONCE      16
@@ -1216,6 +1216,7 @@ badKey:
   par.igrTable = GET32(b + 40);
   par.retention = GET32(b + 44);
   s.tcp = GET32(b + 52) != 0;
+  par.rowHostMs = GET32(b + 56);
   par.self = s.self;
   s.n = par.n;
   cause = KEY_LONG;
@@ -1624,7 +1625,7 @@ badKey:
           printf("  said, KB: the agreements %lu; the value broadcasts %lu, their units %lu of it; the exchange"
                  " %lu, its units %lu of it; recover legs %lu\n", cl[AC_CLS_ACS] / 1024, cl[AC_CLS_DIST] / 1024,
                  un[AC_CLS_DIST] / 1024, cl[AC_CLS_LEG] / 1024, un[AC_CLS_LEG] / 1024, cl[AC_CLS_RCV] / 1024);
-          printf("  the longest agreement %u sweeps, its cycle at most %lu ms; refused at the gate %u, by an HMAC %u;"
+          printf("  the longest agreement %u ticks, its cycle at most %lu ms; refused at the gate %u, by an HMAC %u;"
                  " DISCOVERed %u\n", c.subsetMost, c.agreeCycMost / 1000, c.igrGate, c.igrAuth, c.recovered);
           for (j = 0; j < s.n; ++j) {
             struct acSeatCounters sc;

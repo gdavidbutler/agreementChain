@@ -48,6 +48,7 @@
  *   seat S message P member M: previousChainHash:hash: the message, or its length (-m)
  *   seat S at MS ms: folded P, ticks, CPU, the rows held ...
  *   seat S counters: the ticks, how late, the losses, the rows held ...
+ *   seat S queue: with a reading thread (-q), the most it held ...
  *
  * One deal, every seat a process on a pipe pair, its link.  The
  * operator and its seats run one build: the link's frames are that
@@ -123,20 +124,35 @@
  * acWork, and the datagrams the seat hands its send callback go to the
  * addresses the seat number names.
  *
+ * A call to the seat does all the work its datagram completes, and as an
+ * exchange ends one such call follows another, so what arrives meanwhile
+ * must wait somewhere: acSize prints how many bytes that is on a host.
+ * The example shows the three ways an application has to hold them.  The
+ * socket's receive buffer, which it asks to be the largest the host lets
+ * it have, is enough where that covers the bytes.  A smaller -W has fewer
+ * of them arrive.  And -q gives each seat a thread that does nothing but
+ * read its sockets into a queue in the seat's own memory, for the one
+ * thread that calls the seat to take from between its calls.  None of
+ * them is the library's: a datagram let go for want of room is a
+ * datagram lost, which a sweep says again.  No thread sends: acWork
+ * hands a datagram over when its time on the wire has come, and the
+ * sockets take it or refuse it at once, so there is nothing for a
+ * second thread to wait on.
+ *
  * Usage:
- *   ./acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
- *           [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]
- *           [-p baseport] [-e messages] [-m] N t
- *   ./acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
- *           [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]
- *           [-e messages] [-m] -o config N t
+ *   ./acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *           [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]
+ *           [-q queue_bytes] [-p baseport] [-e messages] [-m] N t
+ *   ./acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
+ *           [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]
+ *           [-q queue_bytes] [-e messages] [-m] -o config N t
  *   ./acUDP -l
  *
- * -A is the abandon every seat is dealt, in sweeps, required: how long
+ * -A is the abandon every seat is dealt, in ticks, required: how long
  * the deployment holds an instance's memory before it stops, past which
  * a seat behind is carried by recovery.  At t > 0 an agreement with a
- * member gone runs every patience out in full, 1 + 7 patiences, and one
- * shorter than that makes no seat; acSize declares twice it.  -L is the
+ * member gone runs every patience out in full, and an abandon shorter
+ * than that makes no seat; acSize declares twice it.  -L is the
  * one-way delay every seat is dealt, in milliseconds (default 0): the
  * longest path's alone, half the round trip the operator has for that
  * path, whatever measured it (ac.h's delayMs).  -S is the slowest
@@ -144,12 +160,12 @@
  * 0): what it adds beyond the wire time before it answers, a host
  * answering at the end of its pass, as a host measures it with no round
  * trip (ac.h's hostMs, what acSize sizes) -- seconds where a slow host
- * is among the seats, on a LAN as on a WAN.  The tick is a whole
- * agreement, since a seat ages a position from its launch and re-sends
- * by state at every tick past it: the step's send, twice -S, and -L at
- * each of the agreement's one-way crossings from the first seat's
- * launch, a count derived from the protocol's steps (ac.c's K block),
- * so a ms of -L costs a tick that count where one of -S costs 2.
+ * is among the seats, on a LAN as on a WAN.  The tick is a value's
+ * broadcast, the unit beside its INITIAL: the step's send, twice -S,
+ * and -L at each of the broadcast's one-way crossings from the first
+ * seat's launch, 5 (ac.c's K_VAL), so a ms of -L costs a tick 5 where
+ * one of -S costs 2; an agreement's rows go at the base tick, a round's
+ * send, twice the row figure of -S and the same crossings.
  * -D is the steady loss every seat is dealt, in percent under 100
  * (default 0): the parity is sized for it and the patience waits out
  * the retries it leaves.  -B is the longest burst of loss every seat
@@ -176,7 +192,10 @@
  * of more than one shard a seat reassembles at once, one table among
  * its senders, a full one losing a train in flight.  The floor holds
  * one position's exchange and every train each other seat's egress has
- * in flight at once, so no host's pace sizes it (ac.h's igrTable).  -e
+ * in flight at once, so no host's pace sizes it (ac.h's igrTable).  -q
+ * is the bytes of each seat's queue, filled by a thread that reads its
+ * sockets (default 0: no thread, the seat's loop reads them); what
+ * acSize prints can arrive while a seat is held is the size for it.  -e
  * is the messages each seat proposes (default 2).  -m makes each of
  * them the longest the seats admit, of bytes nothing compresses: the
  * load a declaration is sized for where acSize is not given its -u, so
@@ -200,6 +219,7 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -251,19 +271,20 @@ static const struct acHash Kdf = {
 static FILE *Out;
 static char OutBuf[1 << 16];
 
-/* the link's mark, "acU3": the first word up the link and the last of the
+/* the link's mark, "acU5": the first word up the link and the last of the
  * deal down it, so an operator and a seat of different builds each
  * name the other's, the frames between them being one build's; changed
  * with any change to what the link carries */
-#define LINK_MARK 0x61635533UL
-/* the operator's parameters down the link, sixteen 4-byte big-endian
+#define LINK_MARK 0x61635535UL
+/* the operator's parameters down the link, eighteen 4-byte big-endian
  * words: n, t, bwLimit, lossPct, delayMs, dgramMax, abandon, mlsS,
  * messages, burstMs, longest (-m), the retention's low word, hostMs,
- * the retention's high word, igrTable, the link's mark.  An address list on the link is its
- * text, a 2-byte big-endian length and the bytes, which the seat
- * reading it resolves: never a socket structure, whose layout is each
- * system's own */
-#define DEAL_WORDS 16
+ * the retention's high word, igrTable, rowHostMs, the reader's queue
+ * (-q), the link's mark.  An address list on the link is its text, a
+ * 2-byte big-endian length and the bytes, which the seat reading it
+ * resolves: never a socket structure, whose layout is each system's
+ * own */
+#define DEAL_WORDS 18
 /* the byte a seat sends up its link after the mark, before its key: 0,
  * the key after it; else why it makes no seat, the link's end after
  * it.  A seat that fails after its key and before its go sends one of
@@ -310,9 +331,22 @@ struct seat {
   struct to          *to;             /* every address dealt: seat k's at
                                        * to[at[k]] .. to[at[k + 1] - 1] */
   unsigned int       *at;             /* [seat + 1] */
+  unsigned char      *ring;           /* -q: the reader's queue, datagrams each after its 2-byte
+                                       * length; 0, no reader */
+  unsigned char      *rbuf;           /* the reader's receive, a datagram and a byte more */
+  struct pollfd      *rpf;            /* the reader's: each bound socket, then the stop pipe */
+  unsigned long       ringCap;        /* the ring's bytes, */
+  unsigned long       ringRd;         /* the oldest datagram's length, */
+  unsigned long       ringWr;         /* where the next goes, */
+  unsigned long       ringUsed;       /* the bytes in use, an end wrapped past among them, */
+  unsigned long       ringHigh;       /* their most, */
+  unsigned long       ringDrop;       /* and the datagrams let go for want of room: lost */
+  pthread_mutex_t     mu;             /* the ring's: the reader's and the seat's thread */
   struct pollfd      *pf;             /* descriptors: none (-1), the IPv4 and
                                        * IPv6 sending sockets, then each bound one */
   unsigned int        nf;             /* pf's count */
+  unsigned int        rnf;            /* rpf's */
+  unsigned int        rLen;           /* rbuf's bytes */
   unsigned int        self;
   unsigned int        n;
   unsigned int        commitSz;       /* a link, the genesis, a message hash */
@@ -326,6 +360,9 @@ struct seat {
   unsigned int        lostDown;       /* for want of carrier, route or host: lost */
   unsigned int        lostOther;      /* for any other reason: lost */
   int                 up;             /* the link up: ready, then how the seat ended */
+  int                 wake[2];        /* the reader's byte to the seat's thread, the ring no longer empty */
+  int                 stop[2];        /* closed by the seat's thread, the reader's end */
+  int                 ringErr;        /* the receive, poll or wake that stopped the reader, its errno; 0 none */
   int                 blocked;        /* the sending sockets that would not take a datagram:
                                        * 1 the IPv4 one, 2 the IPv6 one */
 };
@@ -570,6 +607,86 @@ wipe(
     *z++ = 0;
 }
 
+/* -q's thread: every datagram from the bound sockets, as it arrives, to
+ * the ring, the seat's thread woken by a byte where the ring was empty;
+ * one the ring has no room for is let go and counted.  It calls nothing
+ * of the library's.  The stop pipe closed ends it, as does a receive, a
+ * poll or a wake the host refuses, which the seat's counters then say */
+static void *
+reader(
+  void *v
+){
+  struct seat *s;
+  unsigned char *p;
+  unsigned long need;
+  unsigned long end;
+  long n;
+  unsigned int k;
+  unsigned int c;
+  int wake;
+
+  s = v;
+  for (;;) {
+    if (poll(s->rpf, s->rnf, -1) < 0) {
+      if (errno == EINTR)
+        continue;
+      goto refused;
+    }
+    if (s->rpf[s->rnf - 1].revents)
+      return (0);
+    /* a few datagrams a socket a turn, so the stop pipe is looked at
+     * between them however fast they come */
+    for (k = 0; k + 1 < s->rnf; ++k) {
+      if (!s->rpf[k].revents)
+        continue;
+      for (c = 0; c < 64 && (n = recvfrom(s->rpf[k].fd, s->rbuf, s->rLen, 0, 0, 0)) >= 0; ++c) {
+        /* whole where the ring has room for it and its length: at the
+         * write end, else from the ring's start, the end passed over
+         * marked by a length no datagram has where two bytes fit there */
+        need = 2 + n;
+        wake = 0;
+        pthread_mutex_lock(&s->mu);
+        if (!s->ringUsed)
+          s->ringRd = s->ringWr = 0;
+        end = !s->ringUsed ? s->ringCap : s->ringWr > s->ringRd ? s->ringCap - s->ringWr : s->ringRd - s->ringWr;
+        if (end < need && s->ringWr > s->ringRd && need <= s->ringRd) {
+          if (end >= 2)
+            PUT16(s->ring + s->ringWr, 0xffff);
+          s->ringUsed += end;
+          s->ringWr = 0;
+          end = s->ringRd;
+        }
+        if (end < need)
+          ++s->ringDrop;
+        else {
+          p = s->ring + s->ringWr;
+          PUT16(p, n);
+          memcpy(p + 2, s->rbuf, n);
+          wake = !s->ringUsed;
+          s->ringUsed += need;
+          if ((s->ringWr += need) == s->ringCap)
+            s->ringWr = 0;
+          if (s->ringUsed > s->ringHigh)
+            s->ringHigh = s->ringUsed;
+        }
+        pthread_mutex_unlock(&s->mu);
+        /* a full pipe wakes the seat's thread as it is */
+        if (wake && write(s->wake[1], "", 1) < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
+          goto refused;
+      }
+      /* a host short of buffers for a moment is no end of the reader */
+      if (c < 64 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR && errno != ENOBUFS && errno != ENOMEM)
+        goto refused;
+    }
+  }
+refused:
+  k = errno;
+  pthread_mutex_lock(&s->mu);
+  s->ringErr = k;
+  pthread_mutex_unlock(&s->mu);
+  return (0);
+}
+
 /*
  * One seat, in its own process: the operator's parameters, this seat's
  * number and what it binds down the link, the identity up, the row
@@ -594,10 +711,10 @@ seatMain(
   fd_set wr;                          /* and sending, blocked */
   int mx;                             /* their largest descriptor */
   clock_t c0;
-  clock_t c1;                         /* the CPU at a call's start: a
-                                       * long call's own against its wall */
+  clock_t c1;                         /* the process's CPU at a call's start: a
+                                       * long call's against its wall, a reader's in it */
   unsigned long workMost;              /* the longest acWork and acInput calls, microseconds: */
-  unsigned long inputMost;             /* no socket is read inside one */
+  unsigned long inputMost;             /* this thread reads no socket inside one */
   unsigned long look;                 /* ms since the go of the next look at the counters */
   unsigned char deal[4 * DEAL_WORDS];
   unsigned char genesis[AC_HASH_MAX];
@@ -608,9 +725,12 @@ seatMain(
   unsigned long us;
   long wait;
   long n;
+  pthread_t rt;
   unsigned int messages;
   unsigned int nTo;
   unsigned int k;
+  int reading;                        /* the reader runs: to be stopped and joined */
+  int deaf;                           /* it stopped of itself, the ring empty */
   unsigned char go;
   unsigned char id;
   unsigned char rc;
@@ -618,7 +738,9 @@ seatMain(
   rc = 1;
   ibuf = 0;
   list = 0;
+  reading = deaf = 0;
   memset(&s, 0, sizeof (s));
+  s.wake[0] = s.wake[1] = s.stop[0] = s.stop[1] = -1;
   s.up = up;
   /* up: the link's mark; down: the parameters, the mark last, and this
    * seat's number */
@@ -628,7 +750,7 @@ seatMain(
     rc = KEY_LINK;
     goto done;
   }
-  if (GET32(deal + 60) != LINK_MARK) {
+  if (GET32(deal + 68) != LINK_MARK) {
     fprintf(stderr, "a seat: its deal is not this build's: the operator and its seats run one build\n");
     rc = KEY_BUILD;
     goto done;
@@ -651,6 +773,8 @@ seatMain(
   par.retention = GET32(deal + 44);
   par.hostMs = GET32(deal + 48);
   par.igrTable = GET32(deal + 56);
+  par.rowHostMs = GET32(deal + 60);
+  s.ringCap = GET32(deal + 64);
   if (GET32(deal + 52)) {
     if (!((unsigned long)-1 >> 16 >> 16)) {
       fprintf(stderr, "seat %u: the retention dealt passes what a long holds here\n", id);
@@ -811,9 +935,9 @@ seatMain(
             rc = KEY_ADDR;
             goto done;
           }
-          /* the largest receive buffer this process is let have, which
-           * acSize sizes a seat by: the largest ask taken and read back as
-           * asked (macOS reads back the ask up to kern.ipc.maxsockbuf and
+          /* the largest receive buffer this process is let have: the
+           * largest ask taken and read back as asked
+           * (macOS reads back the ask up to kern.ipc.maxsockbuf and
            * refuses one well past it, while one just past it may be taken
            * and read back as the limit, refused only where the socket holds
            * the limit already; FreeBSD refuses past sb_max_adj, about 0.89
@@ -883,6 +1007,38 @@ seatMain(
       rc = KEY_ADDR;
       goto done;
     }
+  /* -q: the ring, a datagram's room at the least, and its reader, which
+   * reads the bound sockets from before the go */
+  if (s.ringCap) {
+    s.rLen = acPar(s.ac)->dgramMax + 1;
+    if (s.ringCap < 2UL + s.rLen)
+      s.ringCap = 2UL + s.rLen;
+    if (!(s.ring = malloc(s.ringCap)) || !(s.rbuf = malloc(s.rLen))
+     || !(s.rpf = malloc((s.nf - 3 + 1) * sizeof (*s.rpf))))
+      goto memoryBefore;
+    if (pipe(s.wake) || pipe(s.stop)
+     || fcntl(s.wake[0], F_SETFL, fcntl(s.wake[0], F_GETFL) | O_NONBLOCK) < 0
+     || fcntl(s.wake[1], F_SETFL, fcntl(s.wake[1], F_GETFL) | O_NONBLOCK) < 0
+     || s.wake[0] >= FD_SETSIZE) {
+      fprintf(stderr, "seat %u: its reader's pipes: %s\n", s.self, s.wake[0] >= FD_SETSIZE
+              ? "a descriptor past FD_SETSIZE, which the wait's select holds" : strerror(errno));
+      rc = KEY_ADDR;
+      goto done;
+    }
+    for (k = 3; k < s.nf; ++k) {
+      s.rpf[s.rnf].fd = s.pf[k].fd;
+      s.rpf[s.rnf++].events = POLLIN;
+    }
+    s.rpf[s.rnf].fd = s.stop[0];
+    s.rpf[s.rnf++].events = POLLIN;
+    if (pthread_mutex_init(&s.mu, 0))
+      goto memoryBefore;
+    if (pthread_create(&rt, 0, reader, &s)) {
+      pthread_mutex_destroy(&s.mu);
+      goto memoryBefore;
+    }
+    reading = 1;
+  }
   for (k = 0; k < s.n; ++k)
     if (k != s.self && s.at[k] == s.at[k + 1]) {
       fprintf(stderr, "seat %u: no address it has sockets for reaches seat %u\n", s.self, k);
@@ -938,8 +1094,40 @@ seatMain(
     }
     if (wait < 0)
       break;                            /* the end run over and nothing left to send */
-    for (got = 0, k = 3; k < s.nf; ++k)
-      if ((n = recvfrom(s.pf[k].fd, ibuf, acPar(s.ac)->dgramMax + 1, 0, 0, 0)) >= 0) {
+    /* what has arrived, a datagram a bound socket, or with a reader the
+     * one its ring has held longest: the ring empty, its wake bytes are
+     * taken and the ring looked at once more, so a byte that comes after
+     * is the wait's to see */
+    for (got = 0, k = 3; k < s.nf; ++k) {
+      if (!s.ring)
+        n = recvfrom(s.pf[k].fd, ibuf, acPar(s.ac)->dgramMax + 1, 0, 0, 0);
+      else {
+        unsigned char b[64];
+        int again;
+
+        k = s.nf;                       /* one ring for every socket */
+        for (n = -1, again = 0; n < 0 && again < 2; ++again) {
+          if (again)
+            while (read(s.wake[0], b, sizeof (b)) > 0)
+              ;
+          pthread_mutex_lock(&s.mu);
+          if (s.ringUsed) {
+            /* past the end the reader passed over, marked or too short to mark */
+            if (s.ringCap - s.ringRd < 2 || GET16(s.ring + s.ringRd) == 0xffff) {
+              s.ringUsed -= s.ringCap - s.ringRd;
+              s.ringRd = 0;
+            }
+            n = GET16(s.ring + s.ringRd);
+            memcpy(ibuf, s.ring + s.ringRd + 2, n);
+            s.ringUsed -= 2 + n;
+            if ((s.ringRd += 2 + n) == s.ringCap)
+              s.ringRd = 0;
+          } else if (s.ringErr)
+            deaf = 1;
+          pthread_mutex_unlock(&s.mu);
+        }
+      }
+      if (n >= 0) {
         clock_gettime(CLOCK_MONOTONIC, &now);
         us = USEC(now);
         c1 = clock();
@@ -955,21 +1143,31 @@ seatMain(
         }
         got = 1;
       }
+    }
     if (got)
       continue;
-    /* the wait: a select of the bound sockets, and of a sending socket
-     * that refused a datagram, until one is ready or the timeout ends:
-     * the seat's next due in microseconds, at most a second, or a tick
-     * where a send was refused.  Its sets and timeout are made anew each
-     * time, since a host may change them; one interrupted, the loop goes
-     * on */
+    /* its reader stopped and all it left taken: nothing more can reach
+     * this seat, so it stops, a silence to the others, one of t */
+    if (deaf)
+      break;
+    /* the wait: a select of the bound sockets, or with a reader of its
+     * wake, and of a sending socket that refused a datagram, until one
+     * is ready or the timeout ends: the seat's next due in microseconds,
+     * at most a second, or a tick where a send was refused.  Its sets
+     * and timeout are made anew each time, since a host may change them;
+     * one interrupted, the loop goes on */
     FD_ZERO(&rd);
     FD_ZERO(&wr);
-    for (mx = -1, k = 3; k < s.nf; ++k) {
-      FD_SET(s.pf[k].fd, &rd);
-      if (s.pf[k].fd > mx)
-        mx = s.pf[k].fd;
-    }
+    mx = -1;
+    if (s.ring) {
+      FD_SET(s.wake[0], &rd);
+      mx = s.wake[0];
+    } else
+      for (k = 3; k < s.nf; ++k) {
+        FD_SET(s.pf[k].fd, &rd);
+        if (s.pf[k].fd > mx)
+          mx = s.pf[k].fd;
+      }
     for (k = 1; k < 3; ++k)
       if (s.blocked & k) {
         FD_SET(s.pf[k].fd, &wr);
@@ -984,7 +1182,18 @@ seatMain(
     tv.tv_usec = us % 1000000;
     select(mx + 1, &rd, &wr, 0, &tv);
   }
-  rc = 0;
+  rc = deaf;
+  /* the reader stopped first, so what it let go is all counted */
+  if (reading) {
+    close(s.stop[1]);
+    s.stop[1] = -1;
+    pthread_join(rt, 0);
+    pthread_mutex_destroy(&s.mu);
+    reading = 0;
+    fprintf(Out, "seat %u queue: at most %lu of its %lu bytes at once, %lu datagrams let go for want of room%s%s\n",
+            s.self, s.ringHigh, s.ringCap, s.ringDrop, s.ringErr ? "; its reader stopped: " : "",
+            s.ringErr ? strerror(s.ringErr) : "");
+  }
   {
     struct acCounters c;
 
@@ -996,7 +1205,7 @@ seatMain(
      * the retention, the parts refused */
     acCounters(s.ac, &c);
     fprintf(Out, "seat %u counters: ticks %u of %u ms, late by at most %lu ms, %u passes past their tick,"
-           " patience %u, abandon %u, the longest agreement %u sweeps, agreements abandoned without a subset %u,"
+           " patience %u, abandon %u, the longest agreement %u ticks, agreements abandoned without a subset %u,"
            " at most %u positions live; lost %u, refused at the gate %u, by a message's HMAC %u, held already and"
            " refused unread %u, HMACs run %u; held %u, not held %u, naming a record %u, recover legs started %u,"
            " retained %u, let go %u;",
@@ -1014,7 +1223,8 @@ seatMain(
            c.unitBad[AC_UNIT_LEN] + c.unitBad[AC_UNIT_SIG] + c.unitBad[AC_UNIT_SSS] + c.unitBad[AC_UNIT_RSEC],
            c.aheadMem + c.rowMem + c.qDrop + c.asmAlloc + c.unitBad[AC_UNIT_MEM], c.ownMem,
            s.lostBuf, s.lostDown, s.lostOther);
-    /* the seat's own thread: its CPU against the wall since the go */
+    /* the seat's process, its reader's thread in it: its CPU against the
+     * wall since the go */
     clock_gettime(CLOCK_MONOTONIC, &now);
     fprintf(Out, "seat %u thread: %lu ms of CPU in %lu ms since the go; the longest acWork %lu ms, acInput %lu ms;"
             " rows held ahead replayed %u, at most %u in one call\n", s.self,
@@ -1028,9 +1238,9 @@ seatMain(
             s.self, c.recvTickMost * 8000UL / acPar(s.ac)->tickMs, acPar(s.ac)->bwLimit,
             c.egrWaitUs / 1000, acPar(s.ac)->tickMs);
     fprintf(Out, "seat %u datagrams: %u sent carrying %u fragments, %lu bytes with IP and UDP headers, %lu ms at"
-            " the declared bandwidth; launch checks the assembly held %u; positions a pass passed over %u; ingress"
+            " the declared bandwidth; launch checks the assembly held %u; ingress"
             " evicted %u, %u of them by a full table of %u entries\n",
-            s.self, c.dgSent, c.dgFrg, c.dgBytes, c.dgBytes * 8000 / acPar(s.ac)->bwLimit, c.launchHeld, c.sweepYoung,
+            s.self, c.dgSent, c.dgFrg, c.dgBytes, c.dgBytes * 8000 / acPar(s.ac)->bwLimit, c.launchHeld,
             c.igrEvict, c.igrEvictFull, acPar(s.ac)->igrTable);
     /* what the framer took, by why, class and kind: messages, bytes */
     fprintf(Out, "seat %u said:", s.self);
@@ -1044,7 +1254,8 @@ seatMain(
                 : (k & 3) == AC_KIND_READY ? "READY" : "BESIDE",
                 c.said[k >> 4][k >> 2 & 3][k & 3], c.saidBytes[k >> 4][k >> 2 & 3][k & 3],
                 c.saidUs[k >> 4][k >> 2 & 3][k & 3] / 1000);
-    fprintf(Out, " re-sends by their position's age in ticks: under 1 %u, 1-2 %u, 2-4 %u, 4 or more %u\n",
+    fprintf(Out, " re-sends by their age in ticks, a unit's since it was last said, a leg's row since its position's"
+            " launch: under 1 %u, 1-2 %u, 2-4 %u, 4 or more %u\n",
             c.sweepAge[0], c.sweepAge[1], c.sweepAge[2], c.sweepAge[3]);
     /* the links: message bytes each way and the most in one tick, as
      * bits a second at the tick, against the declared bandwidth */
@@ -1079,6 +1290,22 @@ done:
   fflush(stderr);
   wipe(e, sizeof (e));
   writeAll(up, &rc, 1);
+  /* a reader still running stopped and joined before its sockets close */
+  if (reading) {
+    close(s.stop[1]);
+    s.stop[1] = -1;
+    pthread_join(rt, 0);
+    pthread_mutex_destroy(&s.mu);
+  }
+  for (k = 0; k < 2; ++k) {
+    if (s.wake[k] >= 0)
+      close(s.wake[k]);
+    if (s.stop[k] >= 0)
+      close(s.stop[k]);
+  }
+  free(s.rpf);
+  free(s.rbuf);
+  free(s.ring);
   acFree(s.ac);
   if (s.pf)
     for (k = 1; k < s.nf; ++k)
@@ -1121,6 +1348,7 @@ main(
   unsigned int port;
   unsigned int messages;
   unsigned int longest;
+  unsigned long queue;                /* -q */
   unsigned int i;
   unsigned int k;
   int opt;
@@ -1145,13 +1373,17 @@ main(
   port = 42000;
   messages = 2;
   longest = 0;
+  queue = 0;
   cfgName = 0;
   Out = stdout;
-  while ((opt = getopt(argc, argv, "W:L:S:D:B:d:s:R:A:I:p:e:mo:l")) != -1)
+  while ((opt = getopt(argc, argv, "W:L:S:D:B:d:s:R:A:I:q:p:e:mo:l")) != -1)
     switch (opt) {
     case 'W': par.bwLimit = atoi(optarg); break;
     case 'L': par.delayMs = atoi(optarg); break;
-    case 'S': par.hostMs = atoi(optarg); break;
+    case 'S':
+      par.hostMs = atoi(optarg);
+      par.rowHostMs = strchr(optarg, '/') ? atoi(strchr(optarg, '/') + 1) : 0;
+      break;
     case 'D': par.lossPct = atoi(optarg); break;
     case 'B': par.burstMs = atoi(optarg); break;
     case 'd':
@@ -1173,6 +1405,14 @@ main(
       break;
     case 'A': par.abandon = atoi(optarg); break;
     case 'I': par.igrTable = atoi(optarg); break;
+    case 'q':
+      errno = 0;
+      queue = strtoul(optarg, &end, 10);
+      if (*optarg < '0' || *optarg > '9' || errno || *end || queue > 0xffffffffUL) {
+        fprintf(stderr, "-q %s: not a count of bytes, 4294967295 at the most\n", optarg);
+        return (1);
+      }
+      break;
     case 'p': port = atoi(optarg); break;
     case 'e': messages = atoi(optarg); break;
     case 'm': longest = 1; break;
@@ -1200,13 +1440,13 @@ main(
    * rest derives here for the operator and again, the same, in every
    * seat.  The abandon is -A's, the deployment's tolerance */
   if (!par.abandon) {
-    fprintf(stderr, "-A is required: at t > 0 at least 1 + 7 patiences, an agreement with one seat gone, and"
+    fprintf(stderr, "-A is required: at t > 0 at least the ticks an agreement with one seat gone runs, and"
                     " acSize declares twice it\n");
     goto usage;
   }
   if (acDerive(&par)) {
-    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
-            n, t, par.bwLimit, par.delayMs, par.hostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
+    fprintf(stderr, "no seat from N=%u t=%u at -W %u -L %u -S %u/%u -D %u -B %u -d %u -s %u -R %lu -A %u -I %u\n",
+            n, t, par.bwLimit, par.delayMs, par.hostMs, par.rowHostMs, par.lossPct, par.burstMs, par.dgramMax, par.mlsS,
             par.retention, par.abandon, par.igrTable);
     return (1);
   }
@@ -1379,7 +1619,9 @@ badLine:
   PUT32(deal + 48, par.hostMs);
   PUT32(deal + 52, par.retention >> 16 >> 16);
   PUT32(deal + 56, par.igrTable);
-  PUT32(deal + 60, LINK_MARK);
+  PUT32(deal + 60, par.rowHostMs);
+  PUT32(deal + 64, queue);
+  PUT32(deal + 68, LINK_MARK);
   /* every seat a process on two pipes: forked here, or the command its
    * exec line names run with the pipes its standard input and output --
    * ssh to the seat's host, say, which keeps the deal private and the
@@ -1570,12 +1812,12 @@ done:
   return (rc);
 
 usage:
-  fprintf(stderr, "usage: acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]\n"
-                  "             [-p baseport] [-e messages] [-m] N t\n"
-                  "       acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-s signings_exp] [-R retention_bytes] -A abandon_sweeps [-I igr_entries]\n"
-                  "             [-e messages] [-m] -o config N t\n"
+  fprintf(stderr, "usage: acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
+                  " [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]\n"
+                  "             [-q queue_bytes] [-p baseport] [-e messages] [-m] N t\n");
+  fprintf(stderr, "       acUDP [-W bits_per_s] [-L delay_ms] [-S host_ms[/row_ms]] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
+                  " [-s signings_exp] [-R retention_bytes] -A abandon_ticks [-I igr_entries]\n"
+                  "             [-q queue_bytes] [-e messages] [-m] -o config N t\n"
                   "       acUDP -l\n");
   return (1);
 }

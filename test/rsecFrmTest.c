@@ -162,6 +162,26 @@ gateVrfy(
   return (!memcmp(h, mac, MAC));
 }
 
+/* the messages the egress said had left, and whether each was the one */
+static struct {
+  const unsigned char *msg;
+  unsigned int len;
+  unsigned int n;
+  unsigned int bad;
+} Left;
+
+static void
+leftCb(
+  void *ctx
+ ,const unsigned char *msg
+ ,unsigned long now
+){
+  (void)now;
+  ++Left.n;
+  if (ctx != &Left || memcmp(msg, Left.msg, Left.len))
+    ++Left.bad;
+}
+
 /* the caller's refusal from a tag, after this many answers of yes */
 static unsigned int TagYes;
 static unsigned int TagAsked;
@@ -1302,6 +1322,11 @@ main(
     check(!rsecFrmEgrInit(&x), "Init refuses a datagram no shard fits");
     setEgr(&x, c, 0);
     check(!rsecFrmEgrInit(&x), "Init refuses a table of 0");
+    setEgr(&x, c, 4097);
+    check(!rsecFrmEgrInit(&x) && !x.opaque, "Init refuses a table of 4097");
+    setEgr(&x, c, 4096);
+    check(rsecFrmEgrInit(&x) == 1, "Init takes a table of 4096");
+    rsecFrmEgrFini(&x);
     setEgr(&x, c, 2);
     x.realloc = 0;
     check(!rsecFrmEgrInit(&x), "Init refuses no realloc");
@@ -1709,7 +1734,7 @@ main(
          , "one answer: no room but a train in flight's, the refusal unmarked and the train delivered");
       rsecFrmIgrFini(&y);
       drop(&d);
-      /* a mark takes the room of a train delivered and spent */
+      /* a train delivered whole holds no room: a mark has it */
       setIgr(&y, c, 1);
       TagAsked = 0;
       TagNo = 0;
@@ -1724,7 +1749,7 @@ main(
       rsecFrmIgrPut(&y, u.i[1].b, u.i[1].b + DLEN, u.i[1].l - DLEN);
       rsecFrmIgrPut(&y, u.i[0].b, u.i[0].b + DLEN, u.i[0].l - DLEN);
       check(d.n == 1 && TagAsked == 2 && !y.c.unmarked && y.c.refused == 2 && !y.c.evict
-         , "one answer: a mark in a spent train's room, the next fragment refused unasked (asked %u, unmarked %u)", TagAsked, y.c.unmarked);
+         , "one answer: a mark where a whole train stood, the next fragment refused unasked (asked %u, unmarked %u)", TagAsked, y.c.unmarked);
       rsecFrmIgrFini(&y);
       drop(&d);
       /* and a mark is the first room a train takes, no loss */
@@ -1743,7 +1768,7 @@ main(
          , "one answer: a mark gives its room to a train, no loss, the refusal it held unmarked (%u)", y.c.unmarked);
       rsecFrmIgrFini(&y);
       drop(&d);
-      /* a spent mark is room before a live one: u marked first, then t
+      /* a mark fed whole holds no room: u marked first, then t
        * refused to its end, then v taken on the full table */
       setIgr(&y, c, 2);
       TagAsked = 0;
@@ -1756,7 +1781,7 @@ main(
       rsecFrmIgrPut(&y, v.i[0].b, v.i[0].b + DLEN, v.i[0].l - DLEN);
       rsecFrmIgrPut(&y, u.i[0].b, u.i[0].b + DLEN, u.i[0].l - DLEN);
       check(TagAsked == 3 && !y.c.unmarked && y.c.refused == 6 && !y.c.evict
-         , "one answer: a spent mark the first room, the live one kept (asked %u, unmarked %u)", TagAsked, y.c.unmarked);
+         , "one answer: a mark fed whole gone, the live one kept (asked %u, unmarked %u)", TagAsked, y.c.unmarked);
       rsecFrmIgrFini(&y);
       /* and for a mark: v refused there too */
       setIgr(&y, c, 2);
@@ -1771,7 +1796,7 @@ main(
       rsecFrmIgrPut(&y, u.i[0].b, u.i[0].b + DLEN, u.i[0].l - DLEN);
       rsecFrmIgrPut(&y, v.i[1].b, v.i[1].b + DLEN, v.i[1].l - DLEN);
       check(TagAsked == 3 && !y.c.unmarked && y.c.refused == 8 && y.c.refusedMsg == 3
-         , "one answer: a spent mark a refusal's first room, the live one kept (asked %u, unmarked %u)", TagAsked, y.c.unmarked);
+         , "one answer: a mark fed whole gone, a refusal marked, the live one kept (asked %u, unmarked %u)", TagAsked, y.c.unmarked);
       rsecFrmIgrFini(&y);
       /* a refused train sent again costs one ask a send: its first
        * fragment at an index the mark holds ends it and is asked, the
@@ -2901,7 +2926,7 @@ spentDone:
       for (i = 0; i < 3; ++i)
         drop(&t[i]);
     }
-    /* a refused train on a full table holding no spent train takes the
+    /* a refused train on a full table takes the
      * mark least recently fed: on a table of 2, A (k 3) in flight and
      * R1's mark, R2's refusal takes R1's mark, leaving R1's train
      * unmarked, A goes on, and R1's next fragment is asked anew */
@@ -3085,12 +3110,24 @@ spentDone:
     memset(&w, 0, sizeof (w));
     setEgr(&x, c, 4);
     x.lossPct = 80;
+    memset(&Left, 0, sizeof (Left));
+    x.leftCtx = &Left;
+    x.left = leftCb;
     check(rsecFrmEgrInit(&x) == 1, "again: EgrInit");
     ml = mkMsg(b, c, 0, 1, 22, 0, shard / 2);
+    Left.msg = b;
+    Left.len = 1 + b[0] + c->tagSize;
+    check(!rsecFrmEgrHas(&x, b), "has: none in the table, 0");
     check(rsecFrmEgrPut(&x, b, ml, 0) == 1 && rsecFrmEgrPut(&x, b, ml, 0) == 2 && rsecFrmEgrAgain(&x, b)
        , "again: no shard gone, folded (again %u)", x.c.again);
+    i = x.c.again;
+    check(rsecFrmEgrHas(&x, b) && x.c.again == i, "has: no shard gone, 1 and nothing counted");
     now = 0;
     check(drainOne(&x, &now, &w), "again: one datagram");
+    check(rsecFrmEgrHas(&x, b) && !Left.n, "has: a shard gone, 1, and not told it left (%u)", Left.n);
+    ++b[1];
+    check(!rsecFrmEgrHas(&x, b), "has: the same tag to another address, 0");
+    --b[1];
     check(!rsecFrmEgrAgain(&x, b) && rsecFrmEgrPut(&x, b, ml, now) == 1 && x.c.anew == 1
        , "again: a shard gone, not folded but taken as the copy again (anew %u)", x.c.anew);
     check(rsecFrmEgrAgain(&x, b) && rsecFrmEgrPut(&x, b, ml, now) == 2, "again: taken again already, folded");
@@ -3098,6 +3135,8 @@ spentDone:
       ;
     check(w.n == 2 * t.n && x.c.msg == 2, "again: the copy's %u fragments, then all again, %u sent (msg %u)", t.n, w.n,
           x.c.msg);
+    check(Left.n == 2 && !Left.bad && !rsecFrmEgrHas(&x, b)
+       , "left: told once for each Put taken, %u, its address and tag (%u not), and no longer had", Left.n, Left.bad);
     for (i = 0; w.n == 2 * t.n && i < t.n; ++i)
       check(w.i[i].b[DLEN + c->tagSize + 2] == i && w.i[t.n + i].b[DLEN + c->tagSize + 2] == i
          , "again: each send its indices in order, the second from 0");

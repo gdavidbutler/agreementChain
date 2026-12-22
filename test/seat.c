@@ -39,12 +39,12 @@
  * and append it to a queue in this process's memory, waking the seat's
  * thread by a byte on a pipe; the seat's thread drains the queue into
  * acInput between its passes.  So what arrives while the seat is inside
- * a long library call waits in the queue, as acSize models it, not in a
+ * a long library call waits in the queue, not in a
  * socket's receive buffer, whose size is each host's own: a run then
  * shows which side let a datagram go, the kernel (its UDP counters) or
  * the queue, which counts what it drops when full.  The queue's size is
- * the deal's, from the most the other seats can send while one call
- * holds this seat, as acSize prints it.
+ * the deal's, from the most the other seats can send while a run
+ * of calls holds this seat, as acSize prints it.
  *
  * The seat mints its signing identity and sends the public key alone up
  * its link; every secret it holds came down the link, so none is on a
@@ -54,15 +54,15 @@
  * or a 2-byte length, and every address is its text, which the seat
  * resolves where it runs, never a system's own structure:
  *
- *   up    the mark, "acD7", changed with any change to what the link
+ *   up    the mark, "acD8", changed with any change to what the link
  *         carries, so a seat and a dealer of different builds each name
  *         the other's
- *   down  the deal, eighteen words: n, t, bwLimit, lossPct, delayMs,
+ *   down  the deal, nineteen words: n, t, bwLimit, lossPct, delayMs,
  *         hostMs, burstMs, dgramMax, abandon, mlsS, igrTable, the
  *         retention's low word and high word, the messages, each
  *         message's bytes, 0xffffffff for the longest the seats admit
  *         or 0 for short texts, the period of the
- *         counters in ms, the queue's bytes, the mark; then this
+ *         counters in ms, the queue's bytes, rowHostMs, the mark; then this
  *         seat's number, a byte, and what it binds, a 2-byte length and
  *         the list's text
  *   up    a 0 byte, this process's id, the widths of its sign hash and
@@ -146,8 +146,8 @@ static const struct acHash Kdf = {
 /* a call this long is said on the standard error under -v */
 #define LONG_MS 200
 
-#define LINK_MARK 0x61634437UL
-#define DEAL_WORDS 18
+#define LINK_MARK 0x61634438UL
+#define DEAL_WORDS 19
 #define LIST_MAX   65535
 /* a seat's entry on the link: [id][secret][key][list length], the list
  * after */
@@ -741,7 +741,7 @@ main(
     fprintf(stderr, "a seat: its link ended before its deal\n");
     goto done;
   }
-  if (GET32(deal + 68) != LINK_MARK) {
+  if (GET32(deal + 72) != LINK_MARK) {
     fprintf(stderr, "a seat: its deal is not this build's: the dealer and its seats run one build\n");
     rc = KEY_BUILD;
     goto done;
@@ -774,6 +774,7 @@ main(
   s.msgLen = GET32(deal + 56);
   lookMs = GET32(deal + 60);
   qBytes = GET32(deal + 64);
+  par.rowHostMs = GET32(deal + 68);
   par.self = id;
   s.self = id;
   s.n = par.n;

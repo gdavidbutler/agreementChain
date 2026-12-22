@@ -88,6 +88,194 @@ rsecFrmMax(
 }
 
 /*
+ * Both tables are found by a tree, an AVL tree (Adelson-Velsky and
+ * Landis), balanced and iterative, after memDta's avl: what a find, an
+ * entry in and an entry out cost is logarithmic in what is held
+ * whatever the keys.  A node is the first member of the entry it orders,
+ * so a tree allocates nothing.
+ */
+struct node {
+  struct node *kid[2];     /* the lesser keys and the greater */
+  struct node *up;
+  signed char bal;         /* the greater side's height less the lesser's */
+};
+
+/* p's kid on side s takes its place, p its kid on the other */
+static void
+nodeTurn(
+  struct node **root
+ ,struct node *p
+ ,int s
+){
+  struct node *n;
+
+  n = p->kid[s];
+  if ((p->kid[s] = n->kid[!s]))
+    p->kid[s]->up = p;
+  n->kid[!s] = p;
+  if (!(n->up = p->up))
+    *root = n;
+  else
+    n->up->kid[n->up->kid[1] == p] = n;
+  p->up = n;
+}
+
+/* p two taller on side s: balanced, the subtree's root p's up after;
+ * 1 where its height fell by one, 0 where it is unchanged */
+static int
+nodeLean(
+  struct node **root
+ ,struct node *p
+ ,int s
+){
+  struct node *n;
+  struct node *y;
+  int w;
+
+  n = p->kid[s];
+  w = s ? 1 : -1;
+  if (n->bal == -w) {
+    y = n->kid[!s];
+    nodeTurn(root, n, !s);
+    nodeTurn(root, p, s);
+    p->bal = y->bal == w ? -w : 0;
+    n->bal = y->bal == -w ? w : 0;
+    y->bal = 0;
+    return (1);
+  }
+  nodeTurn(root, p, s);
+  if (!n->bal) {
+    p->bal = w;
+    n->bal = -w;
+    return (0);
+  }
+  p->bal = n->bal = 0;
+  return (1);
+}
+
+/* n in, at side s of up, where a find of its key ended */
+static void
+nodeIn(
+  struct node **root
+ ,struct node *n
+ ,struct node *up
+ ,int s
+){
+  int w;
+
+  n->kid[0] = n->kid[1] = 0;
+  n->bal = 0;
+  if (!(n->up = up)) {
+    *root = n;
+    return;
+  }
+  up->kid[s] = n;
+  for (; up; n = up, up = n->up) {
+    s = up->kid[1] == n;
+    w = s ? 1 : -1;
+    if (up->bal == w) {
+      nodeLean(root, up, s);
+      return;
+    }
+    if ((up->bal += w) == 0)
+      return;                           /* the height is unchanged */
+  }
+}
+
+/* n out: with two kids, the next key, which has no lesser kid, is
+ * relinked into its place */
+static void
+nodeOut(
+  struct node **root
+ ,struct node *n
+){
+  struct node *p;                       /* the node a side of which shortened */
+  struct node *q;
+  int s;                                /* that side */
+  int w;
+
+  if (n->kid[0] && n->kid[1]) {
+    for (q = n->kid[1]; q->kid[0]; q = q->kid[0])
+      ;
+    if (q->up == n) {
+      p = q;
+      s = 1;
+    } else {
+      p = q->up;
+      s = 0;
+      if ((p->kid[0] = q->kid[1]))
+        p->kid[0]->up = p;
+      q->kid[1] = n->kid[1];
+      q->kid[1]->up = q;
+    }
+    q->kid[0] = n->kid[0];
+    q->kid[0]->up = q;
+    q->bal = n->bal;
+    if (!(q->up = n->up))
+      *root = q;
+    else
+      q->up->kid[q->up->kid[1] == n] = q;
+  } else {
+    q = n->kid[0] ? n->kid[0] : n->kid[1];
+    p = n->up;
+    if (q)
+      q->up = p;
+    s = 0;
+    if (!p)
+      *root = q;
+    else
+      p->kid[s = p->kid[1] == n] = q;
+  }
+  while (p) {
+    w = s ? 1 : -1;
+    if (!p->bal) {
+      p->bal = -w;
+      return;                           /* the height is unchanged */
+    }
+    if (p->bal == w)
+      p->bal = 0;
+    else {
+      if (!nodeLean(root, p, !s))
+        return;
+      p = p->up;
+    }
+    n = p;
+    if ((p = n->up))
+      s = p->kid[1] == n;
+  }
+}
+
+/* a set of places, a bit each, 32 a word */
+#define WORDS(n)   (((n) + 31) / 32)
+#define IN(w, i)   ((w)[(i) / 32] |= 1U << (i) % 32)
+#define OUT(w, i)  ((w)[(i) / 32] &= ~(1U << (i) % 32))
+
+/* the first place in the set w at i or after, or n, how many places
+ * there are, where none is */
+static unsigned int
+bitFrom(
+  const unsigned int *w
+ ,unsigned int i
+ ,unsigned int n
+){
+  unsigned int v;
+
+  if (i >= n)
+    return (n);
+  v = w[i / 32] >> i % 32;
+  if (!v)
+    for (i = i / 32 * 32 + 32; i < n && !(v = w[i / 32]); i += 32)
+      ;
+  if (!v)
+    return (n);
+  for (; !(v & 0xff); v >>= 8)
+    i += 8;
+  for (; !(v & 1); v >>= 1)
+    ++i;
+  return (i);
+}
+
+/*
  * Egress.  A slot holds a message's k + m shards, each a fragment ready
  * but for the gate, stride bytes apart:
  *   [addrlen][addr][tag][k-1][m][si][pad][shard_len_vlq][shard_data]
@@ -97,24 +285,49 @@ rsecFrmMax(
  * datagram, one fragment each, so what a message waits is the messages
  * ahead of it in the turn, never their bytes.  Each Get and each Put
  * brings an at already past to now.
+ * No call scans the table for a slot.  A message is found by its [addrlen]
+ * [addr][tag] in the tree.  A slot with a shard to go waits in a heap by
+ * its at, the earliest first, and once a Get or a Put finds that at past
+ * it is due: a bit in the set of all that are and in the set of those to
+ * its address, until a Get packs its shard.  So a datagram is packed from
+ * the slots due to one address, and the free slots, the due and the
+ * packed are sets read a word at a time, from the turn or the lowest.
  */
 struct egrEnt {
+  struct node node;     /* ordered by the work's [addrlen][addr][tag] */
   unsigned char *work;  /* 0: a free slot */
   unsigned long delay;  /* microseconds a shard */
   unsigned long putAt;  /* when it was taken */
-  unsigned long at;     /* its next shard no earlier */
   unsigned long againAt; /* when it was taken again, while again */
   unsigned int stride;
   unsigned int km;
   unsigned int sent;    /* shards packed so far */
+  unsigned int adr;     /* its address's set */
   unsigned char again;  /* taken again once a shard had left: its shards
                          * leave once more after its last */
 };
 
+/* the most places an egress takes: its due sets by address are a set
+ * of every place for each place, 2 MB here */
+#define EGR_MAX 4096
+
+struct egrAt {
+  unsigned long at;     /* a slot's next shard no earlier */
+  unsigned int slot;
+};
+
 struct egr {
   struct egrEnt *tab;
+  struct node *root;
+  struct egrAt *later;  /* the heap, nLater of them, behind tab in its block */
+  unsigned int *room;   /* a set: the free slots, */
+  unsigned int *due;    /* those with a shard due, */
+  unsigned int *seen;   /* those in the pack, */
+  unsigned int *adrDue; /* and by address, those due to it */
+  unsigned int *adrCnt; /* by address, its slots taken */
+  unsigned int *adrFree; /* the addresses' sets no slot has, nFree */
   unsigned char *pack;  /* [addrlen][addr][wire], 1 + 255 + dgramMax */
-  unsigned char *seen;  /* a slot already in the pack */
+  unsigned long heldAt; /* the last Get's or Put's now, every due slot's at */
   unsigned long lastSent;
   unsigned long lastPackD;  /* the delays packed into the last datagram Sent */
   unsigned long packAt;     /* the last Get of the datagram in hand */
@@ -123,35 +336,127 @@ struct egr {
   unsigned int turn;        /* the slot whose turn is next */
   unsigned int packLen;     /* the datagram in hand, 0 none */
   unsigned int packFrg;     /* and its fragments */
+  unsigned int nLater;
+  unsigned int nDue;
+  unsigned int nFree;
   unsigned char hasSent;
   unsigned char refused;    /* the last Put was refused for room */
 };
+
+/* the slot of b's [addrlen][addr][tag], or 0: then where it would go, its
+ * up and side, and the slots before and after it in the tree's order */
+static struct egrEnt *
+egrFind(
+  const struct rsecFrmEgr *x
+ ,const unsigned char *b
+ ,struct node **up
+ ,struct node **near
+ ,int *side
+){
+  const struct egr *e;
+  struct node *n;
+  unsigned int prefix;
+  int c;
+
+  e = x->opaque;
+  prefix = 1 + b[0] + x->tagSize;
+  near[0] = near[1] = *up = 0;
+  *side = 0;
+  for (n = e->root; n; n = n->kid[*side]) {
+    /* the address's length first, so a key is compared within its own
+     * bytes */
+    if (!(c = b[0] - ((const struct egrEnt *)n)->work[0])
+     && !(c = memcmp(b, ((const struct egrEnt *)n)->work, prefix)))
+      return ((struct egrEnt *)n);
+    *up = n;
+    *side = c > 0;
+    near[c < 0] = n;
+  }
+  return (0);
+}
+
+/* a slot's next shard, at: into the heap */
+static void
+egrLater(
+  struct egr *e
+ ,unsigned long at
+ ,unsigned int slot
+){
+  unsigned int i;
+
+  for (i = e->nLater++; i && AFTER(e->later[(i - 1) / 2].at, at); i = (i - 1) / 2)
+    e->later[i] = e->later[(i - 1) / 2];
+  e->later[i].at = at;
+  e->later[i].slot = slot;
+}
+
+/* the slots whose at has come: due, and held at now */
+static void
+egrHold(
+  const struct rsecFrmEgr *x
+ ,unsigned long now
+){
+  struct egr *e;
+  struct egrAt l;
+  unsigned int i;
+  unsigned int j;
+
+  e = x->opaque;
+  e->heldAt = now;
+  while (e->nLater && !AFTER(e->later[0].at, now)) {
+    i = e->later[0].slot;
+    IN(e->due, i);
+    IN(e->adrDue + e->tab[i].adr * WORDS(x->tableSize), i);
+    ++e->nDue;
+    l = e->later[--e->nLater];
+    for (i = 0; (j = 2 * i + 1) < e->nLater; i = j) {
+      if (j + 1 < e->nLater && AFTER(e->later[j].at, e->later[j + 1].at))
+        ++j;
+      if (!AFTER(l.at, e->later[j].at))
+        break;
+      e->later[i] = e->later[j];
+    }
+    e->later[i] = l;
+  }
+}
 
 int
 rsecFrmEgrInit(
   struct rsecFrmEgr *x
 ){
   struct egr *e;
+  unsigned long w;
   unsigned int i;
 
-  if (!x->realloc || !x->free || !x->tableSize || (!x->parity && x->lossPct >= 100)
-   || (x->dtgHashSize && !x->dtgHashSign))
+  if (!x->realloc || !x->free || !x->tableSize || x->tableSize > EGR_MAX
+   || (!x->parity && x->lossPct >= 100) || (x->dtgHashSize && !x->dtgHashSign))
     return (0);
   if (!(e = x->realloc(0, sizeof (*e))))
     return (0);
   memset(e, 0, sizeof (*e));
   if (!(e->maxShard = rsecFrmShard(x->dgramMax, x->tagSize, x->dtgHashSize))
-   || !(e->tab = x->realloc(0, x->tableSize * sizeof (*e->tab)))
+   || !(e->tab = x->realloc(0, x->tableSize * (sizeof (*e->tab) + sizeof (*e->later))))
    || !(e->pack = x->realloc(0, 1 + 255 + x->dgramMax))
-   || !(e->seen = x->realloc(0, x->tableSize))) {
-    x->free(e->seen);
+   || !(e->room = x->realloc(0, ((3UL + x->tableSize) * WORDS(x->tableSize) + 2UL * x->tableSize) * sizeof (*e->room)))) {
     x->free(e->pack);
     x->free(e->tab);
     x->free(e);
     return (0);
   }
-  for (i = 0; i < x->tableSize; ++i)
+  e->later = (struct egrAt *)(e->tab + x->tableSize);
+  w = WORDS(x->tableSize);
+  e->due = e->room + w;
+  e->seen = e->due + w;
+  e->adrDue = e->seen + w;
+  e->adrCnt = e->adrDue + x->tableSize * w;
+  e->adrFree = e->adrCnt + x->tableSize;
+  memset(e->room, 0, ((3 + x->tableSize) * w + x->tableSize) * sizeof (*e->room));
+  for (i = 0; i < x->tableSize; ++i) {
     e->tab[i].work = 0;
+    IN(e->room, i);
+    e->adrFree[i] = i;
+  }
+  e->nFree = x->tableSize;
   x->opaque = e;
   return (1);
 }
@@ -167,7 +472,7 @@ rsecFrmEgrFini(
     return;
   for (i = 0; i < x->tableSize; ++i)
     x->free(e->tab[i].work);
-  x->free(e->seen);
+  x->free(e->room);
   x->free(e->pack);
   x->free(e->tab);
   x->free(e);
@@ -179,25 +484,18 @@ rsecFrmEgrAgain(
   struct rsecFrmEgr *x
  ,const unsigned char *b
 ){
-  struct egr *e;
-  unsigned int prefix;
-  unsigned int i;
+  struct egrEnt *s;
+  struct node *up;
+  struct node *near[2];
+  int side;
 
-  e = x->opaque;
-  prefix = 1 + b[0] + x->tagSize;
-  /* the address's length first, so an entry is compared within its own
-   * bytes; a copy with a shard already gone, and not yet taken again,
-   * is not this message: what has left may have reached its receiver,
-   * which eats what follows as that train's, so the message is a new
-   * copy, after it */
-  for (i = 0; i < x->tableSize; ++i)
-    if (e->tab[i].work && e->tab[i].work[0] == b[0] && !memcmp(e->tab[i].work, b, prefix)) {
-      if (e->tab[i].sent && !e->tab[i].again)
-        return (0);
-      ++x->c.again;
-      return (1);
-    }
-  return (0);
+  /* a copy with a shard already gone, and not yet taken again, is not
+   * this message: what has left may have reached its receiver, which eats
+   * what follows as that train's, so the message is a new copy, after it */
+  if (!(s = egrFind(x, b, &up, near, &side)) || (s->sent && !s->again))
+    return (0);
+  ++x->c.again;
+  return (1);
 }
 
 int
@@ -211,6 +509,9 @@ rsecFrmEgrPut(
   unsigned char *pp[256];
   unsigned char vlq[2];
   struct egr *e;
+  struct egrEnt *s;
+  struct node *up;
+  struct node *near[2];
   unsigned char *work;
   unsigned long delay;
   unsigned int prefix;
@@ -225,12 +526,11 @@ rsecFrmEgrPut(
   unsigned int stride;
   unsigned int i;
   unsigned int m;
+  int side;
 
   e = x->opaque;
   /* as Get does: a shard due is held at now */
-  for (i = 0; i < x->tableSize; ++i)
-    if (e->tab[i].work && e->tab[i].sent < e->tab[i].km && !AFTER(e->tab[i].at, now))
-      e->tab[i].at = now;
+  egrHold(x, now);
   if (l < 1)
     return (-1);
   prefix = 1 + b[0] + x->tagSize;
@@ -252,22 +552,22 @@ rsecFrmEgrPut(
     return (-1);
   km = k + m;
   /* the same address and tag still in the table, no shard of it gone:
-   * that message, still to go */
-  if (rsecFrmEgrAgain(x, b))
-    return (2);
-  /* or with a shard gone: the copy again, its shards once more after
-   * its last, in its place in the table, so no two trains under the
-   * tag interleave and the receiver meets a repeat (the tag's bytes are
-   * one message's: the copy is the message) */
-  for (slot = 0; slot < x->tableSize; ++slot)
-    if (e->tab[slot].work && e->tab[slot].work[0] == b[0] && !memcmp(e->tab[slot].work, b, prefix)) {
-      e->tab[slot].again = 1;
-      e->tab[slot].againAt = now;
-      e->refused = 0;
-      ++x->c.anew;
-      return (1);
+   * that message, still to go; or with a shard gone: the copy again, its
+   * shards once more after its last, in its place in the table, so no two
+   * trains under the tag interleave and the receiver meets a repeat (the
+   * tag's bytes are one message's: the copy is the message) */
+  if ((s = egrFind(x, b, &up, near, &side))) {
+    if (!s->sent || s->again) {
+      ++x->c.again;
+      return (2);
     }
-  for (slot = 0; slot < x->tableSize && e->tab[slot].work; ++slot);
+    s->again = 1;
+    s->againAt = now;
+    e->refused = 0;
+    ++x->c.anew;
+    return (1);
+  }
+  slot = bitFrom(e->room, 0, x->tableSize);
   if (slot == x->tableSize) {
     if (!e->refused) {
       e->refused = 1;
@@ -305,12 +605,12 @@ rsecFrmEgrPut(
   work[prefix + 3] = pad;
   memcpy(work + prefix + 4, vlq, vlqLen);
   for (i = 0; i < km; ++i) {
-    unsigned char *s;
+    unsigned char *f;
 
-    s = work + (unsigned long)i * stride;
+    f = work + (unsigned long)i * stride;
     if (i)
-      memcpy(s, work, gap);
-    s[prefix + 2] = i;
+      memcpy(f, work, gap);
+    f[prefix + 2] = i;
     if (i < k) {
       unsigned int off;
       unsigned int len;
@@ -319,26 +619,49 @@ rsecFrmEgrPut(
       if ((len = payLen - off) > sz)
         len = sz;
       if (len)
-        memcpy(s + gap, b + prefix + 4 + off, len);
+        memcpy(f + gap, b + prefix + 4 + off, len);
       if (len < sz)
-        memset(s + gap + len, 0, sz - len);
-      dp[i] = s + gap;
+        memset(f + gap + len, 0, sz - len);
+      dp[i] = f + gap;
     } else
-      pp[i - k] = s + gap;
+      pp[i - k] = f + gap;
   }
   if (m && sz && rsecEncode(dp, pp, sz, k, m)) {
     x->free(work);
     return (-1);
   }
-  e->tab[slot].work = work;
-  e->tab[slot].delay = delay;
-  e->tab[slot].stride = stride;
-  e->tab[slot].km = km;
-  e->tab[slot].sent = 0;
-  e->tab[slot].putAt = now;
-  e->tab[slot].at = now + delay;
-  e->tab[slot].again = 0;
+  s = e->tab + slot;
+  OUT(e->room, slot);
+  /* the slots to one address lie together in the tree's order, so where
+   * there is one it is beside this */
+  for (i = 0; i < 2; ++i)
+    if (near[i] && ((struct egrEnt *)near[i])->work[0] == b[0]
+     && !memcmp(((struct egrEnt *)near[i])->work, b, 1 + b[0]))
+      break;
+  s->adr = i < 2 ? ((struct egrEnt *)near[i])->adr : e->adrFree[--e->nFree];
+  ++e->adrCnt[s->adr];
+  s->work = work;
+  nodeIn(&e->root, &s->node, up, side);
+  s->delay = delay;
+  s->stride = stride;
+  s->km = km;
+  s->sent = 0;
+  s->putAt = now;
+  s->again = 0;
+  egrLater(e, now + delay, slot);
   return (1);
+}
+
+int
+rsecFrmEgrHas(
+  const struct rsecFrmEgr *x
+ ,const unsigned char *b
+){
+  struct node *up;
+  struct node *near[2];
+  int side;
+
+  return (egrFind(x, b, &up, near, &side) != 0);
 }
 
 int
@@ -348,8 +671,6 @@ rsecFrmEgrDue(
 ){
   struct egr *e;
   unsigned long t;
-  unsigned int i;
-  int any;
 
   e = x->opaque;
   if (e->packLen) {
@@ -357,13 +678,11 @@ rsecFrmEgrDue(
     return (1);
   }
   /* the earliest a slot's next shard may leave */
-  for (t = 0, any = 0, i = 0; i < x->tableSize; ++i)
-    if (e->tab[i].work && e->tab[i].sent < e->tab[i].km) {
-      if (!any || AFTER(t, e->tab[i].at))
-        t = e->tab[i].at;
-      any = 1;
-    }
-  if (!any)
+  if (e->nDue)
+    t = e->heldAt;
+  else if (e->nLater)
+    t = e->later[0].at;
+  else
     return (0);
   if (e->hasSent && AFTER(e->lastSent + e->lastPackD, t))
     t = e->lastSent + e->lastPackD;
@@ -387,18 +706,20 @@ rsecFrmEgrGet(
  ,const unsigned char **dgram
 ){
   struct egr *e;
+  struct egrEnt *s;
+  unsigned int *mine;
   unsigned long due;
   unsigned int wp;
   unsigned int pos;
+  unsigned int first;
   unsigned int ei;
-  unsigned int n;
+  unsigned int fl;
+  int round;
 
   e = x->opaque;
   /* a shard due stays due at now however long it waits for its turn,
    * so no time here is further back than the last call */
-  for (ei = 0; ei < x->tableSize; ++ei)
-    if (e->tab[ei].work && e->tab[ei].sent < e->tab[ei].km && !AFTER(e->tab[ei].at, now))
-      e->tab[ei].at = now;
+  egrHold(x, now);
   if (e->packLen) {
     e->packAt = now;
     goto held;
@@ -408,43 +729,46 @@ rsecFrmEgrGet(
   if (!rsecFrmEgrDue(x, &due) || AFTER(due, now))
     return (0);
   /* a slot due at now: Due's earliest is one */
-  for (ei = e->turn, n = 0; n < x->tableSize; ++n, ei = ei + 1 < x->tableSize ? ei + 1 : 0)
-    if (e->tab[ei].work && e->tab[ei].sent < e->tab[ei].km
-     && !AFTER(e->tab[ei].at, now))
-      break;
-  TESTASSERT(n < x->tableSize);
+  if ((ei = bitFrom(e->due, e->turn, x->tableSize)) == x->tableSize)
+    ei = bitFrom(e->due, 0, x->tableSize);
+  TESTASSERT(ei < x->tableSize);
+  first = ei;
+  s = e->tab + ei;
+  mine = e->adrDue + s->adr * WORDS(x->tableSize);
+  wp = 1 + s->work[0];
+  pos = wp;
+  memcpy(e->pack, s->work, wp);
+  memset(e->seen, 0, WORDS(x->tableSize) * sizeof (*e->seen));
+  e->packD = 0;
+  e->packFrg = 0;
   e->turn = ei + 1 < x->tableSize ? ei + 1 : 0;
-  wp = 1 + e->tab[ei].work[0];
-  memcpy(e->pack, e->tab[ei].work, wp);
-  memset(e->seen, 0, x->tableSize);
-  memcpy(e->pack + wp, e->tab[ei].work + (unsigned long)e->tab[ei].sent * e->tab[ei].stride + wp, e->tab[ei].stride - wp);
-  pos = e->tab[ei].stride;
-  e->seen[ei] = 1;
-  e->packD = e->tab[ei].delay;
-  e->packFrg = 1;
-  ++e->tab[ei].sent;
-  e->tab[ei].at = now + e->tab[ei].delay;
-  for (ei = e->turn, n = 1; n < x->tableSize; ++n, ei = ei + 1 < x->tableSize ? ei + 1 : 0) {
-    unsigned int wj;
-    unsigned int fl;
-
-    if (!e->tab[ei].work || e->tab[ei].sent >= e->tab[ei].km
-     || AFTER(e->tab[ei].at, now))
-      continue;
-    wj = 1 + e->tab[ei].work[0];
-    fl = e->tab[ei].stride - wj;
-    if (wj == wp
-     && !memcmp(e->tab[ei].work, e->pack, wp)
-     && pos + fl + x->dtgHashSize <= wp + x->dgramMax) {
+  /* the first's shard, then, once round from it, those that fit of
+   * the others due to its address, while the least fragment would: a tag,
+   * its four bytes and a length of one */
+  for (round = 0;;) {
+    fl = s->stride - wp;
+    if (!e->packFrg || pos + fl + x->dtgHashSize <= wp + x->dgramMax) {
       ++e->packFrg;
-      memcpy(e->pack + pos, e->tab[ei].work + (unsigned long)e->tab[ei].sent * e->tab[ei].stride + wj, fl);
+      memcpy(e->pack + pos, s->work + (unsigned long)s->sent * s->stride + wp, fl);
       pos += fl;
-      e->seen[ei] = 1;
-      if ((e->packD += e->tab[ei].delay) > QUARTER)
+      IN(e->seen, ei);
+      OUT(e->due, ei);
+      OUT(mine, ei);
+      --e->nDue;
+      if ((e->packD += s->delay) > QUARTER)
         e->packD = QUARTER;
-      ++e->tab[ei].sent;
-      e->tab[ei].at = now + e->tab[ei].delay;
+      if (++s->sent < s->km)
+        egrLater(e, now + s->delay, ei);
     }
+    if (pos + x->tagSize + 5 + x->dtgHashSize > wp + x->dgramMax)
+      break;
+    if ((ei = bitFrom(mine, ei + 1, x->tableSize)) == x->tableSize && !round) {
+      round = 1;
+      ei = bitFrom(mine, 0, x->tableSize);
+    }
+    if (ei == x->tableSize || (round && ei > first))
+      break;
+    s = e->tab + ei;
   }
   if (x->dtgHashSize)
     x->dtgHashSign(x->dtgHashCtx, e->pack, e->pack + pos, e->pack + wp, pos - wp);
@@ -468,21 +792,27 @@ rsecFrmEgrSent(
   if (!e->packLen)
     return;
   x->c.frg += e->packFrg;
-  for (i = 0; i < x->tableSize; ++i)
-    if (e->seen[i] && e->tab[i].work && e->tab[i].sent >= e->tab[i].km) {
+  for (i = 0; (i = bitFrom(e->seen, i, x->tableSize)) < x->tableSize; ++i)
+    if (e->tab[i].sent >= e->tab[i].km) {
       ++x->c.msg;
       if (now - e->tab[i].putAt > x->c.wait)
         x->c.wait = now - e->tab[i].putAt;
+      if (x->left)
+        x->left(x->leftCtx, e->tab[i].work, now);
       /* taken again while it left: from its first shard, a delay on */
       if (e->tab[i].again) {
         e->tab[i].again = 0;
         e->tab[i].sent = 0;
         e->tab[i].putAt = e->tab[i].againAt;
-        e->tab[i].at = now + e->tab[i].delay;
+        egrLater(e, now + e->tab[i].delay, i);
         continue;
       }
+      nodeOut(&e->root, &e->tab[i].node);
       x->free(e->tab[i].work);
       e->tab[i].work = 0;
+      IN(e->room, i);
+      if (!--e->adrCnt[e->tab[i].adr])
+        e->adrFree[e->nFree++] = e->tab[i].adr;
     }
   e->lastSent = now;
   e->lastPackD = e->packD;
@@ -493,9 +823,17 @@ rsecFrmEgrSent(
 /*
  * Ingress.  A reassembly: blob is the message being assembled, data
  * shards in place behind its [addrlen][addr][tag][lost] prefix, and 0
- * once it is delivered; the parity shards and the tag ride in mem.
+ * once it is delivered; the parity shards and the tag ride in mem.  It
+ * stands in one line, the trains in flight or those delivered short a
+ * fragment, each by its sender where the tag names it, or the refused,
+ * each line in the order its trains were last fed, so a full table
+ * finds the one it evicts at a line's head.
  */
 struct igrEnt {
+  struct node node;        /* ordered by the tag */
+  struct igrLine *line;
+  struct igrEnt *prev;     /* fed before it, */
+  struct igrEnt *next;     /* and after */
   unsigned char *blob;
   unsigned char *parity;   /* m x shardSize, in mem */
   unsigned char *tag;      /* tagSize, in mem after the parity */
@@ -504,7 +842,6 @@ struct igrEnt {
   unsigned int shardSize;
   unsigned int padding;
   unsigned int received;
-  unsigned int age;
   unsigned int prefix;     /* 1 + addrlen + tagSize + 1 */
   unsigned char mark;      /* a train refused from its tag: no blob, no parity,
                             * the tag alone in mem, charged to no sender */
@@ -512,20 +849,50 @@ struct igrEnt {
   unsigned char mem[1];
 };
 
+struct igrLine {
+  struct igrEnt *head;     /* the least recently fed */
+  struct igrEnt *tail;
+};
+
+/* out of its line, and to the tail of one */
+#define LINE_OUT(e) do { \
+    if ((e)->prev) \
+      (e)->prev->next = (e)->next; \
+    else \
+      (e)->line->head = (e)->next; \
+    if ((e)->next) \
+      (e)->next->prev = (e)->prev; \
+    else \
+      (e)->line->tail = (e)->prev; \
+  } while (0)
+#define LINE_IN(e, l) do { \
+    (e)->line = (l); \
+    (e)->next = 0; \
+    if (((e)->prev = (e)->line->tail)) \
+      (e)->prev->next = (e); \
+    else \
+      (e)->line->head = (e); \
+    (e)->line->tail = (e); \
+  } while (0)
+/* the sender's lines of a train under tag, or the one there is */
+#define OWNER(x, tag) ((x)->tagOwner ? (tag)[(x)->tagOwner - 1] : 0)
+
 struct igrDlv {
   unsigned char *b;
   unsigned int l;
 };
 
 struct igr {
-  struct igrEnt **tab;     /* sorted by tag, used of them */
+  struct node *root;       /* the entries, used of them */
   struct igrDlv *dlv;      /* what the last Put left, two a fragment at most */
   unsigned int used;
   unsigned int maxShard;   /* a fragment's geometry is egress's for its length */
-  unsigned int age;        /* fragments parsed, halved with every entry's */
-  unsigned int held[256];  /* tagOwner: the entries by sender */
+  unsigned int held[256];  /* the entries by sender, the refused aside */
   unsigned int dlvCnt;
   unsigned int dlvNext;
+  struct igrLine flight[256];  /* by sender, the trains in flight, */
+  struct igrLine done[256];    /* those delivered, a fragment still to come, */
+  struct igrLine refused;      /* and those refused, any sender's */
 };
 
 int
@@ -544,10 +911,7 @@ rsecFrmIgrInit(
   /* a minimal fragment: [tag][k-1][m][si][pad][1-byte VLQ] */
   maxFrg = x->dgramMax / (x->tagSize + 5) + 1;
   if (!(g->maxShard = rsecFrmShard(x->dgramMax, x->tagSize, x->dtgHashSize))
-   || !(g->tab = x->realloc(0, x->tableSize * sizeof (*g->tab)))
    || !(g->dlv = x->realloc(0, 2 * maxFrg * sizeof (*g->dlv)))) {
-    x->free(g->dlv);
-    x->free(g->tab);
     x->free(g);
     return (0);
   }
@@ -560,18 +924,21 @@ rsecFrmIgrFini(
   struct rsecFrmIgr *x
 ){
   struct igr *g;
+  struct igrEnt *ent;
+  struct igrEnt *next;
   unsigned int i;
 
   if (!(g = x->opaque))
     return;
   for (i = g->dlvNext; i < g->dlvCnt; ++i)
     x->free(g->dlv[i].b);
-  for (i = 0; i < g->used; ++i) {
-    x->free(g->tab[i]->blob);
-    x->free(g->tab[i]);
-  }
+  for (i = 0; i < 2 * 256 + 1; ++i)
+    for (ent = i < 256 ? g->flight[i].head : i < 2 * 256 ? g->done[i - 256].head : g->refused.head; ent; ent = next) {
+      next = ent->next;
+      x->free(ent->blob);
+      x->free(ent);
+    }
   x->free(g->dlv);
-  x->free(g->tab);
   x->free(g);
   x->opaque = 0;
 }
@@ -585,13 +952,15 @@ rsecFrmIgrPut(
 ){
   struct igr *g;
   struct igrEnt *ent;
+  struct igrEnt *hit;      /* the entry under the fragment's tag, or 0 */
+  struct node *up;         /* where a new entry under it would go, */
   unsigned int tagSize;
   unsigned int wp;
   unsigned int pos;
-  unsigned int slot;
   unsigned int i;
-  unsigned int lru;
   unsigned int back;
+  int side;                /* on this side of up */
+  int moved;               /* an entry went since the find: find it again */
   int full;
 
   g = x->opaque;
@@ -625,7 +994,6 @@ rsecFrmIgrPut(
     unsigned int fragEnd;
     unsigned int vo;
     unsigned int dataPresent;
-    int found;
 
     /* the gate's key is the first fragment's sender: a fragment claiming
      * another is a holder of that key speaking for someone else */
@@ -671,81 +1039,70 @@ rsecFrmIgrPut(
         continue;
       }
     }
-    /* halved with every entry's before it can wrap */
-    if (++g->age >= ~0U / 2) {
-      for (i = 0; i < g->used; ++i)
-        g->tab[i]->age >>= 1;
-      g->age >>= 1;
-    }
+    moved = 0;
+seek:
     {
-      unsigned int lo;
-      unsigned int hi;
+      struct node *nd;
+      int c;
 
-      lo = 0;
-      hi = g->used;
-      found = 0;
-      while (lo < hi) {
-        unsigned int mid;
-        int c;
-
-        mid = lo + (hi - lo) / 2;
-        if ((c = memcmp(buf + pos, g->tab[mid]->tag, tagSize)) < 0)
-          hi = mid;
-        else if (c > 0)
-          lo = mid + 1;
-        else {
-          found = 1;
-          lo = mid;
+      for (hit = 0, up = 0, side = 0, nd = g->root; nd; nd = nd->kid[side]) {
+        if (!(c = memcmp(buf + pos, ((struct igrEnt *)nd)->tag, tagSize))) {
+          hit = (struct igrEnt *)nd;
           break;
         }
+        up = nd;
+        side = c > 0;
       }
-      slot = lo;
     }
+    if (moved)
+      goto sought;
 
     /* a mismatch evicts: padding counts, since it sets the delivered
      * length, and two same-tag payloads fewer than k bytes apart agree
      * on k and shard size.  m is the tag's and k's, checked above, so
      * under one tag a k agreed is an m agreed */
-    TESTASSERT(!found || g->tab[slot]->k != k || g->tab[slot]->m == m);
-    if (found
-     && (g->tab[slot]->k != k
-      || g->tab[slot]->shardSize != sz || g->tab[slot]->padding != padding)) {
-      i = slot;
-      found = 0;
+    TESTASSERT(!hit || hit->k != k || hit->m == m);
+    if (hit && (hit->k != k || hit->shardSize != sz || hit->padding != padding)) {
+      ent = hit;
+      hit = 0;
       full = 0;
       back = 0;
       goto evict;
     }
 mismatched:
 
-    /* a train delivered or refused whose k + m fragments have come, or
-     * that holds this fragment's index already: the fragment can only
-     * be a new send's, since a send carries each index once, so a new
-     * train, asked again and delivered again.  At m = 0 a train of one
-     * fragment leaves only a spent entry, or, refused, no mark, and so
-     * every send of it was always asked and delivered */
-    if (found && !g->tab[slot]->blob
-     && (g->tab[slot]->received >= g->tab[slot]->k + g->tab[slot]->m || g->tab[slot]->present[si])) {
-      if (g->tab[slot]->received < g->tab[slot]->k + g->tab[slot]->m)
-        ++x->c.repeat;
-      if (x->tagOwner && !g->tab[slot]->mark)
-        --g->held[g->tab[slot]->tag[x->tagOwner - 1]];
-      x->free(g->tab[slot]);
-      if (slot < --g->used)
-        memmove(g->tab + slot, g->tab + slot + 1, (g->used - slot) * sizeof (*g->tab));
-      found = 0;
+    /* a train delivered or refused that holds this fragment's index
+     * already: the fragment can only be a new send's, since a send
+     * carries each index once, so a new train, asked again and delivered
+     * again.  One whose k + m fragments have all come left no entry, so
+     * every send after it is asked and delivered, as is every send of a
+     * train of one fragment */
+    TESTASSERT(!hit || hit->received < hit->k + hit->m);
+    if (hit && !hit->blob && hit->present[si]) {
+      ++x->c.repeat;
+      if (!hit->mark)
+        --g->held[OWNER(x, hit->tag)];
+      LINE_OUT(hit);
+      nodeOut(&g->root, &hit->node);
+      --g->used;
+      moved = 1;
+      x->free(hit);
+      hit = 0;
     }
 
     /* a train refused: the rest of it is refused unasked, whatever the
      * caller would say now */
-    if (found && g->tab[slot]->mark) {
-      ent = g->tab[slot];
+    if (hit && hit->mark) {
+      ent = hit;
       ++x->c.refused;
       ent->present[si] = 1;
       ++ent->received;
-      ent->age = g->age;
+      LINE_OUT(ent);
+      LINE_IN(ent, &g->refused);
       pos = fragEnd;
-      continue;
+      if (ent->received < ent->k + ent->m)
+        continue;
+      goto whole;
     }
 
     /* no train under this tag: the caller may know already that its
@@ -753,14 +1110,13 @@ mismatched:
      * one in flight, and a decode.  It is asked once a train: a train
      * begun is carried to its end, one delivered eats its stragglers,
      * and one refused is marked, so its other fragments are refused
-     * unasked in whatever order they come, until a repeat ends it
-     * (above).  A mark takes the room of an entry whose train's
-     * fragments have all come, which holds nothing, else of the mark
-     * least recently fed, whose train is then unmarked, and is charged
-     * to no sender: the refusal gives up no train that can still use
-     * its entry.  With no such room it is not kept, and the
+     * unasked in whatever order they come, until the last of them or a
+     * repeat ends it (above).  On a full table a mark takes the room of
+     * the mark least recently fed, whose train is then unmarked, and is
+     * charged to no sender: the refusal gives up no train that can still
+     * use its entry.  With no such room it is not kept, and the
      * train's next fragment is asked again, a new train if taken */
-    if (!found && x->tagOk && !x->tagOk(x->tagOkCtx, buf + pos, si)) {
+    if (!hit && x->tagOk && !x->tagOk(x->tagOkCtx, buf + pos, si)) {
       ++x->c.refused;
       ++x->c.refusedMsg;
       if (k + m < 2) {
@@ -769,69 +1125,40 @@ mismatched:
       }
       if (g->used < x->tableSize)
         goto mark;
-      for (lru = g->used, i = 0; i < g->used; ++i)
-        if (!g->tab[i]->blob && g->tab[i]->received >= g->tab[i]->k + g->tab[i]->m
-         && (lru == g->used || g->tab[i]->age < g->tab[lru]->age))
-          lru = i;
-      if (lru == g->used)
-        for (i = 0; i < g->used; ++i)
-          if (g->tab[i]->mark && (lru == g->used || g->tab[i]->age < g->tab[lru]->age))
-            lru = i;
-      if (lru == g->used) {
+      if (!(ent = g->refused.head)) {
         ++x->c.unmarked;
         pos = fragEnd;
         continue;
       }
-      if ((i = lru) < slot)
-        --slot;
       full = 0;
       back = 2;
       goto evict;
     }
 
-    /* a new tag on a full table evicts an entry whose train's fragments
-     * have all come first, which holds nothing, then a mark, which costs
-     * a refusal's memory, unmarked, then the least recently fed, of the
+    /* a new tag on a full table evicts a mark first, which costs a
+     * refusal's memory, unmarked, then the least recently fed, of the
      * sender holding the most where the tag names its sender: one
      * delivered first, which costs nothing, then one in flight, a loss */
-    if (!found && g->used >= x->tableSize) {
-      unsigned int own;
+    if (!hit && g->used >= x->tableSize) {
+      if (!(ent = g->refused.head)) {
+        unsigned int own;
 
-      for (lru = g->used, i = 0; i < g->used; ++i)
-        if (!g->tab[i]->blob && g->tab[i]->received >= g->tab[i]->k + g->tab[i]->m
-         && (lru == g->used || g->tab[i]->age < g->tab[lru]->age))
-          lru = i;
-      if (lru == g->used)
-        for (i = 0; i < g->used; ++i)
-          if (g->tab[i]->mark && (lru == g->used || g->tab[i]->age < g->tab[lru]->age))
-            lru = i;
-      if (lru == g->used) {
-        own = 0;
-        if (x->tagOwner) {
-          own = buf[pos + x->tagOwner - 1];
-          for (i = 0; i < 256; ++i)
-            if (g->held[i] > g->held[own])
-              own = i;
-        }
-        for (i = 0; i < g->used; ++i)
-          if ((!x->tagOwner || g->tab[i]->tag[x->tagOwner - 1] == own) && !g->tab[i]->blob
-           && (lru == g->used || g->tab[i]->age < g->tab[lru]->age))
-            lru = i;
-        if (lru == g->used)
-          for (i = 0; i < g->used; ++i)
-            if ((!x->tagOwner || g->tab[i]->tag[x->tagOwner - 1] == own)
-             && (lru == g->used || g->tab[i]->age < g->tab[lru]->age))
-              lru = i;
+        own = OWNER(x, buf + pos);
+        for (i = 0; i < 256; ++i)
+          if (g->held[i] > g->held[own])
+            own = i;
+        if (!(ent = g->done[own].head))
+          ent = g->flight[own].head;
       }
-      if ((i = lru) < slot)
-        --slot;
+      /* the table holds one at the least, and none refused: a sender's */
+      TESTASSERT(ent);
       full = 1;
       back = 1;
       goto evict;
     }
 evicted:
 
-    if (!found) {
+    if (!(ent = hit)) {
       if (!(ent = x->realloc(0, sizeof (*ent) + (unsigned long)m * sz + tagSize)))
         break;
       ent->parity = ent->mem;
@@ -842,7 +1169,6 @@ evicted:
       ent->padding = padding;
       ent->mark = 0;
       ent->received = 0;
-      ent->age = g->age;
       ent->prefix = wp + tagSize + 1;
       memcpy(ent->tag, buf + pos, tagSize);
       memset(ent->present, 0, sizeof (ent->present));
@@ -853,14 +1179,11 @@ evicted:
       memcpy(ent->blob, adr, wp);
       memcpy(ent->blob + wp, buf + pos, tagSize);
       ent->blob[wp + tagSize] = 0;
-      if (slot < g->used)
-        memmove(g->tab + slot + 1, g->tab + slot, (g->used - slot) * sizeof (*g->tab));
-      g->tab[slot] = ent;
-      ++g->used;
-      if (x->tagOwner)
-        ++g->held[ent->tag[x->tagOwner - 1]];
+      ++g->held[OWNER(x, ent->tag)];
+      LINE_IN(ent, g->flight + OWNER(x, ent->tag));
+      goto place;
     }
-    ent = g->tab[slot];
+placed:
 
     /* delivered: a straggler at an index the train has not seen,
      * counted against it (a repeat ended it above) */
@@ -869,7 +1192,9 @@ evicted:
       ent->present[si] = 1;
       ++ent->received;
       pos = fragEnd;
-      continue;
+      if (ent->received < ent->k + ent->m)
+        continue;
+      goto whole;
     }
     if (ent->present[si]) {
       ++x->c.dup;
@@ -882,7 +1207,8 @@ evicted:
       memcpy(ent->parity + (unsigned long)(si - k) * sz, buf + pos + hl, sz);
     ent->present[si] = 1;
     ++ent->received;
-    ent->age = g->age;
+    LINE_OUT(ent);
+    LINE_IN(ent, g->flight + OWNER(x, ent->tag));
     pos = fragEnd;
     if (ent->received < k)
       continue;
@@ -923,12 +1249,22 @@ evicted:
     g->dlv[g->dlvCnt++].l = ent->prefix + k * sz - ent->padding;
     ++x->c.msg;
     ent->blob = 0;
-    continue;
+    if (ent->received < ent->k + ent->m) {
+      LINE_OUT(ent);
+      LINE_IN(ent, g->done + OWNER(x, ent->tag));
+      continue;
+    }
+
+    /* the train, delivered or refused, has all its fragments: its entry
+     * can tell nothing of a fragment to come, so it goes */
+whole:
+    full = 0;
+    back = 3;
+    goto evict;
 
     /* the decode refused, this context's memory: a loss, as an eviction
      * is, noticed and counted */
 drop:
-    i = slot;
     full = 0;
     back = 3;
     goto evict;
@@ -939,7 +1275,7 @@ unparsed:
     ++x->c.shape;
     break;
 
-    /* a refused train's mark at slot, its first fragment's index held */
+    /* a refused train's mark, its first fragment's index held */
 mark:
     if (!(ent = x->realloc(0, sizeof (*ent) + tagSize))) {
       ++x->c.unmarked;
@@ -955,24 +1291,31 @@ mark:
     ent->padding = padding;
     ent->mark = 1;
     ent->received = 1;
-    ent->age = g->age;
     ent->prefix = 0;
     memcpy(ent->tag, buf + pos, tagSize);
     memset(ent->present, 0, sizeof (ent->present));
     ent->present[si] = 1;
-    if (slot < g->used)
-      memmove(g->tab + slot + 1, g->tab + slot, (g->used - slot) * sizeof (*g->tab));
-    g->tab[slot] = ent;
+    LINE_IN(ent, &g->refused);
+    goto place;
+
+    /* a new entry into the tree where the find of its tag ended, found
+     * again where an entry went since */
+place:
+    if (moved)
+      goto seek;
+sought:
+    nodeIn(&g->root, &ent->node, up, side);
     ++g->used;
+    if (!ent->mark)
+      goto placed;
     pos = fragEnd;
     continue;
 
-    /* the entry at i evicted, a loss when not yet delivered, unmarked
-     * when a mark with fragments to come; slot is the new entry's place
-     * once it is gone.  back: 0 the mismatch's, 1 a new tag's, 2 a mark's,
-     * 3 the refused decode's, whose fragment is spent */
+    /* ent evicted, a loss when not yet delivered, unmarked when a mark
+     * with fragments to come.  back: 0 the mismatch's, 1 a new tag's, 2 a
+     * mark's, 3 the refused decode's or a whole train's, whose fragment is
+     * spent */
 evict:
-    ent = g->tab[i];
     if (ent->blob) {
       ++x->c.evict;
       if (full)
@@ -983,11 +1326,13 @@ evict:
     }
     if (ent->mark && ent->received < ent->k + ent->m)
       ++x->c.unmarked;
-    if (x->tagOwner && !ent->mark)
-      --g->held[ent->tag[x->tagOwner - 1]];
+    if (!ent->mark)
+      --g->held[OWNER(x, ent->tag)];
+    LINE_OUT(ent);
+    nodeOut(&g->root, &ent->node);
+    --g->used;
+    moved = 1;
     x->free(ent);
-    if (i < --g->used)
-      memmove(g->tab + i, g->tab + i + 1, (g->used - i) * sizeof (*g->tab));
     if (!back)
       goto mismatched;
     if (back == 2)

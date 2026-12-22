@@ -55,9 +55,9 @@
  * says what became of it, and the caller decides there what to propose
  * next, the same bytes again if it likes.  A position is every seat's
  * agreement on every seat's input [BKR94 Agreement[Q]], so one seat's
- * message launches the position at every seat, and an idle chain sends
- * nothing.  It launches under the mask keys as that fold left them; a
- * position's machines -- its ACS seat, its value broadcasts, its legs,
+ * message launches the position at every seat, and an idle chain
+ * launches nothing.  It launches under the mask keys as that fold left
+ * them; a position's machines -- its ACS seat, its value broadcasts, its legs,
  * their re-sends -- run on under its own mask step, overlapping what
  * follows, each to its abandon count, the deployment's abandon: under
  * unbounded latency any count is one the network can outlast, so the
@@ -85,9 +85,9 @@
  * toward that seat dark, leaves that seat holding every other unit,
  * owing nothing and saying nothing, and the unit it was never dealt
  * comes by the others' legs alone, whenever the exchange returns.
- * Every communication is a Figure 1 of the library's: nothing is
- * invented and nothing is asked.  A seat that does not fold an instance
- * launches nothing after it.
+ * Every communication is a Figure 1 of the library's, or the
+ * description beside one said alone: nothing is asked.  A seat that does
+ * not fold an instance launches nothing after it.
  * RECOVERY is the exchange carried to one seat.  A row naming a
  * position this seat retains is evidence, and the question is the one a
  * live row asks: does this seat have a machine to deal with it?  A
@@ -105,10 +105,12 @@
  * and the position's DESCRIPTION, its subset and every member's agreed
  * value.  No recover leg of X's value goes to X, which dealt it.  It is
  * BPR's like any leg: re-sent to the returner until its HOLDING, the
- * unit and the description held, or its abandon count, after which the
- * next row naming the position, HOLDING unheard, starts it again, the same v and the same
- * bytes beside it; what an abandoned machine received goes with it, and
- * the record stays.  The seat holding the record never runs the
+ * unit and the description held, or its abandon count -- its INITIAL
+ * and unit no longer than until the returner names a later position,
+ * but for this seat's own value's -- after which the next row naming
+ * the position, HOLDING unheard, starts it again, the same v and the
+ * same bytes beside it; what an abandoned machine received goes with
+ * it, and the record stays.  The seat holding the record never runs the
  * agreement again: recovery has no consensus to reach.  A part of a
  * member's distribution to this seat landing after the record was
  * written goes into the ring too, a newer copy of the record at the
@@ -126,7 +128,17 @@
  * seat; the count is of the in-tag senders the dealt tier verified, a
  * description being no Figure 1 value].  The seat folds, mints the next
  * name, launches the next and reads what it held under that name.
- * Nothing is launched on silence, and nothing is let go on it.  A seat
+ * Nothing is launched on silence, and nothing is let go on it.  Of where
+ * a seat is this seat keeps that seat's own word, the newest position
+ * its proved rows have named (NAMED), which only rises: at an older one
+ * it is owed nothing, so a row of its there starts nothing and a recover
+ * leg toward it there carries its unit no more, but this seat's own, and
+ * no sweep says it again the INITIAL and unit of an exchange leg, or of
+ * this seat's value where the subset left it out; and
+ * with nothing live here, a seat that has not named this seat's newest
+ * record is said its description, again an abandon on, or past the last
+ * link a tick on, until it does or the end is run: a seat with nothing
+ * to say, back on an idle chain, launches on it.  A seat
  * behind the oldest record is beyond the retention: partitioned until
  * the operator intervenes.
  *
@@ -173,6 +185,10 @@
  *   S's recover leg's       a live here, no subset, T        COMPLETE(a) on that
  *   description under a     held alike from distinct S       description: DISCOVER
  *   row under a from s      a live here                      feed its machine
+ *   row of a's agreement    a live here, its agreement       start p's recover legs
+ *   from s, no later        let go                           toward s, once; holding
+ *   position named by s                                      nothing for s: its
+ *                                                            description alone
  *   recover row under a     a recorded here                  feed its machine; an
  *   from s                                                   INITIAL opens one
  *   other row under a       a recorded here                  no recover leg of p's
@@ -187,15 +203,23 @@
  *                                                            minted here
  *   sweep                   --                               every machine's re-sends
  *                                                            to its non-holders; count
+ *   tick, the first past a  nothing live here; s has named   the newest record's
+ *   leaving, and an         no position so new as the        description alone, to s
+ *   abandon on; past the    newest record
+ *   last link's each tick,
+ *   till the end is run
  *
  *   COMPLETE(a): fold a from the sign parts held under the agreed
  *   values: C := commit-hash(C || subset || every member's hash); launch a leg (X, p) for
  *   every member X whose unit is held under the value accepted here:
  *   (initial, apex) and the unit to all, to X the INITIAL alone;
  *   assemble at T; report; if the caller has said it has a message, or
- *   a rotation left out is presented again, or a row under C is held, or a row under a name not minted here arrived
- *   since the last launch, launch ACS(C) under the keys as this fold
- *   left them, and read the rows held under C.  The oldest live
+ *   a rotation left out is presented again, or a row under C is held,
+ *   or a row under a name not minted here arrived since the last launch,
+ *   or T seats' descriptions are held under one such name and one was
+ *   said again since, or this fold was a DISCOVER's, launch ACS(C)
+ *   under the keys as this fold left them, and read the rows held under
+ *   C.  The oldest live
  *   position, folded with every machine abandoned, leaves the live
  *   window: the last pass, the reports, its record goes to the
  *   retention with the assembly of a member still under threshold
@@ -209,12 +233,14 @@
  * alike.  Nothing else counts anything but sweeps, and every machine's
  * count is the deployment's abandon.  A seat that folded has its legs
  * launched once to all and re-sent to the non-holders [Lemma 4 under
- * loss], each retired by HOLDING, the directed seat's own word, or by
- * its count; its ACS seat re-sends on to the seats not recorded as
- * having its rows the same way.  A seat behind keeps its ACS seat: the
+ * loss], each retired by the directed seat's own word, HOLDING, or, of
+ * its INITIAL and unit, a later position named, or by its count; its
+ * ACS seat re-sends on to the seats not recorded as having its rows the
+ * same way.  A seat behind keeps its ACS seat: the
  * others' re-sends carry it to the same COMPLETE [Lemma 3, and the
  * agreement property of the BA]; where the others' machines are gone,
- * its rows start the others' recover legs toward it from their records,
+ * its rows start the others' recover legs toward it, from their records
+ * or from the positions still live there,
  * and DISCOVER is its only COMPLETE.  A Byzantine seat can send any row
  * under any name: a seat that never says HOLDING costs every other seat
  * one re-send a sweep of what it is owed, for the abandon; a row under a
@@ -231,7 +257,13 @@
  * starts this seat's recover legs toward its sender, point to point,
  * one a member, re-sent to that seat alone for the abandon, and its
  * next row after that starts them again: an abandon of re-sends to
- * itself a row, and no other seat pays; and a description of its own
+ * itself a row, and no other seat pays, and rows naming records in turn,
+ * oldest first, leave the older ones' legs this seat's own unit alone; a
+ * row under a name this seat cannot place launches a position too, once
+ * at its arrival, and the network needs no seat for that: a recording of
+ * a row whose record the ring has let go still proves, the pair's secret
+ * being the chain's, so it can keep an idle chain launching, and its ring
+ * turning, as one faulty seat's proposals can; and a description of its own
  * costs a held hash, one per seat a position, and moves nothing short
  * of T alike, which t seats cannot make.  It moves no value, no subset
  * and no key.  The harness's arm (-b): one seat says HOLDING of
@@ -371,27 +403,50 @@
  *                The coin is the caller's randomness (acCb.random),
  *                local to the seat.  SUBSET
  *                comes with every member's value accepted here.
- *                A pass: for every live instance, bkr94acsSweep until it
- *                returns 0, and one BRACHA87_SWEEP to each of its value
+ *                A pass: for every live instance whose agreement is due,
+ *                bkr94acsSweep until it returns 0, and one BRACHA87_SWEEP to each of its value
  *                broadcasts alone, recover legs and exchange legs whose
  *                cadence from its making or last sweep has come, a tick
  *                for the first two, legTickMs for the third, and to
  *                those of every record.
  *                A tick starts a pass; one that falls due inside a pass
  *                starts the next when this one ends, so the seat's tick
- *                count is its pass count.  A position launched under a
- *                tick before is passed over: the tick holds a whole
- *                agreement with no fault, every one-way crossing from
- *                the launch to the last ACCEPTED (acDerive), so every
- *                answer its state still waits on can yet arrive with no
- *                re-send; past that a sweep re-sends what its state
- *                still owes.
+ *                count is its ticks' passes.  An agreement is due a
+ *                tick past its launch, what it says then answered only
+ *                once the seats have taken the units beside the value
+ *                broadcasts, then a base tick past its last sweep until
+ *                its subset is held, and a tick past it after: the base
+ *                tick holds a round's broadcast with no fault, to its
+ *                last ACCEPTED (acDerive).  A sweep re-sends no row
+ *                of a broadcast one of whose rows was first said
+ *                since the agreement's sweep before it began, so a
+ *                row goes again no sooner than a base tick past the
+ *                newest first saying in its broadcast, when what
+ *                would retire it has had its time to come, its own
+ *                send the round's and no backlog before it.  Between
+ *                two ticks a pass goes to the agreements due alone.
+ *                No sweep says again what the framer still holds for
+ *                that seat, whatever its class.
+ *                This seat's (initial, v) of its value, the
+ *                one send of an agreement a unit rides beside, goes to
+ *                a seat again no sooner than a tick past its last
+ *                saying there, within INIT_SWEEPS sweeps, or, where
+ *                the framer had more than the tick's own send to say
+ *                before it, than the rest of a tick past its leaving,
+ *                and, where the subset left the value out, at no sweep
+ *                to a seat that has named a later position; and step 2's
+ *                patience is in that many for each of its own: the
+ *                library sweeps at one cadence and knows nothing of
+ *                the unit.
  *   exchange     at SUBSET: for every member X and every S != X one
  *                standalone leg Fig 1 (X, S), initiator S, all started
  *                at that instant, with the deployment's abandon for its
  *                count: a leg re-sends to the seats not recorded as
- *                HOLDING until then, swept at the legs' cadence, a leg
- *                tick from its making and from its last sweep: one
+ *                HOLDING until then, its INITIAL and unit to none that
+ *                has named a later position, swept at the legs'
+ *                cadence, a leg tick from its making and from its last
+ *                sweep, its unit
+ *                as a value broadcast's, from its leaving: one
  *                exchange, its sends and its crossings to the last
  *                ACCEPTED, where a recover leg's, one unit and a
  *                description to one seat, lies inside a tick.
@@ -519,9 +574,9 @@
  *                evidence there, which starts that seat's recover legs
  *                toward it where none runs: point to point, one a
  *                member whose unit that seat holds, each INITIAL, unit
- *                and description re-sent to it alone until its HOLDING
- *                or the abandon, and started again by its next row
- *                naming the record.  The agreements are never started
+ *                and description re-sent to it alone until its HOLDING,
+ *                a later position named or the abandon, and started
+ *                again by its next row naming the record.  The agreements are never started
  *                again and nothing re-runs an agreement: the returning
  *                seat's own agreement there may never complete, and it
  *                does not need to.  It DISCOVERs the subset from T
@@ -533,8 +588,10 @@
  *                that name, and so walks a
  *                position a round trip; its own legs there, launched
  *                late, land at seats that let the position go as rows
- *                naming a record, which hold nothing for them, so they
- *                re-send to those seats for their count.  The others,
+ *                naming a record, which hold nothing for them, so their
+ *                echoes and readies re-send to those seats for their
+ *                count, and their INITIALs and units to those of them
+ *                that have named no later position.  The others,
  *                meanwhile, wait their patience on it at every round,
  *                since it is silent at their positions, and that slows
  *                the frontier to about the returning seat's pace: it is
@@ -551,7 +608,8 @@
  *                nothing of its own; the others' live rows, under
  *                names it has not minted, are its reason to launch the
  *                next position, whose rows then start the others'
- *                recover legs toward it from their records.  A member
+ *                recover legs toward it, from their records or from
+ *                the positions still live there.  A member
  *                still under threshold when its position leaves this
  *                seat's window has its record place what still lands,
  *                and its report, and this seat's next launch, wait for
@@ -739,44 +797,28 @@ typedef char acKindsAreBracha87[AC_KIND_INITIAL == BRACHA87_INITIAL && AC_KIND_E
                                   * ceiling is paid in seats, never in phases */
 
 /*
- * The one-way crossings a tick charges delayMs for (acDerive): from a
- * position's launch here, or a leg's making, to the last arrival after
+ * The one-way crossings a cadence charges delayMs for (acDerive): those
+ * of one Figure 1 broadcast, from its INITIAL to the last arrival after
  * which no sweep of it re-sends anything, with no fault [the ABAP
- * README; bracha87Fig1.dtc, bracha87Fig4.dtc, bkr94acs.dtc].  Every
- * round then turns at all n, every seat's sample the same, so every
- * agreement takes 1 at round 1 on the value's accept, decides it at
- * round 3, broadcasts one more phase and stops at round 6's turn, which
- * sends nothing: a chain of Figure 1 broadcasts, the value's and rounds
- * 1 to 6, each the next's start at its accept here.  To its accept a
- * broadcast takes its INITIAL, the ECHOes and the READYs, at 2t + 1 of
- * them; at t = 0 the one READY is this seat's own, accepted on its
- * hand-back.  The last runs on to the last ACCEPTED at its initiator: at
- * t > 0 the answer the accept sends; at t = 0 the others' READYs, which
- * carry no ACCEPTED since the talk frames a step's READY before its
- * hand-back is fed, and the replies they draw.  An exchange leg is one
- * broadcast, from its making to the same last ACCEPTED, and the crossing
- * by which its initiator's SUBSET may follow this seat's, where the leg
- * is made: each path at most delayMs and no fault, a seat accepts a
- * broadcast on 2t + 1 READYs already sent, which reach every other seat
- * within a crossing, so every seat accepts each broadcast, turns each
- * round and comes to SUBSET within a crossing of any other.  Seats need
- * not launch together: one with nothing to propose (no acAvailable,
- * nothing pending, no end) launches a position on the first row of it
- * another seat's launch sends, a crossing after that launch, so its
- * value's broadcast, and the agreement on it, starts that crossing
- * behind; the first launcher ages the position from its own launch, so
- * the tick counts that crossing.  Each phase more, a split agreement's,
- * is three rounds more: a fault's, which the patience and the abandon
- * wait out in sweeps.
+ * README; bracha87Fig1.dtc]: the INITIAL, the ECHOes, the READYs a seat
+ * accepts on, and the last ACCEPTED: at t > 0 the answer the accept
+ * sends; at t = 0 the others' READYs, which carry no ACCEPTED since the
+ * talk frames a step's READY before its hand-back is fed, and the
+ * replies they draw.  And one more, the crossing by which another seat
+ * may begin after this one.  A value's broadcast: seats need not launch
+ * together, and one with nothing to propose (no acAvailable, nothing
+ * pending, no end) launches a position on the first row of it another
+ * seat's launch sends.  A round's, or an exchange leg's: a seat accepts
+ * a broadcast on 2t + 1 READYs already sent, which reach every other
+ * seat within a crossing, so every seat accepts each broadcast, turns
+ * each round and comes to SUBSET within a crossing of any other.
  */
 #define X_LAUNCH    1                    /* another seat's launch to this seat's, on its row */
-#define ACS_CHAIN   7                    /* the value's broadcast, BA rounds 1 to 6 */
-#define X_ACCEPT(t) ((t) ? 3 : 2)        /* INITIAL, ECHO, READY to the accept */
 #define X_QUIET     4                    /* to the last ACCEPTED: an accept and its
                                           * answer, at t = 0 the READY and its reply */
-#define K_ACS(t)    (X_LAUNCH + (ACS_CHAIN - 1) * X_ACCEPT(t) + X_QUIET)  /* 23, 17 at t = 0 */
+#define K_VAL       (X_LAUNCH + X_QUIET)     /* 5, a value's broadcast */
 #define X_SPREAD    1                    /* another seat's SUBSET to this seat's */
-#define K_LEG       (X_SPREAD + X_QUIET)     /* 5 */
+#define K_LEG       (X_SPREAD + X_QUIET)     /* 5, a round's or a leg's */
 
 /*
  * The construction's constants, with the hash roles chosen at run time
@@ -841,6 +883,10 @@ typedef char acPskSized[PSK_SIZE == AC_PSK ? 1 : -1];  /* the header's number is
 /* a seat's process in a recover leg initiated by i: i is 0, the
  * returner 1 */
 #define FIDX(seat, i)  ((seat) == (i) ? 0 : 1)
+/* this seat's (initial, v) of X to r in the 2 x N x N of them: its value
+ * broadcast's, X this seat, and its exchange legs', X another, then its
+ * recover legs' */
+#define UNIT_AT(cls, x, r) (((cls) == AC_CLS_RCV ? N * N : 0) + (x) * N + (r))
 
 /* the search's one try budget per member, shares and shards together,
  * cryptoMule's (CM_SEARCH_TRIES, cm.h) */
@@ -1620,12 +1666,15 @@ struct own {
  * mints the name; the name is in its tag.  It lies in two trees: by its
  * name and its arrival, for the launch that mints the name, and by its
  * shape and its name, for one sender's rows of a shape under other
- * names; a seat behind holds tens of thousands, and a walk over all of
+ * names; and a description in a third, by its name and its sender, for
+ * the seats that describe one name alike; a seat behind holds tens of thousands, and a walk over all of
  * them at every arrival is what a slow host cannot pay */
 struct ahead {
   struct tnod    byName;              /* the name, then the arrival */
   struct tnod    byShape;             /* the shape -- the tag byte's naming bits, a BESIDE's part
                                        * among them, and its four bytes -- then the name */
+  struct tnod    byDesc;              /* a description's, its own 0 in any other: the name, then
+                                       * the sender and the member of its leg, a byte each */
   unsigned char *b;
   unsigned int   len;
   unsigned char  part;                /* a unit part: the reconciliation's */
@@ -1633,6 +1682,15 @@ struct ahead {
 /* the tag of a held row, and its name */
 #define AHEAD_TAG(a)    ((a)->b + 1 + (a)->b[0])
 #define AHEAD_NAME(a) (AHEAD_TAG(a) + AC_TAG_NAME)
+/* the distinct seats whose descriptions are held under the name in key
+ * k, counted in c to T and no further: a lookup a seat, whatever else is
+ * held under the name */
+#define DESC_SEATS(V, c, n, k) \
+  for ((c) = 0, (k).seq = 0; \
+       (c) < Threshold && ((n) = tLow(&(V)->ahDesc, &(k))) && (n)->k0 == (k).k0 \
+        && !memcmp((n)->key, (k).key, CommitSz - 1); \
+       ++(c)) \
+    (k).seq = (((n)->seq >> 8) + 1) << 8
 /* a record by its name: where it lies in the retention, and the
  * position's assembly where a member left the live window under
  * threshold, or its machines rebuilt from the record for recover legs */
@@ -1659,10 +1717,17 @@ struct gate {
                                        * cadence after, a leg tick for an exchange leg,
                                        * a tick for a recover leg or a value broadcast
                                        * alone */
+  unsigned long said;                 /* when its last sweep ran, or it was made */
   unsigned long made;                 /* an exchange leg: when it was made (legCycMost) */
+#ifdef AC_TEST
+  unsigned long tSweptUs;             /* its last sweep, the test's own */
+#endif
   unsigned char fed;                  /* FED_NONE, FED_INITIAL or FED_BOTH */
+#ifdef AC_TEST
+  unsigned char tSweeps;              /* it has had one */
+#endif
   unsigned char owed;                 /* OWED(kind): taken, not yet said */
-  unsigned char cycled;               /* an exchange leg: its cycle counted */
+  unsigned char cycled;               /* an exchange leg: its cycle counted, 1, its end, 2 */
   unsigned char v[AC_HASH_MAX];       /* the v fed from the INITIAL */
 };
 
@@ -1787,9 +1852,17 @@ struct search {
  * it is let go (instFree).
  */
 struct inst {
+  struct tnod      byName;            /* in the live window's tree, by prev */
   struct bkr94acs *a;                 /* the ACS seat, live until the
                                        * position leaves the live window */
   unsigned short  *oAcs;              /* [ba][q][k], k 0..Rounds: OWED, and the values */
+  unsigned char   *saidG;             /* [ba][q][k], oAcs's block: the sweepGen a row of the
+                                       * broadcast was last first said in, 0 once a sweep has
+                                       * re-sent one */
+  unsigned long   *rowUs;             /* [ba][q][k odd]: when a round's broadcast first owed here
+                                       * what a sweep would re-send (rowCycMost); aQ's block */
+  unsigned long   *rowCyc;            /* [k], the longest a broadcast of the round was owed so,
+                                       * and [0] the position counted; the same block */
   unsigned char   *aQ;                /* BITS over [ba][q][k]: the instances a sweep step of
                                        * the ACS seat would re-send of, aQn of them */
   unsigned char   *rAcs;              /* [to], RACS_ROW each: a reply the library returned
@@ -1818,6 +1891,21 @@ struct inst {
   unsigned int    *gen;
   unsigned int    *rDueG;             /* [to]: the replies owed it, of the legs */
   unsigned int    *rDueA;             /* and of the ACS instances */
+  unsigned int    *rAtG;              /* [to]: no bit of the seat's rLeg row before this one is
+                                       * set, where rDueG counts any: a reply owed lowers it,
+                                       * one said raises it, so no pick reads the row from its
+                                       * start */
+  unsigned int    *rAtA;              /* and of its rAcs row, where rDueA does */
+  unsigned long   *initUs;            /* [UNIT_AT]: when the hold of this seat's
+                                       * (initial, v) to a seat, its unit beside it,
+                                       * counts from: its last saying, then, where
+                                       * that is later, its cadence's own send
+                                       * before its last datagram left (egrLeftCb) */
+  unsigned long   *saidUs;            /* [to]: this seat's value's last saying there */
+  unsigned int    *unitIn;            /* [UNIT_AT]: its messages the framer holds */
+
+  unsigned int    *descAt;            /* [to]: 1 + the tick a description alone was last owed
+                                       * it, the position let go here and no record yet */
   unsigned char   *root;              /* X x SignSz */
   unsigned char   *rootNext;
   /* X's value as this seat holds it, accepted here by the ACS seat:
@@ -1839,6 +1927,7 @@ struct inst {
   unsigned char   *round;             /* the round X's agreement decided at here */
   unsigned char   *dHeld;             /* S's recover legs' description held, its hash in dHash */
   unsigned char   *kcOk;              /* j's key is in kc */
+  unsigned char   *descDue;           /* [to]: that description not yet said */
   unsigned char   *acc;               /* 1: j's value accepted here; 2:
                                        * its agreement entered 0 here */
   unsigned char   *subset;            /* BITS(N) */
@@ -1852,6 +1941,8 @@ struct inst {
   unsigned long    gets;              /* rows and units of it taken */
   unsigned long    nmtUs;             /* when its (n - t)th agreement decided 1 here */
   unsigned long    launchUs;          /* when it launched here */
+  unsigned long    sweptUs;           /* its agreement's last sweep, when it began;
+                                       * before one, its launch */
   unsigned long    aQUs;              /* its launch to the last input after which its ACS
                                        * seat owed no re-send, counted (agreeCycMost) */
   unsigned int     num;               /* 1.. : this seat's launch count, the
@@ -1871,9 +1962,11 @@ struct inst {
   int              haveSubset;
   int              subsetDue;
   int              acsAbandoned;      /* its agreement let go, its subset had, or at the ceiling */
+  int              look;              /* something landed or ended here since the work
+                                       * last looked (LOOK) */
   unsigned int     aQn;
   int              aQd;               /* aQUs counted once */
-  int              aged;              /* a tick past its launch here, as read once (AGED) */
+  int              aQe;               /* its end counted (agreeEnds) */
   int              ceiling;           /* abandoned at the round ceiling */
   int              acsSubset;         /* its ACS seat returned SUBSET: here or after a DISCOVER */
   int              ownDue;            /* launched, its value broadcast waits
@@ -1905,29 +1998,77 @@ struct inst {
   int              asked;             /* the caller asked at this launch: once, its message
                                        * kept while the launch waits on this seat's memory */
   unsigned char    link[AC_HASH_MAX];       /* the link it minted: the next position's name */
+#ifdef AC_TEST
+  unsigned long    tSweptUs;          /* its last sweep, the test's own */
+  unsigned char    tSweeps;           /* it has had one */
+#endif
+  unsigned char    sweepGen;          /* 1..255: its agreement's sweeps, counted round */
   unsigned char    launched;                /* this seat's value broadcast made (step 0) */
   unsigned char    reported0;               /* the chain's report of this instance is out */
   unsigned char    prev[AC_HASH_MAX];       /* the chain hash at its launch: its name */
 };
-/* a live position a tick past its launch here, the first such read kept:
- * where a long is 32 bits the clock's difference reads young again past
- * about 71 minutes, and a position can live longer -- its legs' abandon
- * of leg ticks past its SUBSET, longer behind one unfolded -- while every
- * pass reads each live position, at most a tick and its overrun apart,
- * and a tick is under half the clock (acDerive) */
-#define AGED(I, us) ((I)->aged || ((I)->aged = (us) - (I)->launchUs >= (unsigned long)TickMs * 1000))
+/* what is left of w microseconds from at, on the clock now */
+#define LEFT(at, w, us) ((us) - (at) >= (w) ? 0 : (w) - ((us) - (at)))
+/* the sweeps of an agreement, a base tick apart, from an (initial, v)
+ * with a unit beside it, said to a seat, to the one that says it there
+ * again: the first a tick past the send, the unit's feedback, at most
+ * ceil(tick / base) + 1 sweeps on.  Step 2's patience is that many for
+ * each of its own.  One that left later than the tick's own send goes
+ * again as much later, and patience counts the others' sweeps: a seat
+ * whose value comes past them is later than the declared latency */
+#define INIT_SWEEPS ((TickMs - 1) / BaseTickMs + 2)
+/* the row in hand's mark in saidG */
+#define SAIDG_AT(V) (((V)->eX * N + (V)->eS) * (Rounds + 1) + (V)->eK)
+/* how long past its last sweep a live position's agreement is swept: a
+ * tick past its launch, the first, since what it says then is answered
+ * only once the seats have taken the units every value broadcast sends
+ * beside its INITIAL, the tick's work; a base tick after, while it runs;
+ * a tick once its subset is held, when nothing here waits on it and what
+ * it owes another seat goes in the replies that seat's rows draw too */
+#define SWEEP_US(I) ((unsigned long)((I)->haveSubset || (I)->sweptUs == (I)->launchUs ? TickMs : BaseTickMs) * 1000)
+/* due in the pass in hand: on the pass's clock, and one launched since
+ * the pass began is past that clock, so not due until another begins */
+#define SWEEPDUE(V, I) (!(I)->acsAbandoned && (V)->passUs - (I)->sweptUs <= ~0UL / 2 \
+                        && (V)->passUs - (I)->sweptUs >= SWEEP_US(I))
+/* a position's sweeps have run an abandon of ticks past the tick it
+ * launched in */
+#define PAST_ABANDON(V, I) ((V)->ticks - (I)->launchTick > Abandon)
+/*
+ * A row moves one link, and many are live, so no row or datagram walks them
+ * all to find what is due.  What makes work marks its link (LOOK), and the
+ * work looks at the links marked, oldest first.  What a link owes is kept
+ * as the first link that may owe it, by number: an owing lowers it (OWES, to
+ * every seat's; REPLIES, to one's), and the look that finds nothing before a
+ * link raises it, so it may stand early, which costs a look, and never late.
+ * The live window's numbers run without a gap, its newest launched, so a
+ * number is a place in it (LIVE_AT, the first at or past a number), and two
+ * are compared as places, since the number may wrap.  A kept assembly is out
+ * of their run: a mark of its own says one may owe.  The test build walks
+ * every link all the same and holds what the marks say to it.
+ */
+#define LOOK(V, I)       ((I)->look = (V)->look = 1)
+#define LIVE_NUM(V, at)  ((V)->launched - (V)->nLive + 1 + (at))
+#define LIVE_AT(V, num)  ((num) - LIVE_NUM(V, 0) <= (V)->nLive ? (num) - LIVE_NUM(V, 0) : 0)
+#define OWES(V, I)       ((V)->owedKept |= (I)->rx != 0 \
+                          ,(V)->owedAt = (I)->num - LIVE_NUM(V, 0) < LIVE_AT(V, (V)->owedAt) ? (I)->num : (V)->owedAt)
+#define REPLIES(V, I, j) ((V)->replyKept[j] |= (I)->rx != 0 \
+                          ,(V)->replyAt[j] = (I)->num - LIVE_NUM(V, 0) < LIVE_AT(V, (V)->replyAt[j]) ? (I)->num : (V)->replyAt[j])
 /* a seat's row of reply bits: over the ACS instances, over the legs */
 #define RACS_ROW    BITS(2 * N * N * (Rounds + 1))
 #define RLEG_ROW    BITS(6 * N * N)
 /* a reply bit of an exchange leg's: among the N x N, off the diagonal */
 #define COPY_LEG(b) ((b) < 2 * N * N && (b) / 2 / N != (b) / 2 % N)
+/* and one of an agreement's, its value broadcasts' among them */
+#define COPY_ACS(b) ((b) >= 8 * RLEG_ROW)
 #define RAVAL(in)   ((in)->rAcs + N * RACS_ROW)
-/* the block the tables by X lay over: N pointers, 4N ints, 4N hashes, N
- * mask keys, 12N bytes, the subset's bitmap and the legs' reply bits */
-#define INST_TAB_SZ (N * sizeof (unsigned char *) + N * sizeof (struct dist) \
+/* the block the tables by X lay over: N pointers, 2N^2 + N longs and this
+ * seat's turns, 7N + 2N^2 ints, 4N hashes, N mask keys, 13N bytes, the
+ * subset's bitmap and the legs' reply bits */
+#define INST_TAB_SZ (N * (sizeof (unsigned char *) + sizeof (unsigned long)) \
+                     + 2UL * N * N * (sizeof (unsigned long) + sizeof (unsigned int)) + N * sizeof (struct dist) \
                      + 3 * N * N * sizeof (struct gate) + N * (N - 1) * sizeof (struct exch) \
-                     + N * sizeof (struct search) + 4 * N * sizeof (unsigned int) \
-                     + 2 * N * (SignSz + CommitSz) + N * PSK_MASK_SIZE + 12 * N + BITS(N) + N * RLEG_ROW)
+                     + N * sizeof (struct search) + 7 * N * sizeof (unsigned int) \
+                     + 2 * N * (SignSz + CommitSz) + N * PSK_MASK_SIZE + 13 * N + BITS(N) + N * RLEG_ROW)
 #define ROOT(in, x)     ((in)->root + (x) * SignSz)
 #define ROOTNEXT(in, x) ((in)->rootNext + (x) * SignSz)
 #define VAL(in, x)      ((in)->val + (x) * CommitSz)
@@ -1961,7 +2102,9 @@ instCarve(
 ){
   in->tab = tab;
   in->msg = (unsigned char **)tab;
-  in->dist = (struct dist *)(in->msg + N);
+  in->initUs = (unsigned long *)(in->msg + N);
+  in->saidUs = in->initUs + 2 * N * N;
+  in->dist = (struct dist *)(in->saidUs + N);
   in->leg = (struct gate *)(in->dist + N);
   in->exch = (struct exch *)(in->leg + 3 * N * N);
   in->srch = (struct search *)(in->exch + N * (N - 1));
@@ -1969,7 +2112,11 @@ instCarve(
   in->gen = in->msgLen + N;
   in->rDueG = in->gen + N;
   in->rDueA = in->rDueG + N;
-  in->root = (unsigned char *)(in->rDueA + N);
+  in->descAt = in->rDueA + N;
+  in->unitIn = in->descAt + N;
+  in->rAtG = in->unitIn + 2 * N * N;
+  in->rAtA = in->rAtG + N;
+  in->root = (unsigned char *)(in->rAtA + N);
   in->rootNext = in->root + N * SignSz;
   in->val = in->rootNext + N * SignSz;
   in->dHash = in->val + N * CommitSz;
@@ -1986,7 +2133,8 @@ instCarve(
   in->dHeld = in->round + N;
   in->kcOk = in->dHeld + N;
   in->acc = in->kcOk + N;
-  in->subset = in->acc + N;
+  in->descDue = in->acc + N;
+  in->subset = in->descDue + N;
   in->rLeg = in->subset + BITS(N);
 }
 
@@ -2032,7 +2180,7 @@ instFree(
   free(in->tab);
   free(in->a);
   free(in->oAcs);
-  free(in->aQ);
+  free(in->rowUs);
   free(in->rAcs);
   free(in->rCopy);
   free(in->rCopyAt);
@@ -2103,13 +2251,18 @@ struct ac {
                                        * was first said to it, at instance rttNum */
   unsigned int             *rttNum;
   unsigned char            *rttOpen;  /* its echo of that one not yet in */
+  unsigned char            *replyKept; /* by seat: a kept assembly may owe it a reply (REPLIES);
+                                       * rttOpen's block */
   unsigned int             *rowTick;  /* by seat, 1 + the tick its row was last taken
                                        * as word of a name past the rows held; then, by seat,
                                        * the newest position its proven rows have named
                                        * (NAMED): it has folded every one before that; then,
-                                       * by seat, 1 + the tick a description alone was last
-                                       * owed it (DESC_AT) */
+                                       * by seat, 1 + the tick a row of its last drew a
+                                       * description alone (DESC_AT) */
+  unsigned int             *replyAt;  /* by seat: no live link before this one owes it a reply
+                                       * (REPLIES); rowTick's block */
   struct recIx            **descTo;   /* by seat: the record whose description alone it is owed */
+  struct recIx             *recNew;   /* the newest record: the last position to leave here */
   unsigned long            *tickNow;  /* by seat, two each: the message bytes sent it and
                                        * completed from it this tick so far */
   unsigned int              qCap;
@@ -2121,6 +2274,8 @@ struct ac {
   unsigned int              flIdle;   /* the stops passed with nothing since the last turn */
   unsigned int              self;
   unsigned int              ticks;    /* this seat's tick count, the trace's stamp */
+  unsigned int              baseTicks; /* base ticks begun here, at the first call past the last:
+                                       * the window of a copy's one reply of an agreement */
   unsigned int              legTicks; /* and the exchange legs' count, a leg tick past the
                                        * last, read at a tick: what the windows that wait
                                        * on their sweeps count in; the go the first */
@@ -2147,9 +2302,13 @@ struct ac {
   unsigned int              launched; /* instances launched here */
   unsigned int              folded;   /* instances folded here */
   unsigned int              nAhead;   /* rows held ahead */
+  unsigned int              behindAt; /* the tick the seats behind the newest record were
+                                       * last owed its description, 0 since it was written */
   struct tree               ahName;   /* the rows held ahead, by name and arrival */
   struct tree               ahShape;  /* and by shape and name */
+  struct tree               ahDesc;   /* the descriptions among them, by name and sender */
   struct tree               recName;  /* the records, by name */
+  struct tree               liveName; /* the live links, by name */
   unsigned long             ahSeq;    /* the arrivals held, numbered */
   mlsCtx_t                  mls;      /* the signing context; the private data is
                                        * owned, wiped at the switch and at exit */
@@ -2247,10 +2406,17 @@ struct ac {
   unsigned char            *rtab;     /* the reports' tables by seat: one of
                                        * N x commitSz, one of N x signSz, N kinds, four bitmaps */
   unsigned long             lastTickUs;
+  unsigned long             passUs;     /* when the pass in hand, or the last, began */
+  unsigned long             baseTickUs;  /* the call that last stepped baseTicks */
+  unsigned long             eAgeUs;      /* the send in hand to rj: since its hold there
+                                          * counts from, a unit's; else its position's launch */
   unsigned long             legTickUs;  /* the tick that last stepped legTicks */
   unsigned long             recvNow;  /* message bytes completed from every seat this tick
                                        * so far */
+  unsigned long             sweepAt;  /* the live agreement whose sweep is due first: its last, */
+  unsigned long             sweepWait; /* and its cadence from there, 0 none */
   unsigned long             egrEndUs; /* when what the framer was given has all left, at its pace */
+  unsigned long             legTalkUs; /* the leg tick's own send, as talkUs the tick's */
   unsigned long             talkUs;   /* how far the talk runs ahead of
                                        * the wire: the tick's own send */
   unsigned int              outMax;
@@ -2288,15 +2454,27 @@ struct ac {
                                        * value broadcast alone */
   int                       eHeardOk; /* it goes to the seats not in eHeard */
   int                       sMore;
+  int                       sRows;    /* the pass is the agreements' alone, between the ticks */
+  int                       sNew;     /* the position in hand has had none of its sweep yet */
   int                       sRecipOk;
   int                       sERecipOk; /* the step's ECHO re-send, to sERecip only */
   int                       talkWork; /* a step's own actions left work, or the pass ended */
+  unsigned int              owedAt;   /* no live link before this one owes a send (OWES) */
+  unsigned int              aheadAt;  /* none before this one has a row held ahead, aheadDue */
+  int                       owedKept; /* a kept assembly may owe one */
+  int                       look;     /* a link is marked (LOOK) */
+  int                       subsetDue; /* one may have its SUBSET's legs to launch */
+  int                       letGo;    /* a tick, or a subset had: an agreement may be past its count */
+  int                       ownDue;   /* a link's value broadcast may wait for the talk */
+  int                       sweepOld; /* what sweepAt reads has moved since it was read */
   int                       aheadDue; /* a launch: rows held ahead may be its */
   int                       aheadMore; /* this call took one; the next takes the next */
   int                       aheadNew; /* a row under a name neither live nor recorded
                                        * here arrived since the last launch: a position
                                        * past this seat's head at its sender, or a name
-                                       * it cannot place */
+                                       * it cannot place; or T seats' descriptions are
+                                       * held under one, at a DISCOVER's fold and when
+                                       * one is said again */
   int                       ended;    /* the caller's end: every value this
                                        * seat signs from here carries it */
   unsigned int              lastLink; /* the position the chain ended at here, 0 for none yet */
@@ -2465,8 +2643,31 @@ msgMac(
 
 /* the newest position seat s has named in a proven row, this seat's count */
 #define NAMED(V, s) ((V)->rowTick[S->n + (s)])
+/* a recover leg (X, this seat) to R at position num, R's own word past it:
+ * a correct seat names a position only with a verdict on every member of
+ * the one before, so the unit beside the INITIAL is owed it no more.  But
+ * for this seat's own value: that unit is R's of X's distribution, what
+ * R's record carries a seat behind it with, owed until its HOLDING */
+#ifdef AC_TEST
+#define LEG_PAST(V, num, X, R) ((X) != (V)->self && (num) < NAMED(V, R) && !((V)->test && (V)->test->sayPast & 1))
+#else
+#define LEG_PAST(V, num, X, R) ((X) != (V)->self && (num) < NAMED(V, R))
+#endif
+/* the same word, of the re-send in hand to R, an INITIAL and its unit: an
+ * exchange leg's, the unit of a member R has its verdict on, or this
+ * seat's own value's where the subset had here left it out, which no seat
+ * folds.  A value the subset holds is owed until R's HOLDING, as above.
+ * The subset is in hand: R's row proves here only under a name this seat
+ * minted at its own fold of every position before it.  The first saying
+ * goes all the same: an exchange's cycle ends on every seat's
+ * HOLDING (legCycMost), and in a run with no fault a seat may
+ * name the next position before it is said */
+#define OWED_PAST(V, R) ((V)->eSweep && (V)->eKind == BRACHA87_INITIAL && (V)->eI->num < NAMED(V, R) \
+  && ((V)->eCls == AC_CLS_LEG \
+   || ((V)->eCls == AC_CLS_DIST && !BKR94ACS_BIT_TST((V)->eI->subset, (V)->self))))
 /* a row of seat s, no part, at a record that holds nothing to carry it,
- * naming the position s is at, and no description alone owed it this tick */
+ * naming the position s is at, and no row of its drew a description alone
+ * this tick */
 #define DESC_AT(V, s) ((V)->rowTick[2 * S->n + (s)])
 #define DESC_OWED(V, rx, s, kind, num) ((kind) != BRACHA87_BESIDE && (num) >= NAMED(V, s) \
   && ((rx)->done[2 * BITS(N) + ((s) >> 3)] >> ((s) & 7) & 1) && DESC_AT(V, s) != (V)->ticks + 1)
@@ -2537,12 +2738,13 @@ msgAuth(
  * of this seat toward its sender, a bit, 2 ix + kind - ECHO among the
  * legs and, past them, the instances.  A reply is for a sender that has
  * not heard, and a sender's sweep says so once a sweep of its instance's
- * class: an exchange leg's once a leg tick (COPY_LEG), every other once
- * a tick; what is presented beyond that has no one behind it, whoever
- * sends it.  Made when a position first sees a copy that would be
- * answered, cleared seat by seat as a tick first uses it, an exchange
- * leg's bits as a leg tick does.  This seat's memory refusing it is a
- * reply lost, the sender's next re-send asking again.
+ * class: an exchange leg's once a leg tick (COPY_LEG), an agreement's
+ * once a base tick (COPY_ACS), every other once a tick; what is presented
+ * beyond that has no one behind it, whoever sends it.  Made when a
+ * position first sees a copy that would be answered, cleared seat by
+ * seat as a tick first uses it, an exchange leg's bits as a leg tick
+ * does and an agreement's as a base tick does.  This seat's memory
+ * refusing it is a reply lost, the sender's next re-send asking again.
  */
 static int
 copyBudget(
@@ -2561,23 +2763,28 @@ copyBudget(
   if (!I->rCopy) {
     if (!(I->rCopy = TESTALLOC(V, AC_MEM_COPY, 0, calloc(N, rowSz))))
       return (0);
-    if (!(I->rCopyAt = TESTALLOC(V, AC_MEM_COPY, 1, calloc(2 * N, sizeof (*I->rCopyAt))))) {
+    if (!(I->rCopyAt = TESTALLOC(V, AC_MEM_COPY, 1, calloc(3 * N, sizeof (*I->rCopyAt))))) {
       free(I->rCopy);
       I->rCopy = 0;
       return (0);
     }
   }
   row = I->rCopy + to * rowSz;
-  if (I->rCopyAt[N + to] != V->legTicks + 1) {
-    memset(row, 0, rowSz);
+  if (COPY_ACS(bit)) {
+    if (I->rCopyAt[2 * N + to] != V->baseTicks + 1) {
+      memset(row + RLEG_ROW, 0, rowSz - RLEG_ROW);
+      I->rCopyAt[2 * N + to] = V->baseTicks + 1;
+    }
+  } else if (I->rCopyAt[N + to] != V->legTicks + 1) {
+    memset(row, 0, RLEG_ROW);
     I->rCopyAt[N + to] = V->legTicks + 1;
     I->rCopyAt[to] = V->ticks + 1;
   } else if (I->rCopyAt[to] != V->ticks + 1) {
-    /* every bit but an exchange leg's: past the N x N legs, and the
-     * value broadcasts alone among them */
+    /* every bit of the legs' but an exchange leg's: past the N x N, and
+     * the value broadcasts alone among them */
     for (b = 2 * N * N; b & 7; ++b)
       row[b >> 3] &= ~(1 << (b & 7));
-    memset(row + (b >> 3), 0, rowSz - (b >> 3));
+    memset(row + (b >> 3), 0, RLEG_ROW - (b >> 3));
     for (b = 0; b < N; ++b)
       row[(2 * (b * N + b)) >> 3] &= ~(3 << ((2 * (b * N + b)) & 7));
     I->rCopyAt[to] = V->ticks + 1;
@@ -2864,6 +3071,77 @@ parityCb(
   return (PARITY(V->par, tag[0], k));
 }
 
+/* this seat's (initial, v) to r, its unit beside it, not to be said
+ * again at this sweep: a message of it still in the framer; or its
+ * cadence not yet past where its hold counts from, the tick's a value
+ * broadcast's or a recover leg's, a leg tick an exchange leg's */
+#define UNITHELD(V, r, us) ((V)->eI->unitIn[UNIT_AT((V)->eCls, (V)->eX, r)] \
+  || (us) - (V)->eI->initUs[UNIT_AT((V)->eCls, (V)->eX, r)] < (unsigned long)((V)->eCls == AC_CLS_LEG ? LegTickMs : TickMs) * 1000)
+
+/*
+ * A message's last datagram left (rsecFrm.h).  Where it is of this
+ * seat's (initial, v), or of its unit, a description alone none, the
+ * seat may have all it needs of it only now, so its hold counts again
+ * from here: the rest of its cadence, the host's answers and the path's
+ * crossings, with the cadence's own send already behind it.  A value
+ * broadcast's that left within that send of its saying moves nothing:
+ * its hold counted the send already.
+ */
+static void
+egrLeftCb(
+  void *ctx
+ ,const unsigned char *msg
+ ,unsigned long now
+){
+  struct ac *V;
+  const unsigned char *tag;
+  struct inst *I;
+  struct tnod kn;
+  struct tnod *tn;
+  unsigned int cls;
+  unsigned int at;
+#ifdef AC_TEST
+  unsigned int i;
+#endif
+
+  V = ctx;
+  tag = msg + 2;
+  cls = AC_TAG_CLASS(tag[0]);
+  if (cls == AC_CLS_ACS || tag[AC_TAG_INIT] != V->self || tag[AC_TAG_BA] >= V->p.n
+   || (AC_TAG_KIND(tag[0]) != BRACHA87_INITIAL && (AC_TAG_KIND(tag[0]) != BRACHA87_BESIDE || AC_TAG_VALUE(tag[0]) == AC_PART_DESC)))
+    return;
+#ifdef AC_TEST
+  if (V->test) {
+    i = V->test->goneN++ % (sizeof (V->test->gone) / sizeof (V->test->gone[0]));
+    memcpy(V->test->gone[i].key, tag + AC_TAG_NAME, sizeof (V->test->gone[i].key));
+    V->test->gone[i].cls = cls;
+    V->test->gone[i].x = tag[AC_TAG_BA];
+    V->test->gone[i].to = msg[1];
+    V->test->gone[i].at = now;
+  }
+#endif
+  /* its position: live, or a record's machines; or let go since */
+  kn.k0 = tag[AC_TAG_NAME];
+  kn.key = tag + AC_TAG_NAME + 1;
+  kn.seq = 0;
+  if ((tn = tLow(&V->liveName, &kn)) && !tCmp(&V->liveName, &kn, tn))
+    I = tn->own;
+  else if (!(tn = tLow(&V->recName, &kn)) || tCmp(&V->recName, &kn, tn) || !(I = ((struct recIx *)tn->own)->kept))
+    return;
+  {
+    const struct acPar *S;
+    unsigned long from;
+
+    S = &V->p;
+    at = UNIT_AT(cls, tag[AC_TAG_BA], msg[1]);
+    if (I->unitIn[at])
+      --I->unitIn[at];
+    from = now - (cls == AC_CLS_LEG ? V->legTalkUs : V->talkUs);
+    if (from - I->initUs[at] <= ~0UL / 2)
+      I->initUs[at] = from;
+  }
+}
+
 /*
  * One message to one recipient: self is a local hand-back onto the
  * queue (never a BESIDE: self feeds its own BESIDE where it needs one),
@@ -2962,8 +3240,10 @@ emit(
    * same bytes that the framer takes as said: its stop's turn taken, no
    * proof made for it and nothing held, so the talk goes on to what it
    * says next.  One with a shard gone the Put takes as its copy again
-   * (rsecFrm.h), so the receiver meets a repeat and answers it */
-  if (rsecFrmEgrAgain(&ctx->egr, ctx->obuf)) {
+   * (rsecFrm.h), so the receiver meets a repeat and answers it; but at
+   * a sweep, which says again only for want of a word, and the want
+   * says nothing while the message is still on its way out */
+  if ((ctx->eSweep && rsecFrmEgrHas(&ctx->egr, ctx->obuf)) || rsecFrmEgrAgain(&ctx->egr, ctx->obuf)) {
     ctx->flGo = 1;
     return;
   }
@@ -3371,7 +3651,6 @@ tagDecide(
   unsigned int round;
   unsigned int idx;
   unsigned int bit;
-  unsigned int wi;
   int uDist;
 
   S = &V->p;
@@ -3411,14 +3690,12 @@ tagDecide(
       return (TAG_PASS);
     break;
   }
-  for (wi = 0; wi < V->nLive && memcmp(V->live[wi]->prev, name, CommitSz); ++wi)
-    ;
-  if (wi < V->nLive)
-    I = V->live[wi];
+  kn.k0 = name[0];
+  kn.key = name + 1;
+  kn.seq = 0;
+  if ((tn = tLow(&V->liveName, &kn)) && !tCmp(&V->liveName, &kn, tn))
+    I = tn->own;
   else {
-    kn.k0 = name[0];
-    kn.key = name + 1;
-    kn.seq = 0;
     rx = 0;
     if ((tn = tLow(&V->recName, &kn)) && !tCmp(&V->recName, &kn, tn))
       rx = tn->own;
@@ -3491,8 +3768,9 @@ tagDecide(
   bit += kind == BRACHA87_READY;
 budget:
   /* what is spent is said in this tick, an exchange leg's in this leg
-   * tick, so nothing is owed a copy */
-  if (!I->rCopy || (COPY_LEG(bit) ? I->rCopyAt[N + from] != V->legTicks + 1 : I->rCopyAt[from] != V->ticks + 1)
+   * tick and an agreement's in this base tick, so nothing is owed a copy */
+  if (!I->rCopy || (COPY_ACS(bit) ? I->rCopyAt[2 * N + from] != V->baseTicks + 1
+                    : COPY_LEG(bit) ? I->rCopyAt[N + from] != V->legTicks + 1 : I->rCopyAt[from] != V->ticks + 1)
    || !(I->rCopy[from * (RLEG_ROW + (I->rx ? 0 : RACS_ROW)) + (bit >> 3)] & (1 << (bit & 7))))
     return (TAG_PASS);
   return (kind == BRACHA87_BESIDE ? TAG_UNIT : TAG_ROW);
@@ -3643,6 +3921,9 @@ seat(
   int lMem;                           /* this call's memory refused a step of the seat's own:
                                        * none is taken again in it */
   int pr;
+#ifdef AC_TEST
+  unsigned int pAnew;
+#endif
   unsigned char adr[2];
   unsigned int i;
   unsigned int j;
@@ -3797,6 +4078,12 @@ seat(
   g = 0;
   kI = 0;
   rx = 0;
+  keptI = 0;
+  keptTab = 0;
+  if (nowUs - V->baseTickUs >= (unsigned long)BaseTickMs * 1000) {
+    V->baseTickUs = nowUs;
+    ++V->baseTicks;
+  }
   rpN = 0;
   lMem = 0;
   V->aheadMore = 0;
@@ -3834,16 +4121,17 @@ launch:
     goto launchMem;
   if (!(I->blob = TESTALLOC(V, AC_MEM_LAUNCH, 2, malloc(MsgMax)))
    || !(I->a = TESTALLOC(V, AC_MEM_LAUNCH, 3, calloc(1, bkr94acsSz(N - 1, CommitSz - 1, Rounds))))
-   || !(I->oAcs = TESTALLOC(V, AC_MEM_LAUNCH, 4, calloc(N * N * (Rounds + 1), sizeof (*I->oAcs))))
+   || !(I->oAcs = TESTALLOC(V, AC_MEM_LAUNCH, 4, calloc(N * N * (Rounds + 1), sizeof (*I->oAcs) + 1)))
    || !(I->rAcs = TESTALLOC(V, AC_MEM_LAUNCH, 5, calloc(N * RACS_ROW + N * N * (Rounds + 1), 1)))
    || !(I->tab = TESTALLOC(V, AC_MEM_LAUNCH, 6, calloc(1, INST_TAB_SZ)))
-   || !(I->aQ = TESTALLOC(V, AC_MEM_LAUNCH, 9, calloc(BITS(N * N * (Rounds + 1)), 1)))) {
+   || !(I->rowUs = TESTALLOC(V, AC_MEM_LAUNCH, 9, calloc(1, (2 * N * N + Rounds + 1) * sizeof (*I->rowUs)
+                                                           + BITS(N * N * (Rounds + 1)))))) {
     free(I->blob);
     free(I->a);
     free(I->oAcs);
     free(I->rAcs);
     free(I->tab);
-    free(I->aQ);
+    free(I->rowUs);
     free(I);
     goto launchMem;
   }
@@ -4413,10 +4701,18 @@ proposed:
   V->live[V->nLive++] = I;
   if (V->nLive > V->c.liveMost)
     V->c.liveMost = V->nLive;
+  if (!V->aheadDue)
+    V->aheadAt = V->launched;
   V->aheadDue = 1;
   I->launchTick = V->ticks;
-  I->launchUs = us;
+  I->launchUs = I->sweptUs = us;
+  V->sweepOld = 1;
   memcpy(I->prev, V->chain, CommitSz);
+  I->byName.k0 = I->prev[0];
+  I->byName.key = I->prev + 1;
+  I->byName.seq = 0;
+  I->byName.own = I;
+  tIns(&V->liveName, &I->byName);
   for (i = 0; i < N; ++i) {
     memcpy(ROOT(I, i), PUB(V, i), SignSz);
     memcpy(ROOTNEXT(I, i), PUBNEXT(V, i), SignSz);
@@ -4460,14 +4756,18 @@ proposed:
    * the ABAP README has a caller that gives no count do.  Before the
    * subset nothing is forgotten, so nothing is said twice under a tag */
   memset(I->a, 0, bkr94acsSz(N - 1, CommitSz - 1, Rounds));
-  pr = bkr94acsInit(I->a, N - 1, MaxByz, CommitSz - 1, V->self, Rounds, Patience, 0,
+  pr = bkr94acsInit(I->a, N - 1, MaxByz, CommitSz - 1, V->self, Rounds, RowPatience, Patience * INIT_SWEEPS, 0,
                     coinFn, V, 1);
   TESTASSERT(!pr);                      /* its refusals are parameters derive validated */
-  memset(I->oAcs, 0, N * N * (Rounds + 1) * sizeof (*I->oAcs));
+  memset(I->oAcs, 0, N * N * (Rounds + 1) * (sizeof (*I->oAcs) + 1));
+  I->saidG = (unsigned char *)(I->oAcs + N * N * (Rounds + 1));
+  I->sweepGen = 1;
+  I->rowCyc = I->rowUs + 2 * N * N;
+  I->aQ = (unsigned char *)(I->rowCyc + Rounds + 1);
   memset(I->aQ, 0, BITS(N * N * (Rounds + 1)));
   I->aQn = 0;
   I->aQd = 0;
-  I->aged = 0;
+  I->aQe = 0;
   I->aQUs = 0;
   if (UnitFixed + I->own->shardLen > V->c.unitMax)
     V->c.unitMax = UnitFixed + I->own->shardLen;
@@ -4477,7 +4777,7 @@ proposed:
     goto work;
   }
 #endif
-  I->ownDue = 1;
+  I->ownDue = V->ownDue = 1;
   goto work;
 
   /*
@@ -4521,8 +4821,10 @@ runAcsLaunchDone:
    * caller's send, until the caller refuses one, which then stays due
    * and the caller, who refused it, knows to wait for its socket; the
    * held message to the framer, which a full table keeps held; the
-   * tick, when due and no pass is in hand, starts a sweep pass; then
-   * the work.  The caller calls at least every tick.
+   * tick, when due and no pass is in hand, starts a sweep pass, and
+   * between ticks an agreement due its sweep starts a pass of the
+   * agreements alone; then the work.  The caller calls at least every
+   * tick.
    */
 pass:
   while ((dgl = rsecFrmEgrGet(&V->egr, us, &dg))) {
@@ -4546,14 +4848,33 @@ heldPutPassDone:
    && !(V->test && V->test->tickHeld)
 #endif
   ) {
+#ifdef AC_TEST
+    /* an empty framer holds no message of any position: a count stuck
+     * past it would hold that unit from every sweep to come */
+    {
+      unsigned long at;
+      unsigned int u;
+
+      if (V->test && !V->held && !rsecFrmEgrDue(&V->egr, &at)) {
+        for (i = 0; i < V->nLive + V->nKept; ++i) {
+          if (i >= V->nLive && V->kept[i - V->nLive]->gone)
+            continue;                   /* its name let go: no leaving finds it */
+          for (u = 0; u < 2 * N * N; ++u)
+            TESTASSERT(!(i < V->nLive ? V->live[i] : V->kept[i - V->nLive])->unitIn[u]);
+        }
+        ++V->test->drained;
+      }
+    }
+#endif
     if (us - V->lastTickUs - (unsigned long)TickMs * 1000 > V->c.overUs)
       V->c.overUs = us - V->lastTickUs - (unsigned long)TickMs * 1000;
-    V->lastTickUs = us;
+    V->lastTickUs = V->passUs = us;
     /* the count's 0 is "none" to the ticks it stamps (lateAt), so its
      * wrap passes over it, as the legs' does (lastGone), stepped a leg
      * tick past its last as a leg's sweep is due */
     if (!++V->ticks)
       V->ticks = 1;
+    V->letGo = 1;
     if (us - V->legTickUs >= (unsigned long)LegTickMs * 1000) {
       V->legTickUs = us;
       if (!++V->legTicks)
@@ -4576,14 +4897,39 @@ heldPutPassDone:
     if (V->recvNow > V->c.recvTickMost)
       V->c.recvTickMost = V->recvNow;
     V->recvNow = 0;
+    /* nothing live here: what this seat said of its newest position has
+     * reached its counts, and a seat whose proven rows stop short of that
+     * position has not said it was there.  It is owed the word still, as a
+     * re-send is, retired by its own alone: the newest record's
+     * description, to it alone, once the position has left and at every
+     * abandon after, and, the last link gone, at every tick, since the
+     * abandon that is left is all the saying there will be: until it names
+     * the position or the end is run.  It cannot place the name, or minted
+     * it last, and launches its next position on it, whose rows name a
+     * record.  Where every seat has been
+     * heard to name the newest position nothing is said.  It is no answer
+     * to a row, so it leaves the one a tick of those (DESC_AT) as it was: a
+     * record's own description, asked for, takes its place */
+    if (!V->nLive && V->recNew && !END_SHUT(V)
+     && (!V->behindAt || V->lastGone || V->ticks - V->behindAt >= Abandon)) {
+      TESTASSERT(GET32(V->rec + V->recNew->off + REC_NUM) == V->folded);
+      V->behindAt = V->ticks;
+      for (i = 0; i < N; ++i)
+        if (i != V->self && NAMED(V, i) < V->folded && !V->descTo[i]) {
+          V->descTo[i] = V->recNew;
+          ++V->c.descBehind;
+        }
+    }
     /* a search this seat's memory refused is owed, and taken again at
      * every tick until its memory serves it */
     for (wi = 0; wi < V->nLive + V->nKept; ++wi) {
       I = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
       for (i = 0; i < N; ++i) {
         TESTASSERT(!I->srch[i].reported || I->verdict[i]);  /* reported only with a verdict */
-        if (I->srch[i].owed && !I->verdict[i])
+        if (I->srch[i].owed && !I->verdict[i]) {
           I->asmDue[i] = 1;
+          LOOK(V, I);
+        }
       }
     }
     for (wi = 0; wi < V->nLive; ++wi)
@@ -4595,17 +4941,41 @@ heldPutPassDone:
 ownBroadcastLagDone:
         ;
       }
-    /* a pass: every live instance in turn, oldest first, then the
-     * machines records run; a position launched under a tick before is
-     * passed over, nothing it said yet due again */
+    /* a pass: every live instance in turn, oldest first, its agreement
+     * where due and its legs, then the machines records run */
     if (V->nLive + V->nKept
 #ifdef AC_TEST
      && !(V->test && V->test->holdIdle && V->test->holding)  /* -O H: no pass while -8 holds */
 #endif
     ) {
       V->swPhase = SW_ACS;
+      V->sRows = 0;
       V->sIx = 0;
-      V->sMore = V->nLive && !V->live[0]->acsAbandoned && AGED(V->live[0], us);
+      V->sMore = V->sNew = V->nLive && SWEEPDUE(V, V->live[0]);
+      V->sN = V->sA = 0;
+    }
+  } else if (V->swPhase == SW_IDLE
+#ifdef AC_TEST
+          && !(V->test && (V->test->tickHeld || (V->test->holdIdle && V->test->holding)))
+#endif
+  ) {
+    /* between the ticks, a pass of the agreements alone: the library's
+     * sweep to every one due, oldest first, and to no leg */
+#ifdef AC_TEST
+    if (!V->sweepOld && !(V->sweepWait && us - V->sweepAt >= V->sweepWait))
+      for (wi = 0; wi < V->nLive; ++wi)
+        TESTASSERT(V->live[wi]->acsAbandoned || us - V->live[wi]->sweptUs < SWEEP_US(V->live[wi]));
+#endif
+    for (wi = V->sweepOld || (V->sweepWait && us - V->sweepAt >= V->sweepWait) ? 0 : V->nLive;
+         wi < V->nLive && (V->live[wi]->acsAbandoned || us - V->live[wi]->sweptUs < SWEEP_US(V->live[wi])); ++wi)
+      ;
+    if (wi < V->nLive) {
+      V->passUs = us;
+      ++V->c.rowPasses;
+      V->swPhase = SW_ACS;
+      V->sRows = 1;
+      V->sIx = wi;
+      V->sMore = V->sNew = 1;
       V->sN = V->sA = 0;
     }
   }
@@ -4782,9 +5152,10 @@ drain:
       /* the position, by its name: the chain hash before it, which this
        * seat minted at the fold before it [Bracha87 Section 3: all
        * messages of a broadcast tagged (p, k), raised to the chain] */
-      for (wi = 0; wi < V->nLive && memcmp(V->live[wi]->prev, evName, CommitSz); ++wi)
-        ;
-      if (wi == V->nLive) {
+      kn.k0 = evName[0];
+      kn.key = evName + 1;
+      kn.seq = 0;
+      if (!(tn = tLow(&V->liveName, &kn)) || tCmp(&V->liveName, &kn, tn)) {
         unsigned long o;
         unsigned char part;
         unsigned char nm;               /* the tag byte's naming bits */
@@ -5112,6 +5483,30 @@ rowMem:
               ++V->c.copy;
             ++V->c.aheadDup;
             ++SEATC(V, evFrom).resent;
+            /* a description said again, T distinct seats' held under its
+             * name: a position past this seat's is folded elsewhere and
+             * its sender has not heard this seat name it, so the word is a
+             * reason to launch again.  A seat that folds its next on its
+             * own agreement, the descriptions held since before it
+             * launched, has no other where the chain idles */
+            if (!V->aheadNew && evCls == AC_CLS_RCV && evKind == BRACHA87_BESIDE && AC_TAG_VALUE(byte) == AC_PART_DESC) {
+              unsigned int c;
+
+              kn.k0 = evName[0];
+              kn.key = evName + 1;
+              DESC_SEATS(V, c, tn, kn);
+              if (c >= Threshold && AUTHED()) {
+                V->aheadNew = 1;
+#ifdef AC_TEST
+                if (V->test)
+                  ++V->test->saidAgain;
+#endif
+              }
+#ifdef AC_TEST
+              else if (V->test && c >= Threshold)
+                ++V->test->saidFalse;
+#endif
+            }
             free(blob);
             goto drain;
           }
@@ -5156,13 +5551,21 @@ rowMem:
         ah->byShape.own = ah;
         tIns(&V->ahName, &ah->byName);
         tIns(&V->ahShape, &ah->byShape);
+        ah->byDesc.own = 0;
+        if (evCls == AC_CLS_RCV && evKind == BRACHA87_BESIDE && AC_TAG_VALUE(byte) == AC_PART_DESC) {
+          ah->byDesc.k0 = evName[0];
+          ah->byDesc.key = AHEAD_NAME(ah) + 1;
+          ah->byDesc.seq = (unsigned long)AHEAD_TAG(ah)[AC_TAG_SENDER] << 8 | evX;
+          ah->byDesc.own = ah;
+          tIns(&V->ahDesc, &ah->byDesc);
+        }
         ++V->nAhead;
         ++V->c.future;
         ++SEATC(V, evFrom).held;
         V->aheadNew = 1;
         goto drain;
       }
-      I = V->live[wi];
+      I = tn->own;
       ++I->gets;
       evWin = WIN_LIVE;
       evNum = I->num;
@@ -5172,6 +5575,30 @@ rowMem:
         if (evNum > NAMED(V, evFrom))
           NAMED(V, evFrom) = evNum;
       }
+      /* folded here and its agreement let go, its record not yet written:
+       * a row of the agreement, from a seat that has named no later
+       * position, is the evidence a record's is, and what it lacks is
+       * here already -- the subset, every member's agreed value, this
+       * seat's units -- so the recover legs start from the live position.
+       * Once a seat: a leg made here is never made again here, so no
+       * seat holds the position live more than an abandon past its last
+       * leg, and past that the record answers */
+      if (I->stepped && I->acsAbandoned && (evCls == AC_CLS_ACS || evCls == AC_CLS_DIST)
+       && evNum >= NAMED(V, evFrom)) {
+        /* with no unit to carry it, this seat's description alone, once
+         * a tick, so a copy of the row buys no proof until the next */
+        for (sx = i = 0; i < N && !ROUT(I, i, evFrom).f; ++i)
+          if (BKR94ACS_BIT_TST(I->subset, i) && i != evFrom && I->dist[i].held && VALMATCH(VAL(I, i), &I->dist[i]))
+            sx = 1;
+        if (i == N && (sx || I->descAt[evFrom] != V->ticks + 1)) {
+          if (!AUTHED()) {
+            free(blob);
+            goto drain;
+          }
+          goto rcvLaunch;
+        }
+      }
+rcvLaunchedLive:
       dispatchSite = SITE_ARRIVAL;
       goto dispatch;
 arrivalDone:
@@ -5207,7 +5634,8 @@ arrivalDone:
 
     /*
      * RECOVER: a row of seat evFrom's names the position I this seat
-     * retains, and no recover leg of this seat's runs toward it there.
+     * retains, or holds live with its agreement let go, and no recover
+     * leg of this seat's runs toward it there.
      * For every member X of the subset whose unit this seat holds under
      * X's agreed value, its own among them, one bracha87Fig1 point to
      * point, n = 2 and t = 0, this seat its initiator and evFrom the
@@ -5259,17 +5687,19 @@ arrivalDone:
        * this seat (bracha87Fig1.h) */
       pr = bracha87Fig1Init(g->f, 1, 0, CommitSz - 1, 1, 0, 0, Abandon, 1);
       TESTASSERT(!pr);
-      g->swept = us;
+      g->swept = g->said = us;
       pr = bracha87Fig1Initiator(g->f, VAL(I, i));
       TESTASSERT(!pr);
       ++rcvMade;
       ++I->legCnt;
       ++V->c.recoverStarts;
-      trace(V, I->num, "a row of %u names this retained position: recover leg (X=%u) toward it", evFrom, i);
+      trace(V, I->num, I->rx ? "a row of %u names this retained position: recover leg (X=%u) toward it"
+                             : "a row of %u names this position, let go here: recover leg (X=%u) toward it", evFrom, i);
       memcpy(g->v, VAL(I, i), CommitSz);
       g->fed = FED_BOTH;
       g->owed = OWED(BRACHA87_INITIAL);
       ++I->gOwed;
+      OWES(V, I);
       fX = i;
       fS = V->self;
       bracha87Fig1Input(g->f, BRACHA87_INITIAL, 0, VAL(I, i), 0, f1out);
@@ -5286,7 +5716,14 @@ rcvLegDone:
      * from distinct seats, so its description is owed alone.  No HOLDING
      * can answer what no leg carries, so what that seat says next from
      * the position it is at asks again */
-    TESTASSERT(I->rx);                  /* rcvLaunch's instance is a record's, kept */
+    if (!I->rx) {
+      if (!rcvMade) {
+        I->descAt[evFrom] = V->ticks + 1;
+        I->descDue[evFrom] = 1;
+        REPLIES(V, I, evFrom);
+      }
+      goto rcvLaunchedLive;             /* a live position's: its record says the rest */
+    }
     if (!rcvMade) {
 #ifdef AC_TEST
       /* -o's release: this seat's first record of it */
@@ -5306,11 +5743,12 @@ rcvLegDone:
         struct msg *m;
 
         m = &V->q[V->qHead++];
-        for (wi = 0; wi < V->nLive + V->nKept
-                     && (wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive])->num != m->inst; ++wi)
-          ;
+        if ((wi = m->inst - LIVE_NUM(V, 0)) >= V->nLive)
+          for (wi = V->nLive; wi < V->nLive + V->nKept && V->kept[wi - V->nLive]->num != m->inst; ++wi)
+            ;
         TESTASSERT(wi < V->nLive + V->nKept);  /* let go only from the drained loop's exits */
         I = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
+        TESTASSERT(I->num == m->inst);
         evCls = AC_TAG_CLASS(m->byte);
         evKind = AC_TAG_KIND(m->byte);
         evValue = AC_TAG_VALUE(m->byte);
@@ -5340,7 +5778,15 @@ handbackDone:
         V->aheadMore = 1;
       else if (V->aheadDue) {
         /* the first held under a live name, in its arrival order */
-        for (ah = 0, sx = 0; !ah && V->nAhead && sx < V->nLive; ++sx) {
+#ifdef AC_TEST
+        for (sx = 0; sx < LIVE_AT(V, V->aheadAt); ++sx) {
+          kn.k0 = V->live[sx]->prev[0];
+          kn.key = V->live[sx]->prev + 1;
+          kn.seq = 0;
+          TESTASSERT(!(tn = tLow(&V->ahName, &kn)) || tn->k0 != kn.k0 || memcmp(tn->key, kn.key, CommitSz - 1));
+        }
+#endif
+        for (ah = 0, sx = LIVE_AT(V, V->aheadAt); !ah && V->nAhead && sx < V->nLive; ++sx) {
           kn.k0 = V->live[sx]->prev[0];
           kn.key = V->live[sx]->prev + 1;
           kn.seq = 0;
@@ -5348,8 +5794,11 @@ handbackDone:
             ah = tn->own;
         }
         if (ah) {
+          V->aheadAt = LIVE_NUM(V, sx - 1);
           tDel(&V->ahName, &ah->byName);
           tDel(&V->ahShape, &ah->byShape);
+          if (ah->byDesc.own)
+            tDel(&V->ahDesc, &ah->byDesc);
           blob = ah->b;
           blobLen = ah->len;
           if (ah->part)
@@ -5364,9 +5813,14 @@ handbackDone:
         }
         V->aheadDue = 0;
       }
-      for (wi = 0; wi < V->nLive + V->nKept
+#ifdef AC_TEST
+      for (wi = 0; !V->subsetDue && wi < V->nLive + V->nKept; ++wi)
+        TESTASSERT(!(wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive])->subsetDue);
+#endif
+      for (wi = V->subsetDue ? 0 : V->nLive + V->nKept; wi < V->nLive + V->nKept
                    && !(wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive])->subsetDue; ++wi)
         ;
+      V->subsetDue = wi < V->nLive + V->nKept;
       if (!lMem && wi < V->nLive + V->nKept) {
         I = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
         /*
@@ -5402,14 +5856,14 @@ handbackDone:
             if (!(gg->f = TESTALLOC(V, AC_MEM_OWN, 0, calloc(1, bracha87Fig1Sz(N - 1, CommitSz - 1, MaxByz + 1))))) {
               /* this seat's memory refused it: the legs made stand, and
                * the rest wait for the seat's next call */
-              I->subsetDue = 1;
+              I->subsetDue = V->subsetDue = 1;
               ++V->c.ownMem;
               lMem = 1;
               goto legsMem;
             }
             pr = bracha87Fig1Init(gg->f, N - 1, MaxByz, CommitSz - 1, MaxByz + 1, j, V->self, Abandon, 1);
             TESTASSERT(!pr);            /* its refusals are parameters derive validated */
-            gg->swept = gg->made = us;
+            gg->swept = gg->said = gg->made = us;
             gg->cycled = 0;
             ++I->legCnt;
             if (j != V->self)
@@ -5421,6 +5875,7 @@ handbackDone:
             trace(V, I->num, "leg (X=%u S=%u) launched", i, j);
             gg->owed = OWED(BRACHA87_INITIAL);
             ++I->gOwed;
+            OWES(V, I);
             g = gg;
             fX = i;
             fS = j;
@@ -5438,8 +5893,40 @@ launchLegDone:
     }
 
 legsMem:
+    /* at each link marked since the last look, oldest first: its members'
+     * assembly, its fold, its reports.  What each reads moves at a part
+     * held, at the subset, at a verdict, which is had here, and at the
+     * passes owed and last, each marking it */
+#ifdef AC_TEST
     for (wi = 0; wi < V->nLive + V->nKept; ++wi) {
+      unsigned int leaf;
+
+      I = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
+      TESTASSERT(!I->look || V->look);
+      if (I->look)
+        continue;
+      for (i = 0; i < N; ++i)
+        TESTASSERT(!I->asmDue[i] && (!I->haveSubset || !BKR94ACS_BIT_TST(I->subset, i) || i == V->self
+                                     || I->srch[i].reported || !I->verdict[i]));
+      TESTASSERT(I->reported0 || !I->stepped);
+      if (!I->haveSubset || I->stepped)
+        continue;
+      for (i = 0; i < N; ++i) {
+        if (!BKR94ACS_BIT_TST(I->subset, i) || i == V->self || (I->dist[i].sign && VALMATCH(VAL(I, i), &I->dist[i])))
+          continue;
+        for (leaf = 0; leaf < N - 1 && !(EXCH(I, i, leaf).sign && VALMATCHX(VAL(I, i), &EXCH(I, i, leaf))); ++leaf)
+          ;
+        if (leaf == N - 1)
+          break;
+      }
+      TESTASSERT(i < N);                /* a member with no sign part under its value */
+    }
+#endif
+    for (wi = V->look ? 0 : V->nLive + V->nKept, V->look = 0; wi < V->nLive + V->nKept; ++wi) {
     I = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
+    if (!I->look)
+      continue;
+    I->look = 0;
 
     /*
      * Assemble: a part of X landed, or SUBSET, and only once this
@@ -6236,6 +6723,37 @@ legsMem:
         I->stepped = 1;
         I->foldTick = V->ticks;
         ++V->folded;
+        /* folded on T descriptions, so this seat was behind; and where T
+         * distinct seats' descriptions are held under one name it has not
+         * minted, one of them a correct seat's, a position past this one
+         * is folded elsewhere.  The same rows again launch nothing, so
+         * the fold does: fewer than T, which t faulty seats can have held
+         * here for good, do not.  At the head T are held only of a let-go
+         * position, played back by the network: a position a return.  A
+         * live position's rows may wait their turn here still: not those */
+        if (I->recovered) {
+          struct tnod *hn;
+          unsigned int c;
+          unsigned int lv;
+
+          kn.k0 = 0;
+          memset(kb, 0, CommitSz);
+          kn.key = kb;
+          kn.seq = 0;
+          for (c = 0; c < Threshold && (hn = tLow(&V->ahDesc, &kn)); kn.seq = ~0UL) {
+            const unsigned char *at;
+
+            at = AHEAD_NAME((struct ahead *)hn->own);
+            kn.k0 = at[0];
+            kn.key = at + 1;
+            for (lv = 0; lv < V->nLive && memcmp(V->live[lv]->prev, at, CommitSz); ++lv)
+              ;
+            if (lv == V->nLive)
+              DESC_SEATS(V, c, hn, kn);
+          }
+          if (c >= Threshold)
+            V->aheadNew = 1;
+        }
         /*
          * The end: the first fold whose subset holds more than t
          * members carrying it, counted in this one subset.  t faulty
@@ -6594,6 +7112,7 @@ recCopyRoomDone:
          && V->legTicks - I->srch[i].partAt >= Abandon) {
           I->srch[i].final = 1;
           I->asmDue[i] = 1;
+          LOOK(V, I);
           trace(V, I->num, "an abandon past %u's last part, at threshold: the search's last pass over what is held", i);
         }
       for (i = 0; i < N; ++i)
@@ -6653,16 +7172,17 @@ recCopyRoomDone:
      * under a name not yet minted is a reason once, at its arrival: a
      * seat re-sending the same rows, one gone past the retention among
      * them, launches nothing more, where a seat ahead sends rows under
-     * new names as it goes.  A position is every seat's agreement on
-     * every seat's input, and an idle chain sends nothing; nothing
-     * launches after the chain's last link.  The oldest leaves the live
-     * window between passes, once every member there without a verdict
-     * has had the search's last pass over what is held and every
-     * member's report is out but those under threshold or with that
-     * pass owed, and nothing in hand names it: its record goes to the
-     * retention, with the assembly of such a member, the current step
-     * moves over the link it minted, and it is let go.  Nothing else
-     * lets a position go.
+     * new names as it goes; and T seats' descriptions held under one
+     * such name are a reason again at a DISCOVER's fold and when one of
+     * them is said again.  A position is every seat's agreement on
+     * every seat's input, and an idle chain launches nothing; nothing
+     * launches after the chain's last link.  The oldest leaves the live window between passes, once every
+     * member there without a verdict has had the search's last pass over
+     * what is held and every member's report is out but those under
+     * threshold or with that pass owed, and nothing in hand names it:
+     * its record goes to the retention, with the assembly of such a
+     * member, the current step moves over the link it minted, and it is
+     * let go.  Nothing else lets a position go.
      */
     /* the oldest link leaves once it has folded here and every machine
      * of it has abandoned, each at its count of its own class's sweeps:
@@ -6681,6 +7201,7 @@ recCopyRoomDone:
           if (BKR94ACS_BIT_TST(in->subset, i) && i != V->self && !in->verdict[i]) {
             in->srch[i].final = 1;
             in->asmDue[i] = 1;
+            LOOK(V, in);
           }
         trace(V, in->num, "every machine abandoned: the search's last pass over what is held");
       } else if (!lMem && V->swPhase == SW_IDLE && !(V->eActive && V->eI == in) && !(V->held && V->heldI == in)) {
@@ -6871,6 +7392,19 @@ recRoomDone:
           }
           rx->off = rx->anchor = V->recHead;
           rx->kept = 0;
+          V->recNew = rx;
+          V->behindAt = 0;
+          /* a seat carried while the position was live, its word that nothing
+           * more is owed it heard on those legs: held with the record */
+          for (j = 0; j < N; ++j)
+            if (j != V->self && recHeard(V, in, j)) {
+#ifdef AC_TEST
+              /* -o's release: this seat's first record of the word */
+              if (V->test)
+                trace(V, in->num, "%u owed nothing, held with the record: its word", j);
+#endif
+              rx->done[j >> 3] |= 1 << (j & 7);
+            }
           rx->byName.k0 = r[REC_NAME];
           rx->byName.key = r + REC_NAME + 1;
           rx->byName.seq = 0;
@@ -6919,6 +7453,7 @@ recRoomDone:
             *k = *in;
             k->a = 0;
             k->oAcs = 0;
+            k->rowUs = 0;
             k->aQ = 0;
             k->rAcs = 0;
             k->rCopy = 0;
@@ -6939,6 +7474,7 @@ recRoomDone:
             memset(k->rLeg, 0, N * RLEG_ROW);
             k->ownDue = 0;
             k->legCnt = k->legGone = 0;
+            k->rcvMem = 0;                 /* of the legs freed above */
             /* only the members kept: the rest is let go here, as the
              * position's end would have let it go */
             for (i = 0; i < N; ++i) {
@@ -6966,6 +7502,9 @@ recRoomDone:
             k->rx = rx;
             k->endTick = V->ticks;
             rx->kept = k;
+            /* a description it owes goes with it */
+            for (i = 0; i < N; ++i)
+              V->replyKept[i] |= k->descDue[i];
             V->kept[V->nKept++] = k;
             ++V->c.kept;
             for (i = 0; i < N; ++i)
@@ -6974,9 +7513,11 @@ recRoomDone:
             instCarve(S, in, kt);
             trace(V, k->num, "its assembly kept with its record: members under threshold or owed a pass");
           }
+          tDel(&V->liveName, &in->byName);
           instFree(S, in);
           memmove(&V->live[0], &V->live[1], (V->nLive - 1) * sizeof (V->live[0]));
           --V->nLive;
+          V->sweepOld = 1;
         }
       }
     }
@@ -6992,9 +7533,13 @@ leaveMem:
      * folded past the position sees that name as a past link and starts
      * its recover legs toward this one, which give it the subset it
      * missed */
-    for (wi = 0; wi < V->nLive; ++wi) {
+#ifdef AC_TEST
+    for (wi = 0; !V->letGo && wi < V->nLive; ++wi)
+      TESTASSERT(!V->live[wi]->haveSubset || V->live[wi]->acsAbandoned || !PAST_ABANDON(V, V->live[wi]));
+#endif
+    for (wi = V->letGo ? 0 : V->nLive, V->letGo = 0; wi < V->nLive; ++wi) {
       I = V->live[wi];
-      if (I->haveSubset && !I->acsAbandoned && bkr94acsSweeps(I->a) >= Abandon) {
+      if (I->haveSubset && !I->acsAbandoned && PAST_ABANDON(V, I)) {
 #ifdef AC_TEST
         /* -O L: held where another seat's recover leg has a machine here */
         if (V->test && V->test->letGoHeld) {
@@ -7002,11 +7547,13 @@ leaveMem:
             ;
           if (j < N * N) {
             ++V->test->letGoWaits;
+            V->letGo = 1;
             continue;
           }
         }
 #endif
         I->acsAbandoned = 1;
+        V->sweepOld = 1;
         /* and what it owed unsaid goes with it, its first sends and its
          * replies, and a message of it the talk left held for the
          * framer: a send in hand of it goes at the talk's head, a pass's
@@ -7056,15 +7603,16 @@ leaveMem:
      * something else under the same tag: what the fold lacks comes by
      * recovery, a member's sign part, or a subset DISCOVERed from seats
      * that folded the position */
-    for (wi = 0; wi < V->nLive; ++wi) {
-      I = V->live[wi];
-      if (!I->stepped && !I->ownDue && (I->launched || I->haveSubset)
-       && (I->acsAbandoned || bkr94acsSweeps(I->a) >= Abandon)
-       && (!LEG(I, V->self, V->self).f
-        || (bracha87Fig1State(LEG(I, V->self, V->self).f) & BRACHA87_F1_ABANDONED)))
-        break;
-    }
-    if (wi < V->nLive && !V->quiet && !lMem) {
+#ifdef AC_TEST
+    for (wi = 0; wi + 1 < V->nLive; ++wi)
+      TESTASSERT(V->live[wi]->stepped);
+#endif
+    /* the newest alone can be: each launches on the fold before it */
+    if (V->nLive && !(I = V->live[V->nLive - 1])->stepped && !I->ownDue && (I->launched || I->haveSubset)
+     && (I->acsAbandoned || PAST_ABANDON(V, I))
+     && (!LEG(I, V->self, V->self).f
+      || (bracha87Fig1State(LEG(I, V->self, V->self).f) & BRACHA87_F1_ABANDONED))
+     && !V->quiet && !lMem) {
 ownAlone:
       g = &LEG(I, V->self, V->self);
       if (g->f) {
@@ -7089,7 +7637,7 @@ ownAlone:
       }
       pr = bracha87Fig1Init(g->f, N - 1, MaxByz, CommitSz - 1, MaxByz + 1, V->self, V->self, Abandon, 1);
       TESTASSERT(!pr);                  /* its refusals are parameters derive validated */
-      g->swept = us;
+      g->swept = g->said = us;
       pr = bracha87Fig1Initiator(g->f, I->own->apex);
       TESTASSERT(!pr);                  /* the initiator, once, at its start */
       ++I->legCnt;
@@ -7097,6 +7645,7 @@ ownAlone:
       g->fed = FED_BOTH;
       g->owed = OWED(BRACHA87_INITIAL);
       ++I->gOwed;
+      OWES(V, I);
       if (I->stepped) {
         ++V->c.heldRepeated;
         trace(V, I->num, "a launch held, a member short here and the position's machines gone: its own value broadcast alone, a bracha87Fig1");
@@ -7143,7 +7692,7 @@ ownAloneDone:
       /* the last position folded has every member's message here first:
        * assembled, or its verdict otherwise */
       TESTASSERT(V->folded);              /* launchDue holds every pass before the first (the launch above) */
-      for (lI = 0, lw = 0; lw < V->nLive + V->nKept; ++lw)
+      for (lI = 0, lw = V->nLive ? V->nLive - 1 : 0; lw < V->nLive + V->nKept; ++lw)  /* live, the newest */
         if ((lI = lw < V->nLive ? V->live[lw] : V->kept[lw - V->nLive])->num == V->folded)
           break;
       if (lw < V->nLive + V->nKept) {
@@ -7194,9 +7743,11 @@ launchNone:
      * The talk, while nothing is held and the seat is not quiet.  In
      * order: the send in hand, to its next recipient; then the next
      * stop with a turn to take: another seat's, a reply owed it; this
-     * seat's own, a reply to itself, an instance that owes a send it
-     * has taken -- the oldest live instance first -- legs before ACS;
-     * the pass's next re-send, or its next step -- for every live
+     * seat's own, a reply to itself; the pass's steps that say nothing,
+     * back to back, while none of its re-sends waits to be said; an
+     * instance that owes a send it has taken -- the oldest live
+     * instance first -- legs before ACS; the pass's next re-send, or
+     * its next step -- for every live
      * instance in turn, its ACS seat's sweep, a step at a time until it
      * returns 0, then one sweep to each of its legs, and for every kept
      * assembly the sweeps to its legs; and, no pass in hand, the value
@@ -7389,11 +7940,92 @@ keyWalkTalkDone:
            || (V->eOne && rj != V->eTo)
            || (V->eHeardOk && BRACHA87_BIT_TST(V->eHeard, rj))
            || (V->eRecip && !BRACHA87_BIT_TST(V->sRecip, rj))
-           || (rj == V->self && V->eCls != AC_CLS_ACS && V->eKind == BRACHA87_INITIAL)) {
+           || (rj == V->self && V->eCls != AC_CLS_ACS && V->eKind == BRACHA87_INITIAL)
+           || (V->eSweep && V->sMore && !V->eOne && !V->eGate
+               && (V->eCls == AC_CLS_ACS || (V->eCls == AC_CLS_DIST && V->eKind != BRACHA87_INITIAL))
+               && (V->eI->saidG[SAIDG_AT(V)] == V->eI->sweepGen
+                || V->eI->saidG[SAIDG_AT(V)] == (V->eI->sweepGen == 1 ? 255 : V->eI->sweepGen - 1)))) {
             ++V->eJ;
             continue;
           }
+          /* counted where its tick has gone by: a value's, since it was
+           * said; a leg's, at any sweep, which comes a leg tick from the
+           * leg's making or its last sweep, so one still held then was
+           * said, or left, later than that tick's own send.  Either way
+           * the seat had more to send before it than its tick (unitLate) */
+          if (V->eCls != AC_CLS_ACS && V->eSweep && V->eKind == BRACHA87_INITIAL && UNITHELD(V, rj, us)) {
+            if (V->eCls == AC_CLS_LEG || (V->eCls == AC_CLS_DIST && us - V->eI->saidUs[rj] >= (unsigned long)TickMs * 1000))
+              ++V->c.unitLate;
+            ++V->eJ;
+            continue;
+          }
+          /* a row proves a position only once its name is minted here, and
+           * that took the fold of every one before it, its subset held */
+          TESTASSERT(V->eI->num >= NAMED(V, rj) || V->eI->haveSubset);
+          if (OWED_PAST(V, rj)) {
 #ifdef AC_TEST
+            if (!V->test || !(V->test->sayPast & 2))
+#endif
+            {
+#ifdef AC_TEST
+              if (V->test && V->eCls == AC_CLS_DIST)
+                ++V->test->outPast;
+#endif
+              ++V->c.unitPast;
+              ++V->eJ;
+              continue;
+            }
+          }
+          /* this seat's (initial, v), its unit beside it, to this seat
+           * again no sooner than its ECHO, the word that it holds both,
+           * could have come (UNITHELD); a row at a sweep only if its
+           * broadcast's newest first saying came before the sweep ahead
+           * of it began, a base tick or more ago, the mark then cleared
+           * so it holds the next sweeps nothing; the sweeps a base tick
+           * apart on their own stamp, which nothing said moves but by the
+           * turns the other sends take ahead of a sweep */
+#ifdef AC_TEST
+          if (V->test && V->eKind == BRACHA87_INITIAL && V->eI->num < NAMED(V, rj)) {
+            if (!V->eSweep && V->eCls == AC_CLS_LEG)
+              ++V->test->firstPast;
+            else if (V->eSweep && V->eCls == AC_CLS_DIST && BKR94ACS_BIT_TST(V->eI->subset, V->self))
+              ++V->test->owedPast;
+          }
+#endif
+#ifdef AC_TEST
+          if (V->test && V->eSweep && V->eCls != AC_CLS_ACS && V->eKind == BRACHA87_INITIAL && rj != V->self) {
+            unsigned int li;
+
+            for (li = 0; li < sizeof (V->test->gone) / sizeof (V->test->gone[0]) && li < V->test->goneN; ++li)
+              if (V->test->gone[li].cls == V->eCls && V->test->gone[li].x == V->eX && V->test->gone[li].to == rj
+               && !memcmp(V->test->gone[li].key, V->eI->prev, sizeof (V->test->gone[li].key))
+               && us - V->test->gone[li].at < (unsigned long)(V->eCls == AC_CLS_LEG ? LegTickMs : TickMs) * 1000
+                                              - (V->eCls == AC_CLS_LEG ? V->legTalkUs : V->talkUs)) {
+                ++V->test->sweptSoon[2];
+                break;
+              }
+          }
+#endif
+          V->eAgeUs = us - (V->eCls == AC_CLS_DIST && !V->eGate && V->eKind == BRACHA87_INITIAL ? V->eI->initUs[UNIT_AT(V->eCls, V->eX, rj)]
+                                                                                              : V->eI->launchUs);
+          /* a leg's sweeps fall at whole passes, where a turn's place in
+           * its pass moves it by its cadence's own send at most, so its
+           * hold counts from that much before */
+          if (V->eCls != AC_CLS_ACS && V->eKind == BRACHA87_INITIAL && rj != V->self) {
+            V->eI->initUs[UNIT_AT(V->eCls, V->eX, rj)] = us - (V->eCls == AC_CLS_LEG ? V->legTalkUs : V->eGate ? V->talkUs : 0);
+            if (V->eCls == AC_CLS_DIST)
+              V->eI->saidUs[rj] = us;
+          }
+          else if (V->eSweep && V->sMore && !V->eOne && !V->eGate && V->eCls <= AC_CLS_DIST)
+            V->eI->saidG[SAIDG_AT(V)] = 0;
+#ifdef AC_TEST
+          /* -z l: the first saying lost, its hold set as if it left */
+          if (V->test && V->test->lose && V->eCls == AC_CLS_DIST && !V->eGate && !V->eSweep
+           && V->eKind == BRACHA87_INITIAL && rj != V->self) {
+            ++V->test->lost;
+            ++V->eJ;
+            continue;
+          }
           /* -f 13: to seat t, the second value's sign part alone, at the
            * first send: held there with no (initial, v) to judge it by,
            * and seat t, holding no INITIAL, is sent the first's with its
@@ -7412,15 +8044,25 @@ keyWalkTalkDone:
             /* the step completing the pass carries no re-send, only the
              * INITIALs its turns fire (bkr94acs.h) */
             TESTASSERT(V->swPhase != SW_ACS || V->sMore || (V->eCls == AC_CLS_ACS && V->eKind == BRACHA87_INITIAL));
+            if (V->swPhase == SW_ACS && V->sRows && V->sMore)
+              ++SEATC(V, rj).sweptRow;
             if (V->swPhase == SW_ACS && !V->sMore)
               ++SEATC(V, rj).sweptTurn;
-            else
+            else if (V->eGate || (V->eCls == AC_CLS_DIST && V->eKind == BRACHA87_INITIAL))
               /* a position with a record has left the live window, past
                * four ticks; one rebuilt from it has no launch here */
-              ++V->c.sweepAge[V->eI->rx ? 3 : (us - V->eI->launchUs) / 1000 < TickMs ? 0
-                            : (us - V->eI->launchUs) / 1000 < 2UL * TickMs ? 1
-                            : (us - V->eI->launchUs) / 1000 < 4UL * TickMs ? 2 : 3];
+              ++V->c.sweepAge[V->eI->rx ? 3 : V->eAgeUs / 1000 < TickMs ? 0
+                            : V->eAgeUs / 1000 < 2UL * TickMs ? 1
+                            : V->eAgeUs / 1000 < 4UL * TickMs ? 2 : 3];
           }
+          /* a row said for the first time: a step's, or a turn the sweep's
+           * completing step fires, never a reply, which another seat's
+           * arrivals draw; its re-send waits the sweep after next (above),
+           * and the agreement's sweeps keep their cadence, which nothing
+           * another seat sends moves but by the first sends and replies it
+           * draws, which go ahead of a sweep */
+          if (V->eCls <= AC_CLS_DIST && !V->eGate && !V->eOne && (!V->eSweep || !V->sMore))
+            V->eI->saidG[SAIDG_AT(V)] = V->eI->sweepGen;
           /* the first INITIAL of this seat's value broadcast to rj, the
            * step's and no sweep's: its round trip starts */
           /* a DIST INITIAL leaves from its dealer alone, never to itself (skipped above) */
@@ -7513,27 +8155,50 @@ keyWalkTalkDone:
       }
       /* the description alone a record owes this stop, read from the
        * record: under the first member that is not this stop, no leg of
-       * that member behind it, and at most one a tick (DESC_OWED) */
+       * that member behind it, and at most one a tick on its rows
+       * (DESC_OWED), beside the newest record's it is said unasked */
       if (V->descTo[V->fl] && !TESTDESCHELD(V)) {
         const unsigned char *rp;
+        const unsigned char *sb;
+        const unsigned char *vp;
+        const unsigned char *nm;
+        unsigned int num;
         unsigned int dl;
         unsigned int m;
 
-        rp = V->rec + V->descTo[V->fl]->off;
-        V->descTo[V->fl] = 0;
+        I = 0;
+descAlone:
+        if (I) {
+          I->descDue[V->fl] = 0;
+          sb = I->subset;
+          vp = I->val;
+          nm = I->prev;
+          num = I->num;
+        } else {
+          rp = V->rec + V->descTo[V->fl]->off;
+          V->descTo[V->fl] = 0;
+          sb = rp + REC_SUBSET;
+          vp = rp + REC_VALS;
+          nm = rp + REC_NAME;
+          num = GET32(rp + REC_NUM);
+        }
         V->eX = N;
-        memcpy(V->ubuf, rp + REC_SUBSET, BITS(N));
+        memcpy(V->ubuf, sb, BITS(N));
         for (dl = BITS(N), m = 0; m < N; ++m)
-          if (BKR94ACS_BIT_TST(rp + REC_SUBSET, m)) {
-            memcpy(V->ubuf + dl, rp + REC_VALS + m * CommitSz, CommitSz);
+          if (BKR94ACS_BIT_TST(sb, m)) {
+            memcpy(V->ubuf + dl, vp + m * CommitSz, CommitSz);
             dl += CommitSz;
             if (V->eX == N && m != V->fl)
               V->eX = m;
           }
         V->eOne = 1;
-        ++V->c.descAlone;
-        trace(V, GET32(rp + REC_NUM), "a row of %u names this record, which holds nothing to carry it: its description alone", V->fl);
-        emit(V, 0, rp + REC_NAME, V->fl, AC_TAG_BYTE(AC_CLS_RCV, BRACHA87_BESIDE, AC_PART_DESC),
+        if (!I && NAMED(V, V->fl) < num)
+          trace(V, num, "nothing live, and %u has named no position past %u: the newest record's description to it", V->fl, NAMED(V, V->fl));
+        else {
+          ++V->c.descAlone;
+          trace(V, num, "a row of %u names this %s, which holds nothing to carry it: its description alone", V->fl, I ? "position" : "record");
+        }
+        emit(V, 0, nm, V->fl, AC_TAG_BYTE(AC_CLS_RCV, BRACHA87_BESIDE, AC_PART_DESC),
              V->eX, V->fl, V->self, V->ubuf, dl, &V->held);
         if (V->held) {
           V->heldI = 0;
@@ -7541,16 +8206,45 @@ keyWalkTalkDone:
         }
         continue;
       }
-      for (wi = 0; wi < V->nLive + V->nKept; ++wi) {
+      for (wi = LIVE_AT(V, V->replyAt[V->fl]); wi < V->nLive && !V->live[wi]->descDue[V->fl]
+           && !V->live[wi]->rDueG[V->fl] && !V->live[wi]->rDueA[V->fl]; ++wi)
+        ;
+      V->replyAt[V->fl] = LIVE_NUM(V, wi);
+      if (wi == V->nLive && !V->replyKept[V->fl])
+        wi = V->nLive + V->nKept;
+#ifdef AC_TEST
+      {
+        unsigned int at;
+
+        for (at = 0; at < wi; ++at) {
+          I = at < V->nLive ? V->live[at] : V->kept[at - V->nLive];
+          TESTASSERT(I->gone || (!I->descDue[V->fl] && !I->rDueG[V->fl] && !I->rDueA[V->fl]));
+        }
+      }
+#endif
+      for (; wi < V->nLive + V->nKept; ++wi) {
         unsigned char *rr;
 
         V->eI = wi < V->nLive ? V->live[wi] : V->kept[wi - V->nLive];
         if (V->eI->gone)
           continue;
+        if (V->eI->descDue[V->fl] && !TESTDESCHELD(V)) {
+          I = V->eI;
+          goto descAlone;
+        }
         while (V->eI->rDueG[V->fl]) {
           rr = V->eI->rLeg + V->fl * RLEG_ROW;
-          for (sx = 0; !(rr[sx >> 3] & (1 << (sx & 7)));)
+          for (sx = V->eI->rAtG[V->fl]; !(rr[sx >> 3] & (1 << (sx & 7)));)
             sx += !(sx & 7) && !rr[sx >> 3] ? 8 : 1;
+#ifdef AC_TEST
+          {
+            unsigned int at;
+
+            for (at = 0; at < sx; ++at)
+              TESTASSERT(!(rr[at >> 3] & (1 << (at & 7))));
+          }
+#endif
+          V->eI->rAtG[V->fl] = sx;
           rr[sx >> 3] &= ~(1 << (sx & 7));
           --V->eI->rDueG[V->fl];
           V->eG = &V->eI->leg[sx >> 1];
@@ -7573,12 +8267,20 @@ keyWalkTalkDone:
         if (!V->eI->rDueA[V->fl])
           continue;
         TESTASSERT(wi < V->nLive);      /* the keep clears its ACS replies and has no ACS */
-        /* the row read from its first round, a byte at a time past the
-         * empty ones: the rounds in hand come first, and a scan reaches
-         * far only for a stop owed nothing nearer */
+        /* the row read from the first that may be owed, a byte at a time
+         * past the empty ones: the rounds in hand come first */
         rr = V->eI->rAcs + V->fl * RACS_ROW;
-        for (sx = 0; !(rr[sx >> 3] & (1 << (sx & 7)));)
+        for (sx = V->eI->rAtA[V->fl]; !(rr[sx >> 3] & (1 << (sx & 7)));)
           sx += !(sx & 7) && !rr[sx >> 3] ? 8 : 1;
+#ifdef AC_TEST
+        {
+          unsigned int at;
+
+          for (at = 0; at < sx; ++at)
+            TESTASSERT(!(rr[at >> 3] & (1 << (at & 7))));
+        }
+#endif
+        V->eI->rAtA[V->fl] = sx;
         rr[sx >> 3] &= ~(1 << (sx & 7));
         --V->eI->rDueA[V->fl];
         V->eKind = BRACHA87_ECHO + (sx & 1);
@@ -7588,6 +8290,7 @@ keyWalkTalkDone:
         V->eOne = 1;
         goto acsNamed;
       }
+      V->replyKept[V->fl] = TESTDESCHELD(V);  /* none kept owes it, but a description the test holds */
       if (V->fl == V->self)
         goto ownStop;
 nextStop:
@@ -7604,13 +8307,38 @@ ownStop:
        * then the pass, this seat's re-sends.  Last, and only with no
        * pass in hand, new business: a launched link's value broadcast,
        * which starts an instance at every other seat, each owing its
-       * ECHO and READY and re-sending them until answered.  An instance
-       * that owes: the oldest first */
-      for (sx = 0; sx < V->nLive + V->nKept; ++sx) {
-        V->eI = sx < V->nLive ? V->live[sx] : V->kept[sx - V->nLive];
-        if ((V->eI->gOwed || V->eI->aOwed) && !V->eI->gone)
-          break;
+       * ECHO and READY and re-sending them until answered.  Ahead of
+       * all of it, a pass in hand with none of its re-sends waiting
+       * takes its steps: a step costs the wire nothing until it finds a
+       * re-send, and a turn of the wire for each would hold the pass,
+       * and the tick behind it, for as many turns as the seat holds
+       * instances and legs, whatever the physics; what a step finds
+       * waits its turn below.  An instance that owes: the oldest first */
+      if (V->swPhase != SW_IDLE && V->sA >= V->sN && !V->eActive)
+        goto passStep;
+      for (sx = LIVE_AT(V, V->owedAt); sx < V->nLive && !V->live[sx]->gOwed && !V->live[sx]->aOwed; ++sx)
+        ;
+      V->owedAt = LIVE_NUM(V, sx);
+      if (sx == V->nLive) {
+        if (V->owedKept)
+          for (; sx < V->nLive + V->nKept && (V->kept[sx - V->nLive]->gone || !V->kept[sx - V->nLive]->gOwed); ++sx)
+            ;
+        else
+          sx = V->nLive + V->nKept;
+        V->owedKept = sx < V->nLive + V->nKept;
       }
+#ifdef AC_TEST
+      {
+        unsigned int at;
+
+        for (at = 0; at < sx; ++at) {
+          I = at < V->nLive ? V->live[at] : V->kept[at - V->nLive];
+          TESTASSERT(I->gone || (!I->gOwed && !I->aOwed));
+        }
+      }
+#endif
+      if (sx < V->nLive + V->nKept)
+        V->eI = sx < V->nLive ? V->live[sx] : V->kept[sx - V->nLive];
       if (sx < V->nLive + V->nKept && V->eI->gOwed) {
         /* its next leg that owes, among the N x N legs and the recover
          * legs: of this seat's to a returner, of another's to this seat */
@@ -7643,7 +8371,14 @@ legNamed:
         for (V->eKind = BRACHA87_INITIAL; !(V->eG->owed & OWED(V->eKind)); ++V->eKind)
           ;
         V->eG->owed &= ~OWED(V->eKind);
-        V->eActive = 1;
+        if (V->eCls == AC_CLS_RCV && V->eKind == BRACHA87_INITIAL && LEG_PAST(V, V->eI->num, V->eX, V->eR))
+          ++V->c.legPast;
+        else
+          V->eActive = 1;
+#ifdef AC_TEST
+        if (V->test && !V->eActive)
+          ++V->test->pastFirst;
+#endif
         if (!V->eG->owed)
           --V->eI->gOwed;
         continue;
@@ -7677,6 +8412,7 @@ acsNamed:
         V->eActive = 1;
         continue;
       }
+passStep:
       if (V->swPhase == SW_ACS) {
         V->eI = V->sIx < V->nLive ? V->live[V->sIx] : V->kept[V->sIx - V->nLive];
         /* an agreement let go inside this pass, at the work the talk
@@ -7695,6 +8431,25 @@ acsNamed:
 #endif
           V->sA = V->sN;
           V->sMore = 0;
+        }
+        if (V->sMore && V->sNew) {
+          /* its sweep begins, stamped on the call's clock: behind a
+           * backlog the pass began long before, and the next sweep, a
+           * cadence from there, would say again what this one's time
+           * had only now said */
+          V->sNew = 0;
+#ifdef AC_TEST
+          if (V->test) {
+            if (V->eI->tSweeps && us - V->eI->tSweptUs < (unsigned long)BaseTickMs * 1000)
+              ++V->test->sweptSoon[0];
+            V->eI->tSweeps = 1;
+            V->eI->tSweptUs = us;
+          }
+#endif
+          V->eI->sweptUs = us;
+          V->sweepOld = 1;
+          if (!++V->eI->sweepGen)
+            V->eI->sweepGen = 1;
         }
         if (V->sA < V->sN) {
           /* the step's next send */
@@ -7718,17 +8473,23 @@ acsNamed:
           ++V->sA;
           continue;
         }
+        if (!V->sMore && V->sRows) {
+          /* this pass's next agreement due, or its end, which is work as
+           * a tick's is (below) */
+          V->sN = V->sA = 0;
+          while (++V->sIx < V->nLive && !SWEEPDUE(V, V->live[V->sIx]))
+            ;
+          if (V->sIx < V->nLive)
+            V->sMore = V->sNew = 1;
+          else {
+            V->swPhase = SW_IDLE;
+            V->talkWork = 1;
+          }
+          continue;
+        }
         if (!V->sMore) {
           V->swPhase = SW_F1;
           V->sI = 0;
-          /* a position launched under a tick before, its legs passed over
-           * with its ACS seat: the tick is its value broadcast's
-           * cadence, and no exchange leg of it is due, each a leg tick
-           * from its making (swept) */
-          if (V->sIx < V->nLive && !AGED(V->live[V->sIx], us)) {
-            V->sI = 3 * N * N;
-            ++V->c.sweepYoung;
-          }
           V->sN = V->sA = 0;
           continue;
         }
@@ -7773,6 +8534,8 @@ acsNamed:
         goto runAcs;
 runAcsSweepDone:
         V->talkWork = 1;
+        if (!V->sN)
+          goto passStep;              /* it said nothing: the next at once */
         continue;
       }
       if (V->swPhase == SW_F1) {
@@ -7805,7 +8568,7 @@ runAcsSweepDone:
           V->sN = V->sA = 0;
           if (++V->sIx < V->nLive + V->nKept) {
             V->swPhase = SW_ACS;
-            V->sMore = V->sIx < V->nLive && !V->live[V->sIx]->acsAbandoned && AGED(V->live[V->sIx], us);
+            V->sMore = V->sNew = V->sIx < V->nLive && SWEEPDUE(V, V->live[V->sIx]);
           } else {
             /* the pass's end is work: the position's end waits for it,
              * and a pass over stopped seats takes no step that would
@@ -7833,7 +8596,7 @@ runAcsSweepDone:
         ++V->sI;
         V->sN = V->sA = 0;
         if (!V->sG->f || V->eI->gone)
-          continue;
+          goto passStep;
         /* a leg at its class's cadence, counted from its making: the
          * caller's cadence, the sweeps counted from Init
          * (bracha87Fig1.h); an exchange leg's the legs', a recover leg's
@@ -7845,14 +8608,28 @@ runAcsSweepDone:
          * a pass spans, and a sweep stamps the pass's.  A leg made inside
          * this pass bears its making's call, past the pass's stamp, where
          * that difference wraps and reads due: the call's clock holds it
-         * its cadence from its making */
+         * its cadence from its making.  Behind a backlog a pass runs on
+         * past its tick and the next starts at its end, so a sweep waits
+         * from where the last one ran too, the cadence less its own
+         * send: what a turn's place moves in passes that wait on
+         * nothing, so there it holds none over to the next pass */
         {
           unsigned long cad;
 
           cad = (unsigned long)(V->sCls == AC_CLS_LEG ? LegTickMs : TickMs) * 1000;
-          if (V->lastTickUs - V->sG->swept < cad || us - V->sG->swept < cad)
-            continue;
+          if (V->lastTickUs - V->sG->swept < cad || us - V->sG->swept < cad
+           || us - V->sG->said < cad - (V->sCls == AC_CLS_LEG ? V->legTalkUs : V->talkUs))
+            goto passStep;
+#ifdef AC_TEST
+          if (V->test) {
+            if (V->sG->tSweeps && us - V->sG->tSweptUs < cad - (V->sCls == AC_CLS_LEG ? V->legTalkUs : V->talkUs))
+              ++V->test->sweptSoon[1];
+            V->sG->tSweeps = 1;
+            V->sG->tSweptUs = us;
+          }
+#endif
           V->sG->swept = V->lastTickUs;
+          V->sG->said = us;
         }
         I = V->eI;
         g = V->sG;
@@ -7869,6 +8646,21 @@ runAcsSweepDone:
           trace(V, I->num, "leg (X=%u S=%u) abandoned at its count", fX, fS);
           nout = 0;
         }
+        /* its INITIAL, and the unit beside it, to a returner past it */
+        if (V->sCls == AC_CLS_RCV && LEG_PAST(V, I->num, fX, V->sR)) {
+          for (sx = 0; sx < nout && f1out[sx] != BRACHA87_INITIAL_ALL; ++sx)
+            ;
+          if (sx < nout) {
+            ++V->c.legPast;
+            --nout;
+            memmove(&f1out[sx], &f1out[sx + 1], (nout - sx) * sizeof (f1out[0]));
+          }
+        }
+#ifdef AC_TEST
+        if (V->test && V->sCls == AC_CLS_RCV && fX == V->self && I->num < NAMED(V, V->sR))
+          for (sx = 0; sx < nout; ++sx)
+            V->test->ownPast += f1out[sx] == BRACHA87_INITIAL_ALL;
+#endif
         V->sN = nout;
         memcpy(V->sOut, f1out, sizeof (V->sOut));
         V->sRecipOk = V->sERecipOk = 0;
@@ -7899,13 +8691,19 @@ runAcsSweepDone:
         goto runF1;
 runF1SweepDone:
         V->talkWork = 1;
+        if (!V->sN)
+          goto passStep;
         continue;
       }
       /* no pass in hand: the value broadcast of a link launched, the
        * oldest first */
-      for (sx = 0; sx < V->nLive && !V->live[sx]->ownDue; ++sx)
+#ifdef AC_TEST
+      for (sx = 0; !V->ownDue && sx < V->nLive; ++sx)
+        TESTASSERT(!V->live[sx]->ownDue);
+#endif
+      for (sx = V->ownDue ? 0 : V->nLive; sx < V->nLive && !V->live[sx]->ownDue; ++sx)
         ;
-      if (sx == V->nLive)
+      if (!(V->ownDue = sx < V->nLive))
         goto nextStop;
       I = V->live[sx];
       I->ownDue = 0;
@@ -7966,6 +8764,9 @@ heldPut:
   }
 #endif
   TESTASSERT(!V->heldI || V->eGate || !V->heldI->acsAbandoned || V->heldI->ceiling);  /* the let-go drops it */
+#ifdef AC_TEST
+  pAnew = V->egr.c.anew;
+#endif
   if ((pr = TESTCALL(V, AC_MEM_PUT, 0, -1, rsecFrmEgrPut(&V->egr, V->obuf, V->held, us)))) {
     TESTASSERT(pr != 2);                /* emit asked: none unsent, nor taken again */
     if (pr < 0)
@@ -7976,10 +8777,24 @@ heldPut:
       V->tickNow[2 * V->obuf[1]] += V->held;
       V->c.saidBytes[V->putAt >> 4][V->putAt >> 2 & 3][V->putAt & 3] += V->held;
       ++V->c.said[V->putAt >> 4][V->putAt >> 2 & 3][V->putAt & 3];
+#ifdef AC_TEST
+      if (V->test && V->egr.c.anew != pAnew && V->putAt >> 4 == AC_SAID_SWEEP)
+        ++V->test->sweptAgain[V->putAt >> 2 & 3][V->putAt & 3];
+#endif
       if (V->heldI)
         ++V->heldI->puts;
       if (V->heldUnit)
         ++V->c.unitSent;
+      /* of this seat's (initial, v) or its unit: the framer's till it
+       * leaves (egrLeftCb, which reads the same tag) */
+      if (V->heldI && AC_TAG_CLASS(V->obuf[2]) != AC_CLS_ACS && V->obuf[2 + AC_TAG_INIT] == V->self && V->obuf[2 + AC_TAG_BA] < N
+       && (AC_TAG_KIND(V->obuf[2]) == BRACHA87_INITIAL
+        || (AC_TAG_KIND(V->obuf[2]) == BRACHA87_BESIDE && AC_TAG_VALUE(V->obuf[2]) != AC_PART_DESC)))
+#ifdef AC_TEST
+        /* a hook's rename is no message of this position's (-b) */
+        if (!memcmp(V->obuf + 2 + AC_TAG_NAME, V->heldI->prev, CommitSz))
+#endif
+        ++V->heldI->unitIn[UNIT_AT(AC_TAG_CLASS(V->obuf[2]), V->obuf[2 + AC_TAG_BA], V->obuf[1])];
       /* the message's k shards behind [addrlen][addr][tag][delay], and
        * the parity the framer gives them under its tag, each at the
        * delay.  Every message ends in its HMAC, so a shard or more; but
@@ -8160,7 +8975,7 @@ rowGateDist:
       V->test->rcvAgainFrom[evS >> 3] |= 1 << (evS & 7);
       if (I->stepped && I->acsAbandoned)
         ++V->test->rcvAgainLate;
-      else if (I->stepped && bkr94acsSweeps(I->a) >= Abandon)
+      else if (I->stepped && PAST_ABANDON(V, I))
         ++V->test->rcvAgainHeld;
     }
 #endif
@@ -8224,7 +9039,7 @@ rowGateDist:
       pr = evCls == AC_CLS_RCV ? bracha87Fig1Init(g->f, 1, 0, CommitSz - 1, 1, 0, 1, Abandon, 1)
                                : bracha87Fig1Init(g->f, N - 1, MaxByz, CommitSz - 1, MaxByz + 1, evS, V->self, Abandon, 1);
       TESTASSERT(!pr);
-      g->swept = g->made = us;
+      g->swept = g->said = g->made = us;
       g->cycled = 0;
       ++I->legCnt;
       trace(V, I->num, "leg (X=%u S=%u) opened here", evX, evS);
@@ -8401,7 +9216,7 @@ runAcsBesideDone:
     memcpy(VAL(I, evX), cv0, CommitSz);
     I->hasVal[evX] = 1;
     if (I->haveSubset)
-      I->subsetDue = 1;               /* the leg (X, self)'s other condition, met after SUBSET */
+      I->subsetDue = V->subsetDue = 1; /* the leg (X, self)'s other condition, met after SUBSET */
     trace(V, I->num, "accepted %u's value %02x%02x..", evX, cv0[0], cv0[1]);
   }
   goto dispatchReturn;
@@ -8821,6 +9636,7 @@ keyWalkUnitDone:
       e->end = tmp.end;
       e->sign = 1;
     }
+    LOOK(V, I);                         /* a sign part is all the fold needs of a member */
     wipe(tmp.unit, MVAL_LEN);
     wipe(&tmp.scp, sizeof (tmp.scp));
     wipe(&tmp.ocp, sizeof (tmp.ocp));
@@ -8908,6 +9724,7 @@ keyWalkUnitDone:
     /* the unit is whole here */
   unitHeld:
     I->asmDue[evX] = 1;
+    LOOK(V, I);
     /* under a record, its member reported or not: the record takes it, however
      * late, since no one can say which seat's later failures make it the one a
      * returner needs; a recover leg will carry it, and each seat's word that it
@@ -8929,7 +9746,7 @@ keyWalkUnitDone:
      * [Bracha87 Section 3: "including those received at previous
      * steps"] */
     if (uDist && I->haveSubset)
-      I->subsetDue = 1;
+      I->subsetDue = V->subsetDue = 1;
 #ifdef AC_TEST
     /* -f 13: held under the value accepted, another (initial, v) held */
     if (uDist && V->test && fCls == AC_CLS_DIST && I->hasVal[evX] && I->a && (inst0 = bkr94acsInstance(I->a, evX, evX, 0))
@@ -9103,7 +9920,9 @@ descIn:
           pl += CommitSz;
         }
         I->haveSubset = 1;
-        I->subsetDue = 1;
+        I->subsetDue = V->subsetDue = 1;
+        LOOK(V, I);
+        V->letGo = V->sweepOld = 1;
         I->subsetTick = V->ticks;
         I->recovered = 1;
         ++V->c.recovered;
@@ -9194,12 +10013,14 @@ runF1Answered:
     /* a step's send is owed; a sweep step's re-sends are the pass's */
     if (f1site == SITE_SWEEP)
       continue;
-    if (!g->owed)
+    if (!g->owed) {
       ++I->gOwed;
+      OWES(V, I);
+    }
     g->owed |= OWED(act == BRACHA87_ECHO_ALL ? BRACHA87_ECHO : BRACHA87_READY);
   }
-  /* an exchange leg's cycle, its making to the event after which this
-   * seat owes it nothing a sweep would re-send to anyone (legCycMost):
+  /* an exchange leg's cycle, its making to the event after which every
+   * seat has answered all this seat would re-send it (legCycMost):
    * no step's send owed, accepted, so no ECHO re-send
    * (bracha87Fig1EchoRecipient), every process recorded as having
    * accepted, so no READY re-send (bracha87Fig1Recipient), and at its
@@ -9207,7 +10028,7 @@ runF1Answered:
    * INITIAL re-send (bracha87Fig1Holder), each recorded for good.  Read
    * on every arrival and hand-back, never on a sweep, which records
    * none of it */
-  if (f1site != SITE_SWEEP && !g->cycled && !g->owed && (bracha87Fig1State(g->f) & BRACHA87_F1_ACCEPTED)) {
+  if (f1site != SITE_SWEEP && !(g->cycled & 1) && !g->owed && (bracha87Fig1State(g->f) & BRACHA87_F1_ACCEPTED)) {
     unsigned int gi;
     unsigned int p;
 
@@ -9217,11 +10038,37 @@ runF1Answered:
                   && (!(bracha87Fig1State(g->f) & BRACHA87_F1_INITIATOR) || bracha87Fig1Holder(g->f, p)); ++p)
         ;
       if (p == N) {
-        g->cycled = 1;
+        g->cycled |= 1;
         ++V->c.legCycs;
         V->c.legCycSum += us - g->made;
         if (us - g->made > V->c.legCycMost)
           V->c.legCycMost = us - g->made;
+      }
+    }
+  }
+  /* its end (legEnds), no time of it taken: the same, but nothing asked
+   * of a seat that has named a later position, which may never have had
+   * the INITIAL, its re-send there stopped (OWED_PAST), and so never
+   * answer; nor the accept, where every other seat has.  A sweep reads
+   * it too: a seat's naming is no input to the leg.  One past its count
+   * has none: it was let go with a seat's answer still owed */
+  if (!(g->cycled & 2) && !g->owed && !(bracha87Fig1State(g->f) & BRACHA87_F1_ABANDONED)) {
+    unsigned int gi;
+    unsigned int p;
+    unsigned int at;
+
+    gi = g - I->leg;
+    if (gi < N * N && gi / N != gi % N) {
+      for (at = p = 0; p < N; ++p)
+        if (p != V->self && I->num >= NAMED(V, p)) {
+          at = 1;
+          if (bracha87Fig1Recipient(g->f, p)
+           || ((bracha87Fig1State(g->f) & BRACHA87_F1_INITIATOR) && !bracha87Fig1Holder(g->f, p)))
+            break;
+        }
+      if (p == N && (!at || (bracha87Fig1State(g->f) & BRACHA87_F1_ACCEPTED))) {
+        g->cycled |= 2;
+        ++V->c.legEnds;
       }
     }
   }
@@ -9300,8 +10147,8 @@ runAcs:
        * not a DISCOVER came first */
       if (!I->acsSubset) {
         I->acsSubset = 1;
-        if (bkr94acsSweeps(I->a) > V->c.subsetMost)
-          V->c.subsetMost = bkr94acsSweeps(I->a);
+        if (V->ticks - I->launchTick > V->c.subsetMost)
+          V->c.subsetMost = V->ticks - I->launchTick;
       }
       if (I->haveSubset) {
         trace(V, I->num, "SUBSET at sweep %u, after a DISCOVER", bkr94acsSweeps(I->a));
@@ -9321,7 +10168,9 @@ runAcs:
         }
       }
       I->haveSubset = 1;
-      I->subsetDue = 1;
+      I->subsetDue = V->subsetDue = 1;
+      LOOK(V, I);
+      V->letGo = V->sweepOld = 1;
       /* a value broadcast still waiting is for no member: it goes again
        * at the next launch */
       I->ownDue = 0;
@@ -9347,6 +10196,7 @@ runAcs:
       TESTASSERT(!I->acsSubset);
       I->acsAbandoned = 1;
       I->ceiling = 1;
+      V->sweepOld = 1;
       if (!I->haveSubset)
         ++V->c.noSubset;
       trace(V, I->num, "ACS seat abandoned at the round ceiling%s",
@@ -9394,8 +10244,10 @@ runAcsAnswered:
      * are the pass's */
     if (acsSite == SITE_SWEEP)
       continue;
-    if (!I->oAcs[oi])
+    if (!I->oAcs[oi]) {
       ++I->aOwed;
+      OWES(V, I);
+    }
     I->oAcs[oi] = (I->oAcs[oi] & ~(3 << OWED_VAL(act->act))) | OWED(act->act)
              | (act->value << OWED_VAL(act->act));
   }
@@ -9451,11 +10303,29 @@ runAcsAnswered:
       qi = (qb * N + qq) * (Rounds + 1) + qk;
       if (owes && !(I->aQ[qi >> 3] & (1 << (qi & 7)))) {
         I->aQ[qi >> 3] |= 1 << (qi & 7);
+        /* the round two before's stands while it is owed */
+        if (qk < 3 || !(I->aQ[(qi - 2) >> 3] & (1 << ((qi - 2) & 7))))
+          I->rowUs[2 * (qb * N + qq) + (qk & 1)] = us;
         ++I->aQn;
       } else if (!owes && (I->aQ[qi >> 3] & (1 << (qi & 7)))) {
         I->aQ[qi >> 3] &= ~(1 << (qi & 7));
+        if (qk && us - I->rowUs[2 * (qb * N + qq) + (qk & 1)] > I->rowCyc[qk])
+          I->rowCyc[qk] = us - I->rowUs[2 * (qb * N + qq) + (qk & 1)];
         --I->aQn;
       }
+    }
+    /* the subset had and nothing owed: of its rounds the quickest, each
+     * as long as its slowest broadcast, the others held up by what rode
+     * beside some value, at this seat or another */
+    if (I->acsSubset && !I->aQn && !I->rowCyc[0]) {
+      unsigned long least;
+
+      for (least = 0, qk = 1; qk <= Rounds; ++qk)
+        if (I->rowCyc[qk] && (!least || I->rowCyc[qk] < least))
+          least = I->rowCyc[qk];
+      I->rowCyc[0] = 1;
+      if (least > V->c.rowCycMost)
+        V->c.rowCycMost = least;
     }
     if (acsSite != SITE_SWEEP && qn && !I->aQn) {
       if (!I->aQd) {
@@ -9467,6 +10337,19 @@ runAcsAnswered:
       V->c.agreeCycSum += I->aQUs;
       if (I->aQUs > V->c.agreeCycMost)
         V->c.agreeCycMost = I->aQUs;
+    }
+    /* its end (agreeEnds), no time of it taken: its own subset had, and
+     * nothing owed, or every other seat past the position, one of which
+     * may have lost what is not said to it again (OWED_PAST) and so keep
+     * a left-out value's broadcast from its accept, here or at another
+     * seat */
+    if (!I->aQe && I->acsSubset) {
+      for (p = 0; p < N && (p == V->self || I->num < NAMED(V, p)); ++p)
+        ;
+      if (!I->aQn || p == N) {
+        I->aQe = 1;
+        ++V->c.agreeEnds;
+      }
     }
   }
   switch (acsSite) {
@@ -9487,7 +10370,9 @@ replyAdd:
     rb = 2 * rpIx + rpKind - BRACHA87_ECHO;
     if (!(I->rLeg[rpTo * RLEG_ROW + (rb >> 3)] & (1 << (rb & 7)))) {
       I->rLeg[rpTo * RLEG_ROW + (rb >> 3)] |= 1 << (rb & 7);
-      ++I->rDueG[rpTo];
+      if (!I->rDueG[rpTo]++ || rb < I->rAtG[rpTo])
+        I->rAtG[rpTo] = rb;
+      REPLIES(V, I, rpTo);
     }
   } else {
     TESTASSERT(I->rAcs);                /* made with I->a at the launch, gone together at the keep */
@@ -9495,7 +10380,9 @@ replyAdd:
     rb = 2 * (rpIx % (Rounds + 1) * N * N + rpIx / (Rounds + 1)) + rpKind - BRACHA87_ECHO;
     if (!(I->rAcs[rpTo * RACS_ROW + (rb >> 3)] & (1 << (rb & 7)))) {
       I->rAcs[rpTo * RACS_ROW + (rb >> 3)] |= 1 << (rb & 7);
-      ++I->rDueA[rpTo];
+      if (!I->rDueA[rpTo]++ || rb < I->rAtA[rpTo])
+        I->rAtA[rpTo] = rb;
+      REPLIES(V, I, rpTo);
     }
   }
   switch (rpSite) {
@@ -9562,6 +10449,8 @@ recRoom:
                 ++V->test->descGone;
 #endif
             }
+          if (V->recNew == tn->own)
+            V->recNew = 0;          /* room for a newer one, which takes its place */
           tDel(&V->recName, tn);    /* by its node: rx may be another record's */
           /* its kept assembly, every member reported: the launch gate
            * holds a seat at a member unreported, so its record is the
@@ -9610,7 +10499,9 @@ recRoom:
    * one's: the current step, the oldest live position's key, walked
    * forward by HKDF(key, link || 'R') over the link of every older live
    * position, in the window's order: each folded before the next
-   * launched under its link.  One whose assembly a record keeps: the
+   * launched under its link.  An older one that holds its own is that
+   * walk as far as itself, so the walk starts at the nearest that does.
+   * One whose assembly a record keeps: the
    * floor, over the records before it.
    * Either walk gives the dealt key stepped over every link before the
    * position, so once it reached the position over links all minted it
@@ -9641,14 +10532,35 @@ keyWalk:
       }
     }
   } else {
-    memcpy(kIkm, CURIKM(V, kJ), PSK_MASK_SIZE);
-    for (kw = 0; V->live[kw] != kI; ++kw) {
+    for (kw = kI->num - LIVE_NUM(V, 0); kw && !V->live[kw - 1]->kcOk[kJ]; --kw)
+      ;
+    if (kw) {
+      --kw;
+      memcpy(kIkm, V->live[kw]->kc + kJ * PSK_MASK_SIZE, PSK_MASK_SIZE);
+    } else
+      memcpy(kIkm, CURIKM(V, kJ), PSK_MASK_SIZE);
+    for (; V->live[kw] != kI; ++kw) {
       TESTASSERT(kw + 1 < V->nLive && V->live[kw]->stepped);
       memcpy(kInfo, V->live[kw]->link, CommitSz);
       kInfo[CommitSz] = DOM_RAT;
       Kdf->hkdf(kIkm, PSK_MASK_SIZE, kInfo, CommitSz + 1, kNk, PSK_MASK_SIZE);
       memcpy(kIkm, kNk, PSK_MASK_SIZE);
     }
+#ifdef AC_TEST
+    {
+      unsigned char all[PSK_MASK_SIZE];
+
+      memcpy(all, CURIKM(V, kJ), PSK_MASK_SIZE);
+      for (kw = 0; V->live[kw] != kI; ++kw) {
+        memcpy(kInfo, V->live[kw]->link, CommitSz);
+        kInfo[CommitSz] = DOM_RAT;
+        Kdf->hkdf(all, PSK_MASK_SIZE, kInfo, CommitSz + 1, kNk, PSK_MASK_SIZE);
+        memcpy(all, kNk, PSK_MASK_SIZE);
+      }
+      TESTASSERT(!memcmp(all, kIkm, PSK_MASK_SIZE));
+      wipe(all, sizeof (all));
+    }
+#endif
   }
   wipe(kNk, sizeof (kNk));
   /* every link before the position stepped: its key with kJ is that
@@ -9687,6 +10599,7 @@ derive(
   unsigned long train;
   unsigned long trainL;
   unsigned int tick0;
+  unsigned int row0;
   unsigned int leg0;
   unsigned int kMax;
   unsigned int signMax;               /* the longest sign part */
@@ -9786,6 +10699,7 @@ derive(
   tickU = legU = sfU(0);
   tick0 = TickMs;
   leg0 = LegTickMs;
+  row0 = BaseTickMs;
 pass:
   if ((ShardMax = pp ? kMax * Shard : rsecFrmMax(DgramMax, TagSz, GATE_SIZE, S->lossPct)) <= HmacSz)
     return (-1);
@@ -9818,13 +10732,14 @@ pass:
    * recover leg of each member but this seat, its own among them, N - 1,
    * each the unit and the position's description, DESC_MAX the longest; a
    * description alone, from a record holding nothing to carry, in place of
-   * those.  A sender is live at the position or holds its record, one or
-   * the other, so the recovery's N - 1 units and descriptions bound both,
-   * and a copy of a record is the retention's, made of parts already
-   * counted here.  So N - 1 senders, each part with its message's proof, a
-   * part a train that holds its entry while a fragment of it is to come, a
-   * train of more than one fragment: of two shards or more, or with
-   * parity, at the most a class it rides gives it.  And the sweeps: each
+   * those.  A sender runs these from its record, or from the position
+   * still live once its agreement there is let go, its exchange's by then
+   * sweeps, counted below, so the recovery's N - 1 units and descriptions
+   * bound both, and a copy of a record is the retention's, made of parts
+   * already counted here.  So N - 1 senders, each part with its
+   * message's proof, a part a train that holds its entry while a fragment
+   * of it is to come, a train of more than one fragment: of two shards or
+   * more, or with parity, at the most a class it rides gives it.  And the sweeps: each
    * re-Puts what a seat is still owed, every live position's at once, so
    * more positions than one land here together, as many as a sender's
    * egress holds, which sends a fragment a message a turn, each after a
@@ -9836,10 +10751,9 @@ pass:
    * its sender gives up: that floor bounds the trains in flight, not what
    * is left of them.  And one entry more: every message takes an entry, a
    * train of one shard and no parity delivered at its first fragment,
-   * never in flight and spent at once, the next one's room, but on a table
-   * full of trains in flight it evicts one.  So the floor is no caller's
-   * to size: a caller's table above it only holds more of what is left.
-   * Its table a pointer an entry, within what a size_t counts */
+   * never in flight and gone at once, but on a table full of trains in
+   * flight it evicts one.  So the floor is no caller's
+   * to size: a caller's table above it only holds more of what is left */
   {
     unsigned int u;
     unsigned int k;
@@ -9854,7 +10768,7 @@ pass:
     u = (N - 1) * ((N - 1) * u + EGR_TABLE) + 1;
     if (!S->igrTable)
       S->igrTable = u;
-    if (S->igrTable < u || S->igrTable * sizeof (unsigned char *) / sizeof (unsigned char *) != S->igrTable)
+    if (S->igrTable < u)
       return (-1);
   }
   {
@@ -9947,15 +10861,14 @@ physics:
     if (!TickMs) {
       unsigned long tick;
 
-      /* A whole agreement at the declared physics, since a seat ages a
-       * position from its launch: a pass passes over one under a tick
-       * old and re-sends what its state owes at every tick past that, so
-       * a tick short of the agreement re-sends at each tick the
-       * agreement runs past it what cannot yet have been answered.  The
-       * tick is one step's send, the host's answer there and back, and
-       * the path's delay at every one-way crossing from the launch to
-       * the last ACCEPTED (K_ACS), with no fault.  The step is one
-       * broadcast's INITIAL with its unit beside it, the sign part (a
+      /* What an (initial, v) with a unit beside it takes to be answered
+       * for at the declared physics, so the sweeps of an agreement this
+       * seat holds its own back for before it says it again
+       * (INIT_SWEEPS), and what step 2's patience waits in.  The tick is
+       * one step's send, the host's answer there and back, and the
+       * path's delay at each one-way crossing of the value's broadcast,
+       * from this seat's launch to its last ACCEPTED (K_VAL), with no
+       * fault.  The step is one broadcast's INITIAL with its unit beside it, the sign part (a
        * payload's signed header, signature, masked share and proofs; a
        * rotation's and a noop's are shorter) and the data part, which
        * may be as long as the framer's longest message (the train
@@ -9964,12 +10877,12 @@ physics:
        * each.  A seat ECHOes only once it holds the whole unit, and both
        * parts leave on this seat's one egress, so the longest train is
        * summed with the sign part's, never in place of it.  Where no
-       * path is crossed the agreement's cycle is the step's send and the
-       * hosts' answers, twice hostMs, the figure a host measures of
-       * itself.  The tick is a clock, never a budget: a pass
-       * carries what the sweep owes, every instance of every live
-       * position; the talk Puts only while the framer has less than the
-       * tick's own send ahead of it, so a backlog there holds the pass,
+       * path is crossed that is the step's send and the hosts' answers,
+       * twice hostMs, the figure a host measures of itself.  The tick
+       * is a clock, never a budget: a pass carries what the sweep owes,
+       * every instance of every live position; the talk Puts only while the framer has less than the
+       * tick's own send ahead of it, so a backlog there holds the pass's
+       * re-sends, though not its steps that say nothing (ownStop),
        * and a pass that runs past its tick has the next tick start when
        * it ends (passLong counts them).  The exchange legs a SUBSET
        * starts at once are their own step, swept at their own cadence
@@ -9996,9 +10909,9 @@ physics:
       if (S->hostMs > (TickMs - tick) / 2)
         goto longest;
       tick += 2UL * S->hostMs;
-      if (S->delayMs > (TickMs - tick) / K_ACS(MaxByz))
+      if (S->delayMs > (TickMs - tick) / K_VAL)
         goto longest;
-      TickMs = tick + K_ACS(MaxByz) * S->delayMs;
+      TickMs = tick + K_VAL * S->delayMs;
 longest:
       /* where the tick is the longest it holds, the parity table's wait
        * for a sweep is the step it could not hold, microseconds in the
@@ -10010,7 +10923,7 @@ longest:
         tickU = sfAdd(sfAdd(sfMul(sfU(unit), sfU(d)), sfMul(sfU(N - 1), sfU(train))),
                       sfMul(sfAdd(sfU(val), sfU(valE)), sfU(dVal)));
         tickU = sfAdd(tickU, sfAdd(sfMul(sfU(2000), sfU(S->hostMs)),
-                                   sfMul(sfU(1000UL * K_ACS(MaxByz)), sfU(S->delayMs))));
+                                   sfMul(sfU(1000UL * K_VAL), sfU(S->delayMs))));
       }
       if (TickMs < 50)
         TickMs = 50;
@@ -10097,6 +11010,72 @@ legLongest:
       if (LegTickMs < TickMs)
         LegTickMs = TickMs;
     }
+    /* The base tick, the agreements' sweeps: the feedback of a send
+     * with nothing beside it, as the tick is that of an INITIAL with
+     * its unit.  A round is a
+     * broadcast by every seat in each of the N agreements, all of them
+     * at once, so this seat says in it, to the N - 1 others, N INITIALs
+     * and N x N ECHOs and as many READYs.  A row waits a turn of the
+     * framer's slots, a datagram of each message ahead of it, at most
+     * the N - 2 units an exchange sends and the value broadcast's one to
+     * each of the N - 1, a unit two messages; and a broadcast is four
+     * sends, each one's row answering the one before, from its INITIAL
+     * to its last ACCEPTED (X_QUIET), so four turns.  Then the host's
+     * answer there and back and the path's crossings, a leg's, a seat's
+     * round turning within a crossing of another's.  What nothing rides
+     * beside is heard of no later than what a unit does, so the tick at
+     * most, where it is also left when a sum would pass it */
+    if (!BaseTickMs) {
+      unsigned long c;
+      unsigned long k;
+      unsigned long w;
+      unsigned long r;
+      unsigned long row;
+      unsigned int i;
+
+      BaseTickMs = TickMs;
+      pace(S, pp, AC_TAG_BYTE(AC_CLS_ACS, AC_KIND_ECHO, 0), 0, &mVal, &dVal);
+      valE = (unsigned long)N * (1 + mVal);
+      pace(S, pp, AC_TAG_BYTE(AC_CLS_ACS, AC_KIND_READY, 0), 0, &mVal, &dVal);
+      valE += (unsigned long)N * (1 + mVal);
+      pace(S, pp, AC_TAG_BYTE(AC_CLS_ACS, AC_KIND_INITIAL, 0), 0, &mVal, &dVal);
+      valE += 1 + mVal;
+      for (row = r = 0, i = 0; i < 2; ++i) {
+        if (!i) {
+          c = valE * (N - 1);
+          k = N;
+          w = dVal;
+        } else {
+          c = 2UL * (N - 1) * (N - 1);
+          k = X_QUIET;
+          pace(S, pp, AC_TAG_BYTE(AC_CLS_DIST, AC_KIND_BESIDE, AC_PART_DATA), PartMax, &mVal, &w);
+        }
+        if (c > (unsigned long)-1 / k)
+          goto rowLongest;
+        c *= k;
+        if (w / 1000 && c > (TickMs - row) / (w / 1000))
+          goto rowLongest;
+        row += c * (w / 1000);
+        if (w % 1000 && c / 1000 > (TickMs - row) / (w % 1000))
+          goto rowLongest;
+        row += c / 1000 * (w % 1000);
+        r += c % 1000 * (w % 1000);
+      }
+      if (r / 1000 > TickMs - row)
+        goto rowLongest;
+      row += r / 1000;
+      c = S->rowHostMs ? S->rowHostMs : S->hostMs;
+      if (c > (TickMs - row) / 2)
+        goto rowLongest;
+      row += 2 * c;
+      if (S->delayMs > (TickMs - row) / K_LEG)
+        goto rowLongest;
+      row += K_LEG * S->delayMs;
+      /* never under the tick's own floor, nor past the tick */
+      BaseTickMs = row >= 50 ? row : TickMs < 50 ? TickMs : 50;
+rowLongest:
+      ;
+    }
   }
   /*
    * The parity table, from the first pass's ticks (or their steps,
@@ -10115,8 +11094,8 @@ legLongest:
    * sender owes each of its r recipients the train, all on its one
    * egress, and where BPR's re-send retires on each recipient's own
    * word each whose train fails, F, is sent it whole again; R is the
-   * sweep of the train's class (the exchange legs' leg tick, the others'
-   * the tick; where one is the longest its field holds, the step it
+   * sweep of the train's class (the agreements' base tick, the exchange
+   * legs' leg tick, the others' the tick; where one is the longest its field holds, the step it
    * could not hold, in the soft float; the legs' at least the tick's)
    * and P the chance the count the train is read toward goes short at
    * that sweep.  Never of the Byzantine budget: with patience a
@@ -10186,6 +11165,7 @@ legLongest:
     struct sf cf[AC_SEATS];
     struct sf rowBest[PAR_SZ - PAR_ROW];
     struct sf r[3];
+    struct sf rB;
     struct sf fI[3];
     struct sf wU[3];
     struct sf w1;
@@ -10241,6 +11221,8 @@ legLongest:
       r[1] = legSat ? legU : sfMul(sfU(LegTickMs), sfU(1000));
       if (sfLess(r[1], r[0]))
         r[1] = r[0];
+      /* an agreement's rows', the base tick */
+      rB = tickSat && BaseTickMs == TickMs ? tickU : sfMul(sfU(BaseTickMs), sfU(1000));
       /* the unit an INITIAL's loss has sent again, in its first pass's
        * trains, to each recipient of its part: the sign part and the
        * longest data part, a value broadcast's to the n - 1 others, a
@@ -10319,7 +11301,7 @@ legLongest:
                  * re-send of its own; an INITIAL and a READY are said
                  * again to the recipient whose word has not come */
                 e = sfAdd(w % 3 == AC_KIND_ECHO ? lb : sfMul(lb, sfAdd(one, up)),
-                          sfMul(x, r[w / 3 == AC_CLS_LEG]));
+                          sfMul(x, w / 3 == AC_CLS_ACS ? rB : r[w / 3 == AC_CLS_LEG]));
                 /* the unit an INITIAL's loss has sent again, to each of
                  * its recipients, and an ECHO's to its initiator, which
                  * carries this seat's word that it holds the INITIAL and
@@ -10417,6 +11399,7 @@ legLongest:
     pp = par;
     TickMs = tick0;
     LegTickMs = leg0;
+    BaseTickMs = row0;
     goto pass;
   }
   if (trainL > train)
@@ -10428,19 +11411,19 @@ legLongest:
   if (((unsigned long)-1 / 2 - train) / 1000 < TickMs
    || ((unsigned long)-1 / 2 - train) / 1000 < LegTickMs)
     return (-1);
-  if (LegTickMs < TickMs)
+  if (LegTickMs < TickMs || BaseTickMs > TickMs)
     return (-1);
   /* the patience, in sweeps, a seat waits for all n before it goes on
    * at n - t, so as not to spend the Byzantine budget against an honest
    * laggard: an honest seat's row of a round arrives here within one
    * feedback cycle of this seat's own while that seat's pass fits its
-   * tick -- its round turned at most a delay and a host's answer after
+   * base tick -- its round turned at most a delay and a host's answer after
    * this seat's, its send is paced within its pass, and the row crosses
-   * in a delay -- which the tick above holds, a whole agreement's
-   * crossings; and the sweep that first counts the round
+   * in a delay -- which the base tick above holds, a round's own
+   * broadcast; and the sweep that first counts the round
    * may come at once, the round having started inside a pass.  One
-   * partial sweep and one tick.  A seat whose pass runs past its tick
-   * is late by what the pass carries, and this seat's own passes,
+   * partial sweep and one base tick.  A seat whose pass runs past its
+   * base tick is late by what the pass carries, and this seat's own passes,
    * stretched by its own load, are the only measure it has of that.  A
    * row lost past its parity is BPR's: re-sent in the sender's next
    * pass.  A sweep that re-sends is a sweep that made no progress, so to
@@ -10472,14 +11455,29 @@ legLongest:
           break;
       }
     }
+    /* both waits are the agreement's sweeps, a base tick apart.  A round
+     * waits for rows alone, its patience these sweeps and one more: a row
+     * goes again no sooner than the second sweep after its first saying,
+     * so the first sweep of a round's wait is no chance to send it again.
+     * Step 2 waits for the other seats' values and the units beside them,
+     * each said again within INIT_SWEEPS of its saying, sent at the
+     * declared physics: its patience is in those,
+     * ticks here and given the library in sweeps.  The burst is as long to
+     * either */
+    RowPatience = Patience + 1;
     /* a patience past what an unsigned int holds, no abandon passes */
     if (S->burstMs) {
       j = (S->burstMs - 1) / TickMs + 1;
       if (j > (unsigned int)-1 - Patience)
         return (-1);
       Patience += j;
+      m = (S->burstMs - 1) / BaseTickMs + 1;
+      if (m > (unsigned int)-1 - RowPatience)
+        return (-1);
+      RowPatience += m;
     }
-  }
+  } else
+    RowPatience = Patience + 1;
   /* the abandon, the deployment's: the sweeps an instance runs before
    * it stops, how long the deployment holds its memory, past the
    * patience [bkr94acs.h] -- and where t allows a member gone, at least
@@ -10488,17 +11486,38 @@ legLongest:
    * three rounds each waiting its patience, step 2's patience, and the
    * first phase of those that decide 0, whose SUBSET the pass that
    * reaches the abandon still returns.  An abandon inside that stops
-   * every position at its agreement whenever one seat is silent.  Said
-   * in quotients, so a patience a test sets past a seventh of the
-   * counts wraps no product */
-  if (Abandon <= Patience || (S->t && (Abandon - 1) / 7 < Patience))
+   * every position at its agreement whenever one seat is silent.  The
+   * agreement's sweeps fall a base tick apart, from wherever its wait
+   * began between two of them: a round's patience of them, and a base
+   * tick for its own rows after the turn; step 2's, INIT_SWEEPS for each
+   * of its own, and one more where its wait began.  That is the longest,
+   * counted on the base tick, past the launch's tick, and the position
+   * launched anywhere in a tick of its count: one tick more, rounded up.
+   * No product wraps, or the derive refuses */
+  if (Patience > (unsigned int)-1 / INIT_SWEEPS)
     return (-1);
+  if (Abandon <= Patience)
+    return (-1);
+  if (S->t) {
+    unsigned long w;
+
+    w = (unsigned long)Patience * INIT_SWEEPS;
+    if (w == (unsigned long)-1 || RowPatience >= ((unsigned long)-1 - w - 1) / 6)
+      return (-1);
+    w += 1 + 6UL * RowPatience + 6;
+    if (w > (unsigned long)-1 / BaseTickMs)
+      return (-1);
+    w = (w * BaseTickMs - 1) / TickMs + 1;
+    if (Abandon < 2 || Abandon - 2 < w)
+      return (-1);
+  }
   return (0);
 }
 
 /* what acDerive and acInit derive from: nothing the caller left in the
  * derived fields */
-#define DERIVE_FROM(S) ((S)->shardDelayUs = -1, (S)->tickMs = (S)->legTickMs = (S)->patience = (S)->rounds = 0)
+#define DERIVE_FROM(S) ((S)->shardDelayUs = -1, (S)->tickMs = (S)->legTickMs = (S)->baseTickMs = (S)->patience \
+  = (S)->rounds = 0)
 
 int
 acDerive(
@@ -10528,7 +11547,7 @@ acParity(
 /* and acTestDerive, acTestInit and acTestPace: the knobs standing where
  * they are set */
 #define DERIVE_KNOBS(S, t) ((S)->shardDelayUs = (t)->shardDelayUs, (S)->tickMs = (t)->tickMs, \
-  (S)->legTickMs = (t)->legTickMs, (S)->patience = (t)->patience, (S)->rounds = (t)->rounds)
+  (S)->legTickMs = (t)->legTickMs, (S)->baseTickMs = (t)->baseTickMs, (S)->patience = (t)->patience, (S)->rounds = (t)->rounds)
 
 int
 acTestDerive(
@@ -10622,14 +11641,16 @@ make(
    || !(V->rttUs = TESTALLOC(V, AC_MEM_MAKE, 8, calloc(N, sizeof (*V->rttUs))))
    || !(V->tickNow = TESTALLOC(V, AC_MEM_MAKE, 9, calloc(2 * N, sizeof (*V->tickNow))))
    || !(V->rttNum = TESTALLOC(V, AC_MEM_MAKE, 10, calloc(N, sizeof (*V->rttNum))))
-   || !(V->rttOpen = TESTALLOC(V, AC_MEM_MAKE, 11, calloc(N, 1)))
+   || !(V->rttOpen = TESTALLOC(V, AC_MEM_MAKE, 11, calloc(2 * N, 1)))
    || !(V->rtab = TESTALLOC(V, AC_MEM_MAKE, 12, malloc(RT_SZ(V))))
-   || !(V->rowTick = TESTALLOC(V, AC_MEM_MAKE, 13, calloc(3 * N, sizeof (*V->rowTick))))
+   || !(V->rowTick = TESTALLOC(V, AC_MEM_MAKE, 13, calloc(4 * N, sizeof (*V->rowTick))))
    || !(V->descTo = TESTALLOC(V, AC_MEM_MAKE, 14, calloc(N, sizeof (*V->descTo))))
    || !(V->obuf = TESTALLOC(V, AC_MEM_MAKE, 15, malloc(1 + 1 + TagSz + 4 + PartMax + HmacSz)))
    || !(V->egrTab = TESTALLOC(V, AC_MEM_MAKE, 16, calloc(1, PSKTAB_SZ)))
    || !(V->igrTab = TESTALLOC(V, AC_MEM_MAKE, 17, calloc(1, PSKTAB_SZ))))
     goto fail;
+  V->replyKept = V->rttOpen + N;
+  V->replyAt = V->rowTick + 3 * N;
   /* the tables by seat carved from the block, by alignment: ints, then
    * bytes */
   V->promoted = (unsigned int *)V->tab;
@@ -10669,7 +11690,7 @@ make(
     struct bkr94acs *a;
 
     if (!(a = TESTALLOC(V, AC_MEM_MAKE, 21, calloc(1, bkr94acsSz(N - 1, CommitSz - 1, Rounds))))
-     || bkr94acsInit(a, N - 1, MaxByz, CommitSz - 1, V->self, Rounds, Patience, 0, coinFn, V, 1)
+     || bkr94acsInit(a, N - 1, MaxByz, CommitSz - 1, V->self, Rounds, RowPatience, Patience * INIT_SWEEPS, 0, coinFn, V, 1)
      || !(V->outMax = bkr94acsOut(a))) {
       free(a);
       goto fail;
@@ -10681,14 +11702,16 @@ make(
     goto fail;
   /* the trees' keys after their first byte: a name's rest; a shape's
    * four bytes and the name */
-  V->ahName.len = V->recName.len = CommitSz - 1;
+  V->ahName.len = V->ahDesc.len = V->recName.len = V->liveName.len = CommitSz - 1;
   V->ahShape.len = AC_TAG_NAME - 1 + CommitSz;
   V->swPhase = SW_IDLE;
   /* the tick's own send: the tick less the host's answers and the
    * path's crossings derive adds to the step's send, or the whole tick
    * where a tick set short of them leaves none */
-  V->talkUs = (S->hostMs <= (TickMs - 1) / 2 && S->delayMs <= (TickMs - 1 - 2 * S->hostMs) / K_ACS(MaxByz)
-               ? TickMs - 2 * S->hostMs - K_ACS(MaxByz) * S->delayMs : TickMs) * 1000UL;
+  V->talkUs = (S->hostMs <= (TickMs - 1) / 2 && S->delayMs <= (TickMs - 1 - 2 * S->hostMs) / K_VAL
+               ? TickMs - 2 * S->hostMs - K_VAL * S->delayMs : TickMs) * 1000UL;
+  V->legTalkUs = (S->hostMs <= (LegTickMs - 1) / 2 && S->delayMs <= (LegTickMs - 1 - 2 * S->hostMs) / K_LEG
+                  ? LegTickMs - 2 * S->hostMs - K_LEG * S->delayMs : LegTickMs) * 1000UL;
   return (V);
 
 fail:
@@ -10836,6 +11859,8 @@ acGo(
    * egress gives each the class's and the ingress refuses another */
   V->egr.parity = V->igr.parity = parityCb;
   V->egr.parityCtx = V->igr.parityCtx = V;
+  V->egr.leftCtx = V;
+  V->egr.left = egrLeftCb;
   V->egr.dtgHashCtx = V->egrTab;
   V->egr.dtgHashSign = gateSignCb;
   V->igr.dtgHashCtx = V->igrTab;
@@ -10858,7 +11883,7 @@ acGo(
   }
   wipe(V->psk, N * PSK_SIZE);
   memcpy(V->chain, genesis, CommitSz);
-  V->lastTickUs = V->legTickUs = nowUs;
+  V->lastTickUs = V->legTickUs = V->baseTickUs = V->passUs = nowUs;
   V->legTicks = 1;
   /* nothing given the framer yet: all of it has left, on this clock,
    * whatever value it starts at */
@@ -10892,7 +11917,8 @@ acInput(
  * The pass: the datagrams due to the caller's send, the held message to
  * the framer, the tick when due, the work.  Returns the microseconds
  * until the seat next has something due -- a datagram the framer paces,
- * or the tick, when no pass is in hand -- 0 when a send was refused or
+ * an agreement's sweep, a base tick past its last, or the tick, each
+ * when no pass is in hand -- 0 when a send was refused or
  * something is due now, and -1 when nothing is: a quiet seat with
  * nothing left in its framer, or one not started.  The caller calls at
  * least every tick.
@@ -10919,6 +11945,30 @@ acWork(
   if (!V->quiet && V->swPhase == SW_IDLE) {
     due = V->lastTickUs + w;
     w = due - nowUs > ~0UL / 2 ? 0 : due - nowUs;
+    /* or a live position's agreement, its next sweep */
+#ifdef AC_TEST
+    if (!(V->test && (V->test->tickHeld || (V->test->holdIdle && V->test->holding))))
+#endif
+    {
+      unsigned long d;
+      unsigned int i;
+
+      if (V->sweepOld) {
+        V->sweepOld = 0;
+        for (V->sweepWait = 0, i = 0; i < V->nLive; ++i)
+          if (!V->live[i]->acsAbandoned
+           && (!V->sweepWait || LEFT(V->live[i]->sweptUs, SWEEP_US(V->live[i]), nowUs) < LEFT(V->sweepAt, V->sweepWait, nowUs))) {
+            V->sweepAt = V->live[i]->sweptUs;
+            V->sweepWait = SWEEP_US(V->live[i]);
+          }
+      }
+#ifdef AC_TEST
+      for (d = V->sweepWait ? LEFT(V->sweepAt, V->sweepWait, nowUs) : ~0UL, i = 0; i < V->nLive; ++i)
+        TESTASSERT(V->live[i]->acsAbandoned || LEFT(V->live[i]->sweptUs, SWEEP_US(V->live[i]), nowUs) >= d);
+#endif
+      if (V->sweepWait && (d = LEFT(V->sweepAt, V->sweepWait, nowUs)) < w)
+        w = d;
+    }
   } else
     w = ~0UL;
   if (rsecFrmEgrDue(&V->egr, &due)) {
@@ -11145,7 +12195,7 @@ acFree(
     instFree(S, V->kept[i]);
   free(V->kept);
   /* the held rows and the records, each tree taken apart from its
-   * leaves up; the shape tree's nodes lie in the rows */
+   * leaves up; the shape and description trees' nodes lie in the rows */
   {
     struct tree *t;
     struct tnod *n;

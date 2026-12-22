@@ -156,12 +156,19 @@ struct rsecFrmEgr {
    * under its tag, tagSize bytes: the same answer for the same tag and
    * k, the ingress's rule; a k + m past 256 refuses the message */
   unsigned int (*parity)(void *parityCtx, const unsigned char *tag, unsigned int k);
+  void *leftCtx;
+  /* 0, or told at a Sent that a message's last shard left with it, a
+   * copy taken again each of its sends: once for every Put that
+   * returned 1, the message's [addrlen][addr][tag] and the Sent's now;
+   * it may call any of the egress's functions but Sent */
+  void (*left)(void *leftCtx, const unsigned char *msg, unsigned long now);
   void *opaque;       /* private: Init sets it, Fini clears it */
   unsigned int dgramMax;
   unsigned int tagSize;
-  unsigned int tableSize;  /* messages in flight: a message holds its
-                            * place until its last shard is Sent, of its
-                            * copy again where it was taken again */
+  unsigned int tableSize;  /* messages in flight, 1 to 4096: a message
+                            * holds its place until its last shard is
+                            * Sent, of its copy again where it was taken
+                            * again */
   unsigned int dtgHashSize;
   unsigned int lossPct;    /* with no parity rule, the declared steady
                             * loss, a percent under 100: every message's
@@ -169,7 +176,7 @@ struct rsecFrmEgr {
   struct rsecFrmEgrCtrs c;
 };
 
-/* 1, or 0 on a callback or the table size missing, with no parity rule
+/* 1, or 0 on a callback or the table size missing or past 4096, with no parity rule
  * a lossPct of 100 or more, a configuration no shard fits, or no
  * memory */
 int
@@ -231,6 +238,19 @@ rsecFrmEgrPut(
 int
 rsecFrmEgrAgain(
   struct rsecFrmEgr *
+ ,const unsigned char *  /* [addrlen][addr][tag] */
+);
+
+/*
+ * 1 when a message to the address under the tag is still in the table,
+ * a shard of it gone or none; else 0.  Counts nothing.  What has not
+ * all left is still arriving, so the want of an answer to it says
+ * nothing, and a caller repeating only for that want asks this; one that
+ * means a copy to arrive again asks rsecFrmEgrAgain.
+ */
+int
+rsecFrmEgrHas(
+  const struct rsecFrmEgr *
  ,const unsigned char *  /* [addrlen][addr][tag] */
 );
 
@@ -352,26 +372,25 @@ struct rsecFrmIgr {
    * a re-send under the same tag is asked and delivered again at its first
    * fragment that repeats an index, at worst one ask a send; its fragments
    * before that, at indices the first train has not seen, are that train's,
-   * eaten as its stragglers or refused by its mark.  At m = 0 a train of
-   * one fragment leaves only a spent entry and no mark, so every send of it
-   * was always asked and delivered.  A train in flight is unchanged: a
+   * eaten as its stragglers or refused by its mark.  A train whose k + m
+   * fragments have all come leaves nothing here, so at m = 0 every send of
+   * a train of one fragment is asked and delivered.  In a train in flight a
    * fragment at an index it holds is a duplicate (dup), and a re-send's
    * other fragments fill it.  The costs: a datagram the network duplicates,
    * or one replayed through the gate, delivers its message once more at
    * each fragment at an index its train holds, a caller's input it absorbs
    * as any copy (ABAP: at worst one reply each, at its sender's rate).  A
    * tag's fragments are one train's whatever their bytes: different bytes
-   * under a tag whose train is unspent here are mixed into that train, or
-   * eaten with it.  A new tag on a full table evicts first an entry whose
-   * train's fragments have all come, delivered or refused, which holds
-   * nothing, then the mark least recently fed, then the entry least
+   * under a tag whose train still has an entry are mixed into that train,
+   * or eaten with it.  A new tag on a full table evicts first the mark
+   * least recently fed, then the entry least
    * recently fed, a delivered one first, which costs nothing, then one in
    * flight; a fragment whose k, m, shard size or padding differ from its
    * tag's entry evicts that entry.  An evicted entry not yet delivered is a
-   * loss; an evicted mark whose train has fragments to come is unmarked.  A
-   * mark takes the room of an entry whose train's fragments have all come,
-   * or of another mark, never of a train that can still use its entry, and
-   * a train of one fragment needs none.  No clock enters.
+   * loss; an evicted mark leaves its train unmarked.  On a full table a
+   * mark takes the room of another mark alone, never of a train that can
+   * still use its entry, and a train of one fragment needs none.  No clock
+   * enters.
    */
   unsigned int tableSize;
   /*

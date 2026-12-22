@@ -22,209 +22,127 @@
  * acSize.c - what one host considered for an N, t deployment
  * adds to it, as the line of parameters that deployment declares.
  *
- * A sizing, not a test of a deployment: acSize measures how this host's
- * processing limits the bandwidth a seat keeps and how much latency its
- * answers add, at the inputs the operator gives, and prints what each
- * host gives the common acPar.  What it cannot know, a deployment's
- * combined figures and the absence a seat must survive, is the
- * README's to reckon from what it prints.
- *
  * An operator knows the network from its providers: the datagram, the
  * smallest interface's bandwidth, the average loss, the longest round
- * trip between any pair.  What no provider says is how long this host
- * takes to answer: a seat answers a message only once its CPU has taken
- * what came before it, and a deployment cannot go faster than its
- * slowest seat.  So a deployment declares two delays, as ac.h reads
- * them: the path's one-way delay, half the round trip given (delayMs,
- * -L), and what the slowest host's answer adds beyond the time on the
- * wire (hostMs, -S), which is measured here, one host at a time, by
- * running the deployment's load on it.  The hash suites and the
- * signings a key (-H, -k, -s) are the operator's choice too, by its own
- * reading of their strength (README): their cost is this host's, so
- * they are inputs, and the figures hold for them alone.
+ * trip between any pair.  What no provider says is how much of that
+ * bandwidth this host's CPU can keep, and how long the host takes to
+ * answer: a seat answers a message only once its CPU has taken what
+ * came before it, and a deployment goes no faster than its slowest
+ * seat.  Those two are what acSize finds, on one host at a time, as it
+ * is at that moment.  It is a sizing, not a test of a deployment, and
+ * it runs none: what a deployment's hosts and network do together is
+ * read from its own counters (README).
  *
- * N seats of the library (ac.h) run in this one process on its one
- * thread, each on its own clock, which moves only by the CPU its own
- * calls take, what acUDP's loop adds around them (a datagram's send or
- * receive, the clock reads, and before a wait the receive that finds
- * nothing) and its reports' formats and writes, all timed at the start,
- * and by waiting for what is due to it, as long as this host's wait was
- * measured to take, and to return after an arrival, the wait's own CPU
- * counted with the rest, not again on the clock: so each seat runs as
- * if it had this machine to itself, and its peers are never charged to
- * it.  A datagram leaves at the time its sender's clock reads when the
- * framer hands it over, paced at the declared bandwidth, and arrives
- * its own time on the wire at that bandwidth later: no run carries the
- * path's delay, which only lengthens the waits the seats derive, so the
- * ticks and the memory are derived at it, not run.  From its arrival
- * it waits until its receiver takes it.  Only the confirm under the
- * declared loss (below) drops what is sent, at its send, as the harness
- * does; every other run drops nothing (but a copy this process's
- * memory refuses).  A sweep re-sends what its recipient has not yet
- * answered, so in a run that loses nothing a re-send is one sent before
- * the recipient's word could come back, a tick too short, and the runs
- * are judged by the seats' own counters alone.  The system calls are
- * timed on the loopback, and a datagram taken from a network interface
- * can cost the host more.  A seat is sized at one address: a seat dealt
- * several (acUDP's configuration) takes every datagram once at each,
- * and its senders send it once to each.  Every seat proposes the same
- * count of messages (-e), each the longest the seats admit, or -u's
- * where given (in the measures, the shorter of it and what the seats
- * admit there), of bytes nothing compresses, and calls the end once
- * its own are agreed; a run goes on until every seat has folded the
- * chain's end and closed every exchange and agreement it took part in,
- * so what a sweep would send after the end is in it too.  The loss
- * declared sizes the parity and the longest message, and the confirm
- * under it drops datagrams at it.
+ * It is arithmetic over measured pieces.  What a seat does for one link
+ * of the chain, every seat proposing a message, is a count that follows
+ * from n and t alone: so many messages packed, dispersed, hashed and
+ * enciphered, so many parts checked, proved and framed, so many rows
+ * said and taken, so many datagrams.  acSize times each piece once, on
+ * this host, at the sizes the declaration gives it, with the library's
+ * own functions (ac.c calls the same), and multiplies.  It waits for
+ * no tick and no other host, so it takes seconds, on a slow host too.
+ * The pieces:
  *
- * The runs:
+ *   a message: its huffman code both ways, its repair shards and its
+ *     recovery from the fewest data shards a seat can hold, its cipher,
+ *     its hash, its shards' tree, its key's shares and theirs; and one
+ *     part's checks at a seat that receives it.
+ *   a message on the wire: its proof, and the framer's work on it both
+ *     ways, its repair shards at the declared loss encoded and, where
+ *     that loss takes a data shard, decoded, beside as many others in
+ *     the framer's table as an exchange leaves there.
+ *   a signature, its check, and a signing key, one key a 2^s links.
+ *   a row, an agreement's small message: the library's whole work on
+ *     one, from a short chain of three seats in this process, handing
+ *     their datagrams over in memory, and beside it what the framer
+ *     adds with as many rows in its table as a round of this deployment
+ *     leaves there.  A row costs a seat the same however many links are
+ *     live, since it goes to its own.
+ *   a pass of this deployment's own seat that finds nothing to do: one
+ *     seat is made, dealt and started, and its memory counted.
+ *   the system calls an application's loop makes around the library, as
+ *     example/acUDP.c makes them, timed on the loopback; a datagram
+ *     taken from a network interface can cost the host more.
  *
- *   measure: the host's answer declared so long that no seat's clock
- *     reaches a tick in the run, so no seat waits on a tick and nothing
- *     is sent again: what a seat's work keeps, its bits on the wire, IP
- *     and UDP headers counted, the larger of those it sent and those it
- *     took in, over its calls' CPU and the system calls and reports
- *     acUDP adds to each call and datagram, each timed at the start, the least of several batches
- *     (its failed receives' and waits' CPU, which only an idle seat
- *     spends, are on its clock and in the CPU it reports, but not in
- *     what it keeps); the longest a value broadcast took from its
- *     INITIAL to another seat's echo back (ac.h rttMost); the longest
- *     an agreement took from its position's launch to the last input
- *     after which no sweep of it would send anything again
- *     (agreeCycMost); and the longest an exchange took from its making
- *     to its last answer (legCycMost), each over every position.  Each
- *     less the time on the wire that the tick (the first two) or the
- *     exchange tick is derived from at no answer and no path, halved, is
- *     the answer whose tick covers it (a tick grows twice a host's
- *     answer), each cycle grown by CYCSPREAD's margin; the largest is
- *     this host's answer, ac.h's hostMs, declared as -S.  A seat that
- *     reached a tick stalled there, and the run refuses.
- *   measure again: where the measure's slowest seat keeps less than
- *     -W, at what it keeps: the bandwidth that deployment would declare.
- *   confirm: at the declared bandwidth and answer, with the tick they
- *     derive: clean with nothing sent again by a sweep and no message
- *     owed a seat let go undelivered or lost, and every seat
- *     ending and closing all it took part in.  A confirm's cycles are
- *     measured at the deployment's cadence, its passes' CPU among them:
- *     a clean one whose cycles need a larger answer, with CYCSPREAD's
- *     margin, declares that, unconfirmed, a longer tick only making
- *     sweeps later; one that sends again folds its own cycles, which its
- *     re-sends may stretch, long the safe way, and is confirmed again,
- *     up to three confirms at a -W.  Where a loss is declared, the
- *     measure's repair data is what the loss sizes at its answer, which
- *     no tick reaches: more than the declaration's tick gives a train, so
- *     its cycles, and the -S they set, are longer than the deployment's,
- *     and that -S is kept, past the edge on the safe side; where its
- *     seats propose another length than the confirms' (their own
- *     longest, or -u's cut to it), the confirms' own cycles raise -S
- *     where they need it.  -W falls at the measure, once, to what
- *     the slowest seat keeps, and at the confirm under the declared
- *     loss (below), each step printed as it is taken, and -S only grows;
- *     else, or on a loss, the declaration does not fit this host, and
- *     none is printed but the figures the run measured: never a -W that
- *     did not run clean.
- *   confirm under the declared loss (-D past 0): the declaration again,
- *     each datagram dropped at its send as the harness drops it
- *     (test/ac.c's -D and -B), from a seeded draw, whose sequence
- *     repeats, though which datagrams it meets follows the CPU measured;
- *     LOSSRUNS runs at a -W, each its own draw, the least of their keeps
- *     taken, with that run's figures.  Each train carries the parity its
- *     class and length take at the loss (ac.h acParity), and what the
- *     loss costs a message is measured, not derived: the bytes on the
- *     wire and the CPU it takes, the repair data's encoding and, where
- *     shards are lost, its decoding, re-sends among them, from which -W
- *     is declared, and the latency beside the lossless confirm's.  Its
- *     re-sends are the loss's, never read as a short tick, so the cycles
- *     of a run that re-sent, which hold the waits for them, raise no -S;
- *     a run that re-sent nothing waited on none, and its cycles, longer
- *     than the lossless confirm's by the loss's repair, raise -S as a
- *     clean confirm's do; where -W steps down, the -S the measure and the
- *     confirms find again at it.  It passes where every seat assembles
- *     every other member's message its folds carried, every seat ends
- *     and closes all it took part in, no agreement is given up with no
- *     subset, and no ingress lets a train go on a full table (derive's
- *     floor holds every train each other seat's egress has in flight,
- *     ac.h igrTable); where its slowest seat keeps less than -W, -W
- *     steps down to that once, measured again and confirmed there.
+ * Each is timed as CPU, the least of several batches, so that another
+ * program's share of the host is not charged to the seat.  What share
+ * of the CPU the seat will have is the operator's to say (-c): 90 of a
+ * hundred by default, for a host with nothing else to do.
  *
- * What the operator knows goes in, and what each host gives comes out:
- * first what a message of the longest the seats admit, or of -u's bytes,
- * incompressible, costs here, distributed, received, exchanged and
- * assembled: how many the slowest seat processes a second over and over,
- * from all the CPU it took over the messages its folds carried, its own
- * and the others', in the run -W is declared from (the confirm under the
- * declared loss, its re-sends among it, where -D is given), and every
- * bit it sent and took in on the wire for them (bandwidth); and how long
- * one takes, the host's answer, and of the last trial run (under the
- * declared loss where one ran) a message's ticks from its link's launch
- * to its assembly and its longest cycles (latency); then what this host
- * sustains, in bits a second, the least of the -W given and what its
- * slowest seat's work keeps, where its lossless confirms ran clean and
- * its confirm under the declared loss delivered every message; the
- * latency it adds to every answer beyond the time on the wire; how long
- * one call to a seat held the host's loop away from its socket at the
- * most in the last confirms, what it held it for, most often an arrival
- * completing a link and the assembly of the messages waiting on it, the
- * cryptographic work, and, apart, the call that launches a rotation,
- * which makes the next signing key (here every seat's go, charged to the
- * run, so -W errs low by its share), and the most bytes the other n - 1
- * seats can send it meanwhile at -W, (n - 1) x -W / 8 x the longer; the
- * socket must hold those bytes until the loop reads it again, or the
- * caller reads the socket on its own thread and hands what arrives to
- * the thread that calls the seat (the library has no thread, and acSize
- * never reads a socket's buffer); the largest message a seat can
- * propose, of bytes nothing compresses; the signings each signing key
- * gives and that key's memory, two keys a seat; the least memory a seat
- * of this deployment needs with no seat away; and what a seat away costs
- * the others' retention at this host's figures.  The memory is each
- * seat's own: acSize builds its own copy of the library whose allocator
- * calls are its own (the Makefile), each block counted to the seat whose
- * call is in hand, at the bytes the allocator gives it (where the system
- * gives no such figure, the memory is not measured).  The least memory
- * bounds the largest seat at its peak, inside a call, under a steady
- * load of messages (the formula is at the declaration below), from what
- * the confirms measured: a seat as made, what a call holds while it
- * works, the bytes one position and two live hold and each more past one
- * adds (the first two often the rotation and a payload at its peak), and
- * the positions live at once, each kept going an abandon of exchange
- * sweeps past its subset while the next come a position's time
- * apart.  The abandon declared at t > 0 is twice the least the seats
- * accept, 1 + 7 patiences: an agreement with one seat gone runs every
- * patience out in full (ac.h acPar.abandon), so twice the longest such
- * agreement, derived, never rehearsed.  The retention declared is one
- * record of the longest, the least the seats accept: how long a seat can
- * be away is what a retention buys, the operator's to size by the
- * README's reckoning from the figures here.
+ * The bandwidth (-W): a link's bits on the wire at one seat, IP and UDP
+ * headers, the rows and the declared loss's repair and re-sends among
+ * them, over the CPU that link costs, times -c; a seat sends as much as
+ * it takes in.  Each datagram, paced, is taken to find the seat
+ * waiting, so the wait and its wake are among the costs.  Where that is
+ * less than the -W given it is declared in its place, rounded down.
  *
- * The operator runs acSize on every host considered with the same inputs
- * (n, t, -W, -P, -D, -B, -d, -H, -k, -s, -e and -u where given, the
- * messages, which set the cycles measured) and takes the least -W any
- * host printed; then again on every host with -W that least, since a
- * host's answer is measured at the bandwidth its seats run at and grows
- * as the bandwidth falls, and takes the least -W, the largest -S and the
- * largest -A any run of either pass printed, the conservative side of
- * each, since a second run's -W can step down again by its loss's share
- * and its -S scatters (the -L, half the round trip, is every host's, and
- * the -I dealt 0, derive's floor at the figures dealt, which the parity
- * moves with the tick); the memory and the retention at those combined
- * figures are the README's to reckon from what the second runs
- * print.  Besides the declare: line, which the examples take, the burst
- * (-B, where one is given) and the signings (-s, mlsS) on it with the
- * rest of what was sized, acSize prints every field of acPar a caller
- * sets (ac.h), in its own names, for an application's acInit: every seat
- * is dealt the same but self, its own number from the deal.  To size a
- * host that runs several seats of a membership at once, run as many
- * copies of acSize at once as the host has cores and take the least -W
- * and the largest -S of them, the same rule: their contention scales
- * each one's figures.  A run's virtual clock is seconds to minutes of a
- * deployment's; its own time here is the seats' CPU, summed: one core at
- * its full.
+ * The latency (-S), in two parts, printed apart and added, each rounded
+ * up.  The CPU's: as an exchange ends, its last parts complete every
+ * other seat's message, so a host can be handed n - 1 assemblies back
+ * to back, and the launch of its next link with them; what it was sent
+ * meanwhile waits for all of it.  That run of calls over -c is the
+ * longest a host is from answering.  And the wire's: a seat waits, a
+ * tick, for what it sent to be answered, and the tick the seats derive
+ * holds one value's broadcast at the declared bandwidth and twice the
+ * host's answer.  A value can also wait behind what its sender had
+ * already said, which the talk bounds at the tick's own send, and shares
+ * the wire with its link's rows.  What of that the tick leaves out is
+ * halved, since a tick counts an answer twice.  A tick short of either
+ * would say again what was not lost, congestion of the seats' own
+ * making; no tick is cut to gain speed.  The answer to a row
+ * (rowHostMs, past -S's slash) is the CPU of one round's rows.
+ *
+ * Neither part is padded: each is rounded to the side that is safe.
+ * The figures are for the load every seat proposes without a pause,
+ * messages of the longest the seats admit, or of -u's bytes, which
+ * nothing compresses.  A loss moves the repair data, and so the longest
+ * message, with the ticks, so under one the sizing is gone over again
+ * at its own result, up to four times, the least -W and the largest -S
+ * kept.
+ *
+ * While the host is in that run of calls nothing reads its socket, and
+ * the other seats go on sending.  acSize prints the bytes that can
+ * arrive, the most at (n - 1) x -W, every other seat sending this one
+ * all it sends, and what comes where each sends to all alike.  It never
+ * reads a socket's buffer: the application deals with those bytes, by a
+ * buffer that holds them, a lower -W, or a thread of its own that reads
+ * the socket (README, The loop).
+ *
+ * The memory is counted at the allocator: acSize builds its own copy of
+ * the library whose allocator calls are its own (the Makefile), so the
+ * seat it makes says what one holds as made and what a launch adds; the
+ * rest of a link's, its units, its shares and its Figure 1 machines,
+ * and an assembly's working space, are reckoned by their sizes in ac.c,
+ * each as the bytes the allocator gives a block that long (where the
+ * system gives no such figure the memory is not measured).  The links
+ * live at once are those begun within an abandon of exchange ticks.
+ *
+ * The abandon declared at t > 0 is twice the least the seats accept: an
+ * agreement with one seat gone runs every patience out in full (ac.h
+ * acPar.abandon).  At t = 0 no seat may be away, and the least is
+ * raised for the declared loss, as the comment there says.  The
+ * retention declared is one record of the longest, the least the seats
+ * accept: how long a seat can be away is what a retention buys, the
+ * operator's to size by the README's reckoning.
+ *
+ * The operator runs acSize on every host considered with the same -W,
+ * -P, -D, -B, -d, -H, -k, -s, -u, n and t, and each host's own -c, and
+ * takes the least -W any printed; then again on every host with -W that
+ * least, since the wire's part of an answer grows as the bandwidth
+ * falls, and takes the least -W, the largest of each figure of -S and
+ * the largest -A any run of either pass printed.  The memory and the
+ * retention at those combined figures are the README's to reckon from
+ * what the second runs print.  Besides the declare: line, which the
+ * examples take, acSize prints every field of acPar a caller sets
+ * (ac.h), in its own names, for an application's acInit: every seat is
+ * dealt the same but self, its own number from the deal.  A host that
+ * runs several seats gives each its share of the CPU with -c.
  *
  * Usage:
  *   ./acSize [-W bits_per_s] [-P round_trip_ms] [-D loss_pct]
  *            [-B burst_ms] [-d dgram_bytes] [-H sign_hash[:commit_hash]] [-k kdf_hash]
- *            [-s signings_power] [-e messages] [-u message_bytes]
- *            [-Z seed] [-v] N t
+ *            [-s signings_power] [-c cpu_percent] [-u message_bytes]
+ *            [-v] N t
  *
  * -W the most every host can send to every other at once, bits a
  * second, IP and UDP headers counted: the least uplink along any path
@@ -234,32 +152,18 @@
  * whatever the operator has (a provider's figure, a TCP connect,
  * traceroute), a one-way figure doubled; -D the average loss, percent
  * (default 0); -B the longest burst of loss expected, ms (default 0,
- * none): the seats wait it out, the confirms run at the wait it sets,
- * and the confirm under the declared loss drops the loss in bursts of
- * half it on average (under 90%, the loss inside a burst; steadily
- * past it); -d the largest unfragmented UDP payload, bytes (default
- * 1232, at most 508 where a long is 32 bits); -H the sign role's hash
- * (rmd128, sha256, sha3256 or sha3512; default rmd128) and, after a
- * colon, the commit role's (any of those four; default sha256), and -k
- * the kdf role's (any of those or rmd160; default sha256); -s the signings a
- * key, a power of two, 1 to 8 (default 8: 256); -e the messages each
- * seat proposes (default 3), the same in every run; -u the bytes of
- * every message each proposes, at least 1 (default the longest each
- * run's seats admit): past what the seats admit at these inputs with
- * no loss, at a confirm's -W and answer, or at the declaration's -W,
- * answer and path, the sizing refuses, and the measures' seats, whose
- * answer no tick reaches, propose the shorter of it and what they
- * admit; the declaration, and the figures measured for it, are for
- * -u's load, every message of -u's bytes, one position after another:
- * a longer message, up to what the seats admit, may take cycles its
- * -S, and at t = 0 under a loss its -A, do not cover, and messages
- * shorter still, coming faster, are another load (more positions live,
- * more CPU a byte), for a sizing of their own; -Z seeds the draw by
- * which the confirm under the declared loss drops datagrams (default
- * 0), so that sizings of one host at one -Z see the same draws and at
- * others other ones; -v what each run measured and a line a seat.
- * Where a long is 32 bits a seat's byte count wraps at 4 GiB, minutes
- * at a high -W.
+ * none), which the seats wait out; -d the largest unfragmented UDP
+ * payload, bytes (default 1232, at most 508 where a long is 32 bits);
+ * -H the sign role's hash (rmd128, sha256, sha3256 or sha3512; default
+ * rmd128) and, after a colon, the commit role's (any of those four;
+ * default sha256), and -k the kdf role's (any of those or rmd160;
+ * default sha256); -s the signings a key, a power of two, 1 to 8
+ * (default 8: 256); -c the percent of one CPU the seat will have on
+ * this host, 1 to 100 (default 90; README says how to choose); -u the
+ * bytes of every message proposed, at least 1 (default the longest the
+ * seats admit): shorter messages come faster and cost more CPU a byte,
+ * so the declaration is for messages of that length and no other;
+ * -v each piece timed, what it adds up to, and the ticks derived.
  */
 
 #include <stdio.h>
@@ -273,7 +177,6 @@
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/socket.h>
-#include <sys/resource.h>
 #include <sys/wait.h>
 #include <signal.h>
 #include <sys/select.h>
@@ -284,6 +187,15 @@
 #include "sha256.h"
 #include "sha3256.h"
 #include "sha3512.h"
+#include "halfsiphash.h"
+#include "rsecFrm.h"
+#include "rsec.h"
+#include "rsecMk.h"
+#include "sss.h"
+#include "sssMk.h"
+#include "mls.h"
+#include "huf.h"
+#include "bracha87Fig1.h"
 #include "ac.h"
 /* the bytes the allocator gives a block, where the system says */
 #if defined(__APPLE__)
@@ -383,205 +295,62 @@ static const struct acHash Suites[] = {
 /* the IPv4 and UDP headers a datagram carries on the wire, which -W
  * counts */
 #define IPUDP 28
-/* acUDP's: a call past this many ms gets a line of its own, and its
- * counters are looked at this often */
-#define LONG_MS 200
-#define LOOK_MS 30000
 /* a woken wait is measured over 4 x WOKEN arrivals, its sender sending
  * WOKEN more */
 #define WOKEN 32
-/* the confirm under the declared loss, as the harness applies it
- * (test/ac.c's -D, -B and -K): the loss inside a burst, percent */
-#define BURSTDROP 90
-/* the confirm under the declared loss is run LOSSRUNS times at a -W,
- * each its own draw, and the least of its slowest seat's keeps
- * taken, with that run's figures: what the loss re-sends is a few whole
- * parts, each large, so one run's keep scatters where the lossless
- * one's does not (lab2 at -D 1 4 1: 16.9 to 19.8 Mbit/s over six runs,
- * the lossless 20.31 to 20.36) */
-#define LOSSRUNS 3
-/* a derivation's host's answer, at no path, at which the tick's floor
- * of 50 ms never binds, so the tick is its wire time and twice the
- * answer; the exchange tick, floored at the tick, is then its own wire
- * time and twice the answer, its wire time the tick's or more at three
- * seats or more */
+/* a piece of the seat's work is timed in batches of at least this many
+ * microseconds of CPU, the least of three taken */
+#define BATCH_US 4000
+/* the answer the wire's own times are first derived at, no floor of a
+ * tick binding */
 #define UNFLOORED 25
-/* the host's answer: a -S set from a measure or a clean confirm,
- * or raised by a cycle past its tick, covers the cycle and a
- * CYCSPREAD-th of it more, 4%, for how far the next run's longest
- * cycle of the class that set it passes the longest the sizing's
- * measuring run and confirm took at the -W declared: the margin is from
- * a rerun of a sizing's figures measured at 4.1% (others: lab5 at -W 2013706 -S 962
- * -A 36 4 1: agreements 5601 ms, a rerun 5780, 46 ms under its tick;
- * lab6 at -P 2000 -W 1087722 -S 1544 -A 30 4 1: 9914, a rerun 10130).
- * A measure,
- * firing no tick, can run shorter than the confirm after it by more
- * (lab2 -W 100000000 3 0: exchanges 3968 to 4250 ms, 7.1%; the M2 -W
- * 2500000 4 1: 8355 to 8673, 3.8%, leaving 18 ms under a tick its -S
- * set from the measure alone, and its rerun printed a larger -S), so a
- * sizing holds the clean confirm to this margin too.  The margin is no run's growth from its measure: the confirm's
- * own cycles hold that */
-#define CYCSPREAD 25
+/* datagrams a batch of the framer's work is timed over, at most, and the
+ * header a fragment carries past its tag (rsecFrm.c) */
+#define FRMDG 2048
+#define FRMHDR 5
+/* a share as its leaf holds it, the seed before it (ac.c MVAL_LEN) */
+#define MVAL 48
+/* messages one seat's egress framer holds at once (ac.h igrTable) */
+#define EGR 256
+/* an agreement decides in two phases of three rounds where every seat
+ * holds the same values (bkr94acs.h) */
+#define ROUNDS 6
+/* the replies a round draws: at most two for each ECHO taken in (1.4 at
+ * nine seats on a network) */
+#define REPLIES 2
 /* the one-way crossings of a fault-free agreement from its launch to its
- * last ACCEPTED at t = 0, and of an exchange leg from its making: ac.c's
- * K_ACS(0) and K_LEG, its tick's and its leg tick's terms */
+ * last ACCEPTED at t = 0: another seat's launch, the value's broadcast
+ * and BA rounds 1 to 5 two each to their accept, and round 6 four to its
+ * last ACCEPTED; and of an exchange leg from its making, ac.c's K_LEG */
 #define K_ACS0 17
 #define K_LEG0 5
-/* the most retries a chain the t = 0 abandon's reckoning carries */
+/* the most retries a chain the t = 0 abandon's reckoning carries, and
+ * the links over which it holds the chance of a let-go under 1 in 100 */
 #define RETRYMAX 4096
-/* clock a is before clock b: a seat's clock is microseconds in an
- * unsigned long, read across its wrap, as two within half its range;
- * derive refuses a tick past half of it */
-#define BEFORE(a, b) ((a) - (b) > ULONG_MAX / 2)
+#define LINKS0 5
+/* the three seats whose rows are timed: the links folded where the
+ * timing starts, and where it ends */
+#define ROWS0 2
+#define ROWS1 14
 
-/* a datagram on its way to a seat or arrived for it: when it arrives,
- * on its sender's clock */
+/* a datagram to one of those three */
 struct dg {
-  struct dg          *next;
-  unsigned long       at;
-  unsigned int        len;
-  unsigned char       b[1];
+  struct dg     *next;
+  unsigned int   len;
+  unsigned char  b[1];
 };
 
-/* the datagrams from one sender, in the order its clock sent them */
-struct q {
-  struct dg          *head;
-  struct dg          *tail;
-};
-
-/* a sender's burst state toward one destination, as the harness keeps
- * it: in a burst until its end, else its clock read to, by the ms */
-struct ge {
-  unsigned long       end;
-  unsigned long       last;
-  unsigned char       bad;
-};
-
-/* a confirm's latency and re-sends, and its longest call to a seat,
- * what it was and its seats' longest go: its longest cycles, us (a value's
- * INITIAL to an echo, a link's agreement, an exchange); ticks from a
- * position's launch to each member's message assembled here (to its
- * report) and to its subset, the most and the mean; the most sweeps an
- * agreement ran to its subset and that a value came after the (n - t)th
- * decision of 1 (the patience); a sweep's re-sends, rows (INITIAL,
- * ECHO, READY) and a message's parts (BESIDE), each counted and in bytes
- * (a pass's turns aside), beside the rows said first and in reply,
- * counted, and the parts said first or in reply, counted and in bytes
- * (a part a sign part, a data part or a description: the framer's count
- * does not tell them apart);
- * and the messages the ingress let go undelivered */
-struct lat {
-  double              asmMean;
-  double              subMean;
-  double              rowBytes;
-  double              partBytes;
-  double              partBytesFirst;
-  unsigned long       rtt;
-  unsigned long       agr;
-  unsigned long       leg;
-  unsigned long       rows;
-  unsigned long       parts;
-  unsigned long       rowsFirst;
-  unsigned long       rowsReply;
-  unsigned long       partsFirst;
-  unsigned long       agrs;           /* agreements, a seat each, */
-  unsigned long       legs;           /* and exchange legs */
-  unsigned long       evicted;
-  unsigned long       call;           /* its longest acInput or acWork, us, */
-  unsigned long       go;             /* and acGo, a rotation's launch, us */
-  unsigned int        callPay;        /* the call's payloads assembled, */
-  unsigned int        callFolds;      /* and links folded */
-  unsigned int        asmMost;
-  unsigned int        subMost;
-  unsigned int        sweeps;
-  unsigned int        lateMost;
-  unsigned int        tickMs;
-  int                 callIn;         /* the call an acInput, not an acWork */
-};
-
-/* a position at a seat: the ticks of its members' messages reported
- * before its fold, summed, their count and the latest, and 1 + its
- * launch tick once folded, 0 before */
-struct pos {
-  unsigned long       pendSum;
-  unsigned int        pendN;
-  unsigned int        pendMost;
-  unsigned int        launch;
-};
-
+/* a seat made here: one of those three, whose datagrams are taken by
+ * the others, or the one seat of the deployment, whose go nowhere */
 struct seat {
-  struct ac          *ac;
-  struct q           *in;             /* [sender] */
-  struct ge          *ge;             /* [dest] */
-  struct pos         *pos;            /* [position - 1] */
-  unsigned long      *hi;             /* [live - 1]: 1 + the most it held past its go after a
-                                       * call with that many positions live, 0 none */
-  double              waitCpu;        /* its wait's CPU, ns, should it run to its timeout */
-  unsigned long       v;              /* its clock, microseconds: its calls' CPU, system calls, waits */
-  unsigned long       ringB;          /* its retention's block as the allocator gave it, the
-                                       * retention where the system says no size */
-  unsigned long       due;            /* its next acWork, on its clock */
-  unsigned long       look;           /* its next look at its counters, as acUDP's */
-  unsigned long       cpu;            /* its CPU, microseconds: its calls' with their system
-                                       * calls, and between them its failed receives' and
-                                       * its waits' */
-  unsigned long       sys;            /* of which acUDP's, not the library's */
-  unsigned long       sysNs;          /* and the calls' nanoseconds not yet a microsecond */
-  unsigned long       idleNs;         /* and the receives' and waits' not yet a microsecond */
-  unsigned long       idle;           /* of its CPU, the failed receives' and waits', microseconds */
-  unsigned long       inCpu;          /* of its calls' CPU, acInput's with its receive, us, */
-  unsigned long       workCpu;        /* and acWork's with its sends and acUDP's looks */
-  unsigned long       most;           /* its longest call */
-  unsigned long       goUs;           /* its go, a rotation's launch */
-  unsigned long       memLost;        /* datagrams to it this process's memory refused */
-  unsigned long       lossDrops;      /* datagrams of its the declared loss dropped at their send */
-  unsigned long       fold;           /* its clock at its last fold */
-  unsigned long       taken;          /* datagrams taken, */
-  unsigned long       inBytes;        /* and their bytes, IP and UDP headers counted */
-  unsigned long       legsDue;        /* the exchanges it takes part in, by the subsets folded */
-  unsigned long       endCpu;         /* at the fold of the chain's end, or the stop: its CPU, */
-  unsigned long       endSys;         /* acUDP's system calls, reports and waits in it, */
-  unsigned long       endIdle;        /* of those, the failed receives' and waits', */
-  unsigned long       endBytes;       /* the bytes it had sent, */
-  unsigned long       endIn;          /* and those it had taken in */
-  unsigned long       payloads;       /* the members' messages its folds carried, its own among them, */
-  unsigned long       endPayloads;    /* and at the end's fold or the stop, */
-  unsigned long       endPositions;   /* with the positions folded by then, */
-  unsigned long       endV;           /* and its clock */
-  unsigned long       mem;            /* the bytes its library holds now, as the allocator gives them, */
-  unsigned long       memHi;          /* the most inside the call in hand, */
-  unsigned long       memMost;        /* the most inside any call, */
-  unsigned long       memGo;          /* and once made, dealt and gone */
-  unsigned long       hiN;            /* hi's counts */
-  unsigned long       asmSum;         /* ticks from a position's launch to each member's message
-                                       * assembled here, summed, */
-  unsigned long       subSum;         /* and to its subset, */
-  unsigned long       ownPay;         /* and its own messages its folds carried */
-  unsigned int        posN;           /* pos's room */
-  unsigned int        asmN;           /* the messages assembled, */
-  unsigned int        asmMost;        /* and the most ticks, */
-  unsigned int        subMost;        /* and those to a subset */
-  unsigned int        self;
-  unsigned int        messages;       /* left to propose */
-  unsigned int        got;            /* others' delivered here */
-  unsigned int        foldTick;       /* its ticks at its last fold */
-  unsigned int        positions;      /* positions folded here: an agreement each */
-  unsigned int        mostSent;       /* its longest call: the datagrams it sent, */
-  unsigned int        mostGot;        /* the message reports it gave, */
-  unsigned int        mostFolds;      /* and the folds, */
-  unsigned int        mostPay;        /* and the payloads assembled */
-  unsigned char       quiet;          /* acWork said nothing is due */
-  unsigned char       woke;           /* its next pass an arrival's wake */
-  unsigned char       pass;           /* its last call a pass: a datagram arrived by its
-                                       * end is taken next, as acUDP's loop */
-  unsigned char       ended;          /* the chain's last link folded here */
-  unsigned char       done;           /* and every exchange and agreement closed */
-  unsigned char       mostIn;         /* its longest call an acInput, not an acWork */
-  unsigned char       final[AC_HASH_MAX]; /* the chain's final hash, once ended */
+  struct ac     *ac;
+  struct seat   *all;                 /* the three, or 0 */
+  struct dg     *head;
+  struct dg     *tail;
+  unsigned int   folds;
+  unsigned int   sent;
 };
 
-static struct seat *Seats;
-static unsigned int N;
 /* a send and a receive on the loopback, nanoseconds: half charged to a
  * datagram sent, half to one taken */
 static unsigned long PairNs;
@@ -590,66 +359,39 @@ static unsigned long PairNs;
 static unsigned long CgNs;
 static unsigned long ClkNs;
 static unsigned long FailNs;
-/* acUDP's wait as this host gives it: the wall a wait asked WaitAt us
- * took, nothing arriving, ns, and its CPU, the means of those timed, at
- * the points of WaitPoint and the pace of a full datagram at -W, Waits
- * of them, rising (the M2 took about 4 times a wait of 1 us, about 1.5
- * times one of 100 us to 10 ms, 1.33 to 1.45 times one of 20 ms, and
- * about 8-10 ms past one of 25 ms or more; lab2's Linux tens of us past
- * a short one, about 140 us past 100 ms); and, woken, the wall from an
- * arrival's send to the wait's return, less the send its sender's
- * clock already holds, and its CPU */
-static const unsigned long WaitPoint[] = {0, 1, 10, 50, 100, 10000, 20000, 25000, 100000};
-static unsigned long WaitAt[sizeof (WaitPoint) / sizeof (WaitPoint[0]) + 1];
-static double WaitTook[sizeof (WaitAt) / sizeof (WaitAt[0])];
-static double WaitCpu[sizeof (WaitAt) / sizeof (WaitAt[0])];
-static unsigned int Waits;
-static unsigned long WakeNs;
+/* the CPU of its wait for the next datagram due, at the pace of a full
+ * one at -W, and of one an arrival woke */
+static unsigned long WaitCpuNs;
 static unsigned long WakeCpuNs;
-/* and the write of each chain and payload message report acUDP gives */
+/* and the write of each chain and message report acUDP gives, and the
+ * format of one byte of a hash in it */
 static unsigned long WriteNs;
-/* and the format of one byte of a hash those reports give, and of the
- * look at its counters with its write */
 static unsigned long FmtNs;
-static unsigned long LookNs;
-/* and of a long call's line with its write */
-static unsigned long LongNs;
-/* the run's bandwidth, bits/s: a datagram's own time on the wire */
-static unsigned int Bps;
-/* -u, the bytes of every message a seat proposes; 0 not given, each
- * the longest its seats admit */
-static unsigned int MsgLen;
-/* the confirm under the declared loss: whether this run is it, the
- * loss, percent, the mean burst, ms, half the -B declared, the longest
- * (0 none: the steady loss, as is a loss of BURSTDROP or more, send1's
- * test), and the draw's state, seeded at the run's start */
-static int Lossy;
-static unsigned long LossPct;
-static unsigned long Burst;
-static unsigned long Rng;
+/* the gate's key, any */
+static unsigned char Gate[HALFSIPHASH_KEY_SZ];
+/* the seat whose parity rule the framer timed takes, none with no loss,
+ * and the class and kind of the message */
+static const struct ac *Rule;
+static unsigned int RuleCls;
+static unsigned int RuleKind;
+/* a step on 32 bits, for the draws of the loss: from 0 it never moves */
+static unsigned long Rng = 2463534242UL;
 #define RNG() (Rng ^= Rng << 13 & 0xffffffffUL, Rng ^= Rng >> 17, Rng ^= Rng << 5 & 0xffffffffUL)
-/* the call in hand: its seat's clock and the process CPU at its start,
- * the callbacks' own CPU, which is the caller's, and the system calls
- * charged to it, so a send inside it is stamped where that seat's clock
- * then reads */
-static unsigned long CallV;
-static unsigned long CallCpu;
-static unsigned long CallCb;
-static unsigned long CallSysNs;
-/* and what the call did: datagrams sent, message reports, folds */
-static unsigned int CallSent;
-static unsigned int CallGot;
-static unsigned int CallFolds;
-static unsigned int CallPay;          /* the call's payloads assembled */
 
-/* the seat whose library call is in hand: each block its library
- * allocates or frees is counted to it, as the allocator gives the
- * block's bytes.  It stays the last seat's between calls, where the
- * library allocates nothing, and is 0 once the seats are freed */
-static struct seat *Cur;
-/* the retention a run's seats are made with: a seat's first block asked
- * at these bytes is its ring, whose block is kept */
+/* the bytes the seat's library holds, as the allocator gives them,
+ * counted while Counted; and its ring's, asked at RingAsk, apart */
+static unsigned long Mem;
+static unsigned long Ring;
 static size_t RingAsk;
+static int Counted;
+/* of them, what a launch allocates for its position, known by the second
+ * of its blocks, the message's, asked at PosAsk: the one before it, it,
+ * and the next five (ac.c, the launch), PosLeft of them to come, -1
+ * before any */
+static unsigned long PosMem;
+static unsigned long PosLast;
+static size_t PosAsk;
+static int PosLeft;
 
 void *
 sizeMalloc(
@@ -659,10 +401,15 @@ sizeMalloc(
 
   b = malloc(n);
 #ifdef BLOCK
-  if (b && Cur && n == RingAsk && !Cur->ringB)
-    Cur->ringB = BLOCK(b);
-  if (b && Cur && (Cur->mem += BLOCK(b)) > Cur->memHi)
-    Cur->memHi = Cur->mem;
+  if (b && Counted) {
+    if (n == RingAsk && !Ring)
+      Ring = BLOCK(b);
+    if (n == PosAsk && PosLeft < 0) {
+      PosMem = PosLast + BLOCK(b);
+      PosLeft = 5;
+    }
+    Mem += BLOCK(b);
+  }
 #endif
   return (b);
 }
@@ -676,8 +423,14 @@ sizeCalloc(
 
   b = calloc(n, sz);
 #ifdef BLOCK
-  if (b && Cur && (Cur->mem += BLOCK(b)) > Cur->memHi)
-    Cur->memHi = Cur->mem;
+  if (b && Counted) {
+    PosLast = BLOCK(b);
+    if (PosLeft > 0) {
+      PosMem += PosLast;
+      --PosLeft;
+    }
+    Mem += PosLast;
+  }
 #endif
   return (b);
 }
@@ -691,9 +444,9 @@ sizeRealloc(
 #ifdef BLOCK
   unsigned long was;
 
-  was = o && Cur ? BLOCK(o) : 0;
-  if ((b = realloc(o, n)) && Cur && (Cur->mem = Cur->mem - was + BLOCK(b)) > Cur->memHi)
-    Cur->memHi = Cur->mem;
+  was = o && Counted ? BLOCK(o) : 0;
+  if ((b = realloc(o, n)) && Counted)
+    Mem = Mem - was + BLOCK(b);
 #else
   b = realloc(o, n);
 #endif
@@ -705,8 +458,8 @@ sizeFree(
   void *b
 ){
 #ifdef BLOCK
-  if (b && Cur)
-    Cur->mem -= BLOCK(b);
+  if (b && Counted)
+    Mem -= BLOCK(b);
 #endif
   free(b);
 }
@@ -723,88 +476,91 @@ cpuUs(
   return (ts.tv_sec * 1000000UL + ts.tv_nsec / 1000);
 }
 
-/* a fold: its stamp, the end's figures, the exchanges its subset makes
- * at this seat (each member's with every other seat), and the next */
+/* v the CPU microseconds of one S, the least of three batches */
+#define TIME(v, S) \
+  do { \
+    unsigned long u_; \
+    unsigned int c_; \
+    unsigned int i_; \
+    unsigned int b_; \
+ \
+    for (c_ = 1, b_ = 0; b_ < 3; ) { \
+      u_ = cpuUs(); \
+      for (i_ = 0; i_ < c_; ++i_) { \
+        S; \
+      } \
+      if ((u_ = cpuUs() - u_) < BATCH_US && c_ < 1U << 28) { \
+        c_ *= u_ < BATCH_US / 8 ? 8 : 2; \
+        continue; \
+      } \
+      if (!b_ || (double)u_ / c_ < (v)) \
+        (v) = (double)u_ / c_; \
+      ++b_; \
+    } \
+  } while (0)
+
+/* the framer's callbacks, as the library gives them */
+static void *
+frmRealloc(
+  void *p
+ ,unsigned long n
+){
+  return (realloc(p, n));
+}
+
+static void
+gateSign(
+  void *ctx
+ ,const unsigned char *adr
+ ,unsigned char *dst
+ ,const unsigned char *src
+ ,unsigned int len
+){
+  (void)ctx;
+  (void)adr;
+  halfsiphash(src, len, Gate, dst);
+}
+
+static int
+gateVrfy(
+  void *ctx
+ ,const unsigned char *adr
+ ,const unsigned char *mac
+ ,const unsigned char *src
+ ,unsigned int len
+){
+  unsigned char h[HALFSIPHASH_HSH_SZ];
+
+  (void)ctx;
+  (void)adr;
+  halfsiphash(src, len, Gate, h);
+  return (!memcmp(h, mac, sizeof (h)));
+}
+
+static unsigned int
+rule(
+  void *ctx
+ ,const unsigned char *tag
+ ,unsigned int k
+){
+  (void)ctx;
+  (void)tag;
+  return (Rule ? acParity(Rule, RuleCls, RuleKind, k) : 0);
+}
+
+/* a seat's callbacks: an empty turn at every ask, the next link asked
+ * for at every fold */
 static void
 chain(
   void *ctx
  ,const struct acChain *c
 ){
   struct seat *s;
-  unsigned long c0;
-  unsigned int j;
-  unsigned int m;
 
+  (void)c;
   s = ctx;
-  c0 = cpuUs();
-  for (m = 0, j = 0; j < N; ++j)
-    if (c->subset[j >> 3] & (1 << (j & 7))) {
-      ++m;
-      if (c->kind[j] == AC_PAYLOAD)
-        ++s->payloads;
-    }
-  /* acUDP's report: the link's two hashes and each member's, a byte a
-   * format, and its write */
-  CallSysNs += (m + 2UL) * acPar(s->ac)->commitSz * FmtNs + WriteNs;
-  ++CallFolds;
-  s->fold = CallV + (c0 - CallCpu - CallCb + CallSysNs / 1000);
-  s->foldTick = acTicks(s->ac);
-  /* the position's launch tick, for its messages' reports, those come
-   * before it counted from it now, and the ticks to its subset; room past
-   * memory leaves the rest unfiled */
-  if (c->position > s->posN) {
-    struct pos *pp;
-    unsigned int n;
-
-    n = c->position + 16;
-    if ((pp = realloc(s->pos, n * sizeof (*pp))))
-      for (s->pos = pp; s->posN < n; ++s->posN)
-        memset(pp + s->posN, 0, sizeof (*pp));
-  }
-  if (c->position && c->position <= s->posN) {
-    struct pos *pp;
-
-    pp = s->pos + c->position - 1;
-    pp->launch = c->launchTick + 1;
-    if (pp->pendN && pp->pendSum >= (unsigned long)pp->pendN * c->launchTick) {
-      s->asmSum += pp->pendSum - (unsigned long)pp->pendN * c->launchTick;
-      s->asmN += pp->pendN;
-      if (pp->pendMost - c->launchTick > s->asmMost)
-        s->asmMost = pp->pendMost - c->launchTick;
-    }
-    pp->pendN = 0;
-  }
-  if (c->subsetTick > c->launchTick) {
-    s->subSum += c->subsetTick - c->launchTick;
-    if (c->subsetTick - c->launchTick > s->subMost)
-      s->subMost = c->subsetTick - c->launchTick;
-  }
-  ++s->positions;
-  s->legsDue += m * (N - 1UL);
-  if (c->end) {
-    struct acCounters k;
-
-    acCounters(s->ac, &k);
-    s->ended = 1;
-    s->endCpu = s->cpu + (c0 - CallCpu - CallCb + CallSysNs / 1000);
-    s->endSys = s->sys + CallSysNs / 1000;
-    s->endIdle = s->idle;
-    s->endBytes = k.dgBytes;
-    s->endIn = s->inBytes;
-    s->endPayloads = s->payloads;
-    s->endPositions = s->positions;
-    s->endV = s->fold;
-    memcpy(s->final, c->next, acPar(s->ac)->commitSz);
-  }
-  if ((c->subset[s->self >> 3] & (1 << (s->self & 7))) && c->kind[s->self] == AC_PAYLOAD) {
-    --s->messages;
-    ++s->ownPay;
-  }
-  CallCb += cpuUs() - c0;
-  if (!s->messages)
-    acEnd(s->ac);
-  else
-    acAvailable(s->ac);
+  ++s->folds;
+  acAvailable(s->ac);
 }
 
 static void
@@ -812,41 +568,8 @@ message(
   void *ctx
  ,const struct acMessage *m
 ){
-  struct seat *s;
-  struct pos *pp;
-
-  s = ctx;
-  ++CallGot;
-  if (m->kind == AC_PAYLOAD)
-    CallSysNs += (m->hash ? 2UL : 1UL) * acPar(s->ac)->commitSz * FmtNs + WriteNs;
-  if (m->kind == AC_PAYLOAD && m->verdict == AC_PASS) {
-    ++CallPay;
-    ++s->got;
-    /* its ticks from its link's launch, or, reported before the fold,
-     * kept for it */
-    if (m->position > s->posN) {
-      unsigned int n;
-
-      n = m->position + 16;
-      if ((pp = realloc(s->pos, n * sizeof (*pp))))
-        for (s->pos = pp; s->posN < n; ++s->posN)
-          memset(pp + s->posN, 0, sizeof (*pp));
-    }
-    if (m->position && m->position <= s->posN) {
-      pp = s->pos + m->position - 1;
-      if (!pp->launch) {
-        pp->pendSum += m->tick;
-        ++pp->pendN;
-        if (m->tick > pp->pendMost)
-          pp->pendMost = m->tick;
-      } else if (m->tick >= pp->launch - 1) {
-        s->asmSum += m->tick - (pp->launch - 1);
-        ++s->asmN;
-        if (m->tick - (pp->launch - 1) > s->asmMost)
-          s->asmMost = m->tick - (pp->launch - 1);
-      }
-    }
-  }
+  (void)ctx;
+  (void)m;
 }
 
 static void
@@ -860,15 +583,6 @@ released(
   (void)tick;
 }
 
-/* a send's system call charged, the datagram is on its way, to arrive
- * its own wire time after the sender's clock now, and its receiver takes
- * it from that arrival on.  A copy this process's memory refuses is gone
- * at once, and in the confirm under the declared loss one the
- * loss drops, drawn as the harness draws it: the steady loss, or with -B
- * and a loss under BURSTDROP a burst state toward each destination,
- * Gilbert-Elliott, entered at a rate that makes the steady loss its
- * average and left at a burst's end, BURSTDROP percent lost inside it.  The copy's CPU is this program's,
- * taken out of the call's charge with the callbacks' */
 static int
 send1(
   void *ctx
@@ -879,66 +593,22 @@ send1(
   struct seat *s;
   struct seat *d;
   struct dg *g;
-  struct q *q;
-  struct ge *e;
-  unsigned long now;
-  unsigned long at;
-  unsigned long wire;
-  unsigned long c0;
-  unsigned long el;
-  unsigned long good;
 
   s = ctx;
-  d = Seats + dest;
-  CallSysNs += PairNs / 2;
-  ++CallSent;
-  wire = (len + IPUDP) * 8000000.0 / Bps;
-  c0 = cpuUs();
-  now = CallV + (c0 - CallCpu - CallCb + CallSysNs / 1000);
-  at = now + wire;
-  if (Lossy && Burst && LossPct < BURSTDROP) {
-    e = s->ge + dest;
-    if (e->bad && !BEFORE(now, e->end)) {
-      e->bad = 0;
-      e->last = now;
-    }
-    if (!e->bad) {
-      el = (now - e->last) / 1000;
-      e->last += el * 1000;
-      if ((good = Burst * (BURSTDROP - LossPct) / LossPct) > 0xfffffffeUL)
-        good = 0xfffffffeUL;
-      if (el > good)
-        el = good;
-      if (good && el && RNG() % good < el) {
-        e->bad = 1;
-        e->end = now + 1000 * (1 + RNG() % (2 * Burst));
-      }
-    }
-    if (e->bad && RNG() % 100 < BURSTDROP) {
-      ++s->lossDrops;
-      goto sent;
-    }
-  } else if (Lossy && RNG() % 100 < LossPct) {
-    ++s->lossDrops;
-    goto sent;
-  }
-  if (!(g = malloc(sizeof (*g) + len))) {
-    ++d->memLost;
-    goto sent;
-  }
+  ++s->sent;
+  if (!s->all)
+    return (1);
+  if (!(g = malloc(sizeof (*g) + len)))
+    return (1);
   g->next = 0;
-  g->at = at;
   g->len = len;
   memcpy(g->b, dgram, len);
-  q = d->in + s->self;
-  if (q->tail)
-    q->tail->next = g;
+  d = s->all + dest;
+  if (d->tail)
+    d->tail->next = g;
   else
-    q->head = g;
-  q->tail = g;
-  /* the datagram's keeping here is this program's, not the call's */
-sent:
-  CallCb += cpuUs() - c0;
+    d->head = g;
+  d->tail = g;
   return (1);
 }
 
@@ -952,36 +622,16 @@ random1(
   arc4random_buf(b, l);
 }
 
-/* max bytes of a generator's, or -u's where it is shorter, the seat
- * and the message its seed, so the same bytes again where a subset
- * left the message out; the application's CPU, not the seat's */
 static unsigned int
 propose(
   void *ctx
  ,unsigned char *msg
  ,unsigned int max
 ){
-  struct seat *s;
-  unsigned long c0;
-  unsigned long r;
-  unsigned int len;
-
-  s = ctx;
-  if (!s->messages)
-    return (0);
-  c0 = cpuUs();
-  if (MsgLen && MsgLen < max)
-    max = MsgLen;
-  r = (((s->self + 1UL) * 2654435761UL ^ (s->messages + 1UL) * 40503UL)
-     & 0xffffffffUL) | 1;
-  for (len = 0; len < max; ++len) {
-    r ^= r << 13 & 0xffffffffUL;
-    r ^= r >> 17;
-    r ^= r << 5 & 0xffffffffUL;
-    msg[len] = r >> 24 & 0xff;
-  }
-  CallCb += cpuUs() - c0;
-  return (max);
+  (void)ctx;
+  (void)msg;
+  (void)max;
+  return (0);
 }
 
 int
@@ -989,190 +639,169 @@ main(
   int argc
  ,char **argv
 ){
+  static const unsigned char genesis[AC_HASH_MAX];
   struct acPar par;
   struct acPar p;
+  struct acPar q;
   struct acCb cb;
-  struct timespec w0;
-  struct timespec w1;
+  struct acCounters ctr;
+  struct rsecFrmEgr egr;
+  struct rsecFrmIgr igr;
+  struct seat one;                    /* the seat of the deployment, */
+  struct seat three[3];               /* and the three whose rows are timed */
   struct seat *s;
   struct dg *g;
+  struct ac *probe;                   /* the one, at the declaration in hand */
+  mlsHsh_t mh;
+  mlsCtx_t mc;
+  sssMkHsh_t sh;
+  rsecMkHsh_t rh;
   unsigned int *uip;
   unsigned char *psk;
+  unsigned char *msg;                 /* a message, */
+  unsigned char *cmp;                 /* its huffman stream, */
+  unsigned char *out;                 /* and back */
+  unsigned char *shards;              /* its shards, rLen of sLen */
+  unsigned char *w;                   /* work areas, */
+  unsigned char *sssw;
+  unsigned char *rsw;
+  unsigned char *pf;                  /* a proof, */
+  unsigned char *vf;                  /* its check's, */
+  unsigned char *sig;                 /* a signature, */
+  unsigned char *ew;                  /* its check's, */
+  unsigned char *ks;                  /* keystream, */
+  unsigned char *kmac;                /* and a pair's keyed state */
+  unsigned char *key;                 /* a signing key's private data */
+  unsigned char *frm;                 /* a message as the framer takes it, */
+  unsigned char *dgs;                 /* and its datagrams */
+  unsigned int *dgLen;
+  void *h;
   char *e;
-  unsigned char genesis[AC_HASH_MAX];
-  unsigned char buf[65536];
-  unsigned long resend[4];            /* a run's re-sends the framer took, by class */
-  unsigned long asked;                /* and those its sweeps made, taken or not */
-  unsigned long u;
-  unsigned long c0;
-  unsigned long t;
-  unsigned long tw;
-  unsigned long bt;
-  unsigned long roundTrip;            /* -P, ms */
-  unsigned long halfRt;               /* half of it, ms, rounded up */
-  unsigned long tick0;                /* the tick's wire time at this -W, no answer and no path, ms */
-  unsigned long leg0;                 /* the exchange tick's */
-  unsigned long rttMost;              /* a run's longest round trip, us, */
-  unsigned long agrMost;              /* agreement, */
-  unsigned long agrLeast;             /* the least of the seats' longest agreements, */
-  unsigned long legMost;              /* and exchange */
-  unsigned long callMost;             /* a run's longest call, us */
-  unsigned long evicted;              /* a run's messages its ingress tables let go undelivered, */
-  unsigned long evictFull;            /* of them on a full table */
-  unsigned long lost;                 /* and loss notices, those and memory's */
-  unsigned long memLost;              /* a run's datagrams this process's memory refused */
-  unsigned long recovered;            /* a run's positions folded on others' descriptions */
-  unsigned long cyc;                  /* a class's longest cycle, us, */
-  unsigned long wire;                 /* and its tick, or its wire time, us */
-  unsigned int xMargin;               /* an -S that covers the excess and CYCSPREAD's margin */
-  unsigned long loopNs[8];            /* the loop's system calls timed, ns */
-  unsigned int timed;                 /* the family acUDP's loop was timed on, 1 + it; 0 none */
-  int famErr[2];                      /* each family's refusal, its errno, */
+  char *digit;                        /* the digits region's number, */
   const char *famCall[2];             /* and the call that failed */
   const char *noTime;                 /* a figure that could not be timed, */
   const char *noWhy;                  /* what failed, */
-  int noTimeErr;                      /* its errno, 0 none, */
-  int noTwice;                        /* and whether on the loopback, tried twice */
-  unsigned long lo;
-  unsigned long hi;
-  unsigned long mid;
-  unsigned int subsetMost;            /* a run's most sweeps an agreement ran to its SUBSET, */
-  unsigned int noSubset;              /* and its agreements abandoned with none */
-  unsigned int rounds;                /* -S raises */
-  unsigned long agrGiven;             /* and its agreements, the least seat's and the most */
-  unsigned long cycGiven;             /* and the longest of the class that set it */
-  double keep;
-  double keepSys;
-  double least;                       /* a run's least kept, bits/s, CPU alone */
-  double leastSys;                    /* and with acUDP's system calls and reports */
-  unsigned long slowCpu;              /* a run's slowest seat, the least kept with acUDP's: its CPU less its
-                                       * waits', us, */
-  unsigned long slowMsgs;             /* the members' messages its folds carried, */
-  unsigned long slowPos;              /* and its positions folded */
-  unsigned long msgCpu;               /* of the run -W is declared from, the slowest seat's, */
-  unsigned long msgCount;
-  unsigned long msgPos;
-  double msgWire;                     /* and the bits on the wire a second of that CPU, the larger way, */
-  unsigned long msgSent;              /* of the bytes it sent */
-  unsigned long msgIn;                /* and took in, IP and UDP headers counted */
-  unsigned long slowSent;             /* a run's slowest seat's bytes sent, */
-  unsigned long slowIn;               /* and taken in, */
-  unsigned long slowV;                /* and its clock at its end */
-  double cycBusy;                     /* the last confirm's slowest seat's CPU, less its waits', over its clock, */
-  int busyLoss;                       /* and under the declared loss */
-  double slowRe;                      /* a run's slowest seat's bytes its framer took, a sweep's share, */
-  unsigned long drops;                /* and every seat's datagrams the declared loss dropped */
-  unsigned long slowInCpu;            /* the slowest seat's CPU over the run in acInput calls, us, */
-  unsigned long slowWorkCpu;          /* in acWork calls, */
-  unsigned long slowPayAll;           /* and the members' messages its folds carried over the run */
-  double msgRe;                       /* of the confirm under the declared loss: the slowest seat's
-                                       * sweep share and the datagrams dropped, */
-  unsigned long msgDrops;
-  unsigned long nlCpu;                /* and the lossless figures at the -W in hand */
-  unsigned long nlCount;
-  unsigned long nlSent;
-  unsigned long nlIn;
-  int lossRan;                        /* the confirm under the declared loss ran at this -W, */
-  unsigned int lossSteps;             /* the steps down of -W it took, one at the most, */
-  unsigned int lossN;                 /* and its runs at the -W in hand, */
-  double lossBest;                    /* the least keep of them, */
-  int lossKeep;                       /* and whether this run's figures are kept as it */
-  struct lat lat;                     /* a run's latency and re-sends, */
-  struct lat nlLat;                   /* the last lossless confirm's, */
-  struct lat lsLat;                   /* and the confirm under the declared loss's */
-  const struct lat *hl;               /* the one of the two with the longer call */
-  unsigned long hg;                   /* and the longer go */
-  unsigned long asmSum;               /* a run's ticks to a message assembled, summed over seats, */
-  unsigned long asmN;                 /* and the messages, */
-  unsigned long subSum;               /* and to a subset, */
-  unsigned long subN;
-  unsigned long undelivered;          /* and the others' messages its folds carried a seat never assembled */
-  unsigned long agrOpen;              /* agreements a seat took part in and never closed, */
-  unsigned long legOpen;              /* and exchange legs */
-  unsigned long nlAgr;                /* the longest agreement and exchange leg of the last run with no loss, us */
-  unsigned long nlLeg;
-  long wait;
-  unsigned int aLeast;                /* the least -A the seats accept, at the answer and path in hand, */
-  unsigned int aZero;                 /* and at neither */
-  int leastTo;                        /* the least region's return */
-  int calledTo;                       /* the called region's */
-  unsigned long key;                  /* a signing key's bytes */
-  unsigned long need;                 /* the least memory a seat needs, bytes; 0 unmeasured */
-  unsigned long mb;                   /* a seat's bytes before the call in hand */
-  unsigned long runFirst;             /* a run's most a seat held past its go with one position live, */
-  unsigned long runSecond;            /* with two, */
-  unsigned long runPos;               /* the least each more past one must add, at any seat, */
-  unsigned long runTr;                /* the most a call held past its seat's bytes on either side, */
-  unsigned long runLive;              /* the most positions live at a seat, by its folds and records, */
-  unsigned long runPer;               /* the least a position took at a live seat, its folds over its clock, us, */
-  unsigned long runBase;              /* the most a seat held as made, its ring out, */
-  unsigned long runPeak;              /* and inside a call */
-  unsigned long memBase;              /* over the confirms: a seat as made, its ring out, */
-  unsigned long memTr;                /* the most a call held past its seat's bytes, */
-  unsigned long memPeak;              /* the most a seat held inside a call, its ring out, */
-  unsigned long firstLive;            /* and the bytes past a seat's go with one position live, all live, */
-  unsigned long secondLive;           /* with two, */
-  unsigned long posLive;              /* and each more past one, */
-  unsigned long liveSeen;             /* the most positions live at a seat, all live, */
-  unsigned long perLive;              /* a position's time, us, at the last lossless confirm or the
-                                       * confirm under the declared loss, the faster, */
-  unsigned long nLive;                /* the positions live at once under a steady load, all live, */
-  double posD;                        /* the positions' bytes, all live, before they are held in a long */
-  unsigned int liveLib;               /* the library's most positions in its live window (liveMost) */
-  unsigned int aRun;                  /* the -A a run asks: the least, or at t = 0 what the loss raises it to */
-  double needD;                       /* the least memory, before it is held in a long, */
-  double needSum;                     /* and its parts' sum, where the peak inside a call passes it */
-  int needPeak;
-  double windowUs;                    /* how long a position is kept going past its subset */
-  unsigned int sDecl;                 /* the host's answer a run declares (hostMs), */
-  unsigned int x;
-  unsigned int w;
+  const unsigned char *cp[AC_SEATS];
+  unsigned char *up[AC_SEATS];
+  unsigned char *dp[AC_SEATS];
+  unsigned long u;
+  unsigned long c0;
+  unsigned long now;
+  unsigned long roundTrip;            /* -P, ms */
+  unsigned long halfRt;               /* half of it, ms, rounded up */
+  unsigned long keyBytes;
+  unsigned long memDealt;             /* the seat as made, bytes */
+  unsigned long loopNs[8];            /* the loop's system calls timed, ns */
+  double tEnc;                        /* each piece of work, us of CPU: the repair shards, */
+  double tDec;                        /* a message from T shards, */
+  double tPack;                       /* huffman, */
+  double tUnpack;                     /* and back, */
+  double tKs;                         /* the cipher, */
+  double tHash;                       /* a message's hash, */
+  double tTree;                       /* its shards' tree and proofs, */
+  double tShare;                      /* its key's shares, their tree and proofs, */
+  double tLeaf;                       /* one part's checks, */
+  double tVrfy;                       /* a signature's, */
+  double tSign;                       /* a signature, */
+  double tKey;                        /* a signing key, */
+  double tRow;                        /* a row said and one taken, */
+  double rowUs;                       /* and at this many seats, */
+  double tPass;                       /* and a pass that finds nothing to do */
+  double tMacP[3];                    /* of a data part, a signature part and a row: its proof, */
+  double fPut[4];                     /* the framer's work a message out, */
+  double fGet[4];                     /* and in, the last a row's at three seats, */
+  double fDg[4];                      /* its datagrams, */
+  double fBytes[3];                   /* its bytes on the wire at its pace, */
+  double fFail[3];                    /* and the chance its train is not delivered */
+  double lost[257];                   /* [j]: that j of a train's shards are lost */
+  double nD;                          /* n */
+  double parts;                       /* a link's parts of each kind, each way, */
+  double rowsN;                       /* its rows, */
+  double rowBytes;                    /* their bytes on the wire, */
+  double partDg;                      /* the datagrams of the parts, */
+  double dgN;                         /* and of all */
+  double wire;                        /* its bits on the wire each way, */
+  double wireOnce;                    /* of them, nothing lost, */
+  double wireStep;                    /* and a value's distribution */
+  double cpuBig;                      /* its CPU, us: messages, */
+  double cpuFrm;                      /* framing and proofs of the parts, */
+  double cpuRow;                      /* rows, */
+  double cpuSig;                      /* signatures, */
+  double cpuPass;                     /* passes, */
+  double cpuSys;                      /* acUDP's system calls and reports, */
+  double cpuWait;                     /* its waits for a datagram, */
+  double cpu;                         /* and all */
+  double keeps;                       /* bits a second this host keeps */
+  double asmUs;                       /* one message's assembly, us, */
+  double nextUs;                      /* a launch, */
+  double holdUs;                      /* and the run of calls back to back */
+  double tick0;                       /* the tick's own wire, ms */
+  double lack;                        /* the wire it leaves out, ms */
+  double perLive;                     /* a link's time on the wire, us, */
+  double windowUs;                    /* how long one is kept, */
+  double nLive;                       /* and the links live at once */
+  double z;
+#ifdef BLOCK
+  double memCall;                     /* what an assembly holds, bytes, */
+  double memPos;                      /* a link, */
+  double memTrain;                    /* its parts in the framer, */
+  double need;                        /* and a seat */
+#endif
+  unsigned int timed;                 /* the family acUDP's loop was timed on, 1 + it; 0 none */
+  unsigned int aLeast;                /* the least -A the seats accept */
+  unsigned int aRun;
+  unsigned int n;
+  unsigned int msgLen;                /* -u, 0 not given */
+  unsigned int keep;                  /* -c, percent */
   unsigned int wGiven;
-  unsigned int cap;
-  double capD;
-  unsigned int tickLeast;             /* a run's fewest ticks at a seat, and most */
-  unsigned int tickMost;
-  unsigned int undone;
-  unsigned int capped;
-  unsigned int messages;
-  unsigned int bwLen;                 /* the bandwidth line's message, bytes: what the
-                                       * seats of the run it is read from proposed */
-  unsigned int seed;                  /* -Z: the loss's draws, its confirms' each */
-  unsigned int phase;                 /* 0 measure, 1 measure again, 2 confirm, 3 the confirm under the
-                                       * declared loss */
-  unsigned int callSeat;              /* the longest call: its seat, */
-  unsigned int callSent;              /* the datagrams it sent, */
-  unsigned int callGot;               /* the message reports it gave, */
-  unsigned int callFolds;             /* the folds, */
-  unsigned int callPay;               /* the payloads assembled, */
+  unsigned int rLen;                  /* the recipients of a message, n - 1 */
+  unsigned int tag;                   /* a row's tag, bytes */
+  unsigned int mLen;                  /* the message, bytes, */
+  unsigned int cLen;                  /* its stream, */
+  unsigned int sLen;                  /* and its shard */
+  unsigned int len[3];                /* of each kind: its payload, */
+  unsigned int kOf[3];                /* data shards */
+  unsigned int mOf[3];                /* and repair shards */
+  unsigned int occ;                   /* messages in the framer timed, */
+  unsigned int g3;                    /* the kind timed, the last a row's at three seats */
+  unsigned int trains;                /* and those timed */
+  unsigned int sDecl;                 /* the host's answer, ms: */
+  unsigned int cpuMs;                 /* its CPU's, */
+  unsigned int wireMs;                /* and the wire's the ticks leave out; */
+  unsigned int rowMs;
+  unsigned int cpuDecl;               /* the two of the answer declared */
+  unsigned int wireDecl;
+  unsigned int rowDecl;               /* and its answer to a row */
+  unsigned int pass;
   unsigned int i;
+  unsigned int j;
   unsigned int k;
-  unsigned int from;
-  unsigned int bf;
-  int callIn;                         /* the longest call an acInput, not an acWork */
-  int back;                           /* where a shared region returns to */
-  int first;                          /* the first seat read */
-  int resent;                         /* a confirm sent something again */
-  int lFrom;                          /* the -S declared: the measure's, a re-sending confirm's, a clean one's, a
-                                       * clean lossy run's, */
-  int sRan;                           /* and whether a later confirm ran clean at it, its cycles fitting it */
-  int lFromNew;                       /* the lset region: the lFrom it sets, */
-  int lTo;                            /* and where it returns */
-  int digTo;                          /* the digits region's, */
-  char *digit;                        /* of this */
-  int dWhich;                         /* the cycle that set the answer: none, distribute, agree, exchange */
-  int lWhich;                         /* and the one that set the -S declared, */
-  int mWhich;                         /* and the one whose cycle with CYCSPREAD's margin needs the most */
+  unsigned int c;
+  unsigned int f;
+  unsigned int x;
+  int famErr[2];                      /* each family's refusal, its errno */
+  int noTimeErr;                      /* the failure's errno, 0 none, */
+  int noTwice;                        /* and whether on the loopback, tried twice */
   int tooLong;                        /* -d past what the loopback carries */
+  int digTo;                          /* the digits region's return */
+  int leastTo;                        /* the least region's */
+  int again;                          /* another pass */
   int verbose;
   int dSet;
   int opt;
   int best;
   int in;
   int bin;
+  unsigned char ip[AC_SEATS];
+  unsigned char pts[AC_SEATS];
+  unsigned char share[2 * AC_SEATS * 32];
+  unsigned char leaf[AC_SEATS * MVAL];
+  unsigned char mac[AC_HASH_MAX];
+  unsigned char info[AC_HASH_MAX + 5];
+  unsigned char buf[65536];
 
   /* a send refused for want of the host's network memory says so by
-   * its error, as acUDP's and acTCP's do, not by this signal */
+   * its error, as acUDP's does, not by this signal */
   signal(SIGPIPE, SIG_IGN);
   memset(&par, 0, sizeof (par));
   par.mlsS = 8;
@@ -1180,13 +809,18 @@ main(
   par.commit = Suites + 2;
   par.kdf = Suites + 2;
   par.bwLimit = 100000000;
-  messages = 3;
-  seed = 0;
   roundTrip = halfRt = 0;
+  memDealt = 0;
+  tEnc = tDec = tPack = tUnpack = tKs = tHash = tTree = tShare = tLeaf = 0;
+  nD = parts = 0;
+  rLen = tag = mLen = sLen = 0;
+  sDecl = 0;
+  msgLen = 0;
+  keep = 90;
   verbose = 0;
-  aLeast = aRun = 0;
-  nlAgr = nlLeg = 0;
-  while ((opt = getopt(argc, argv, "W:P:D:B:d:H:k:s:e:u:Z:v")) != -1) {
+  aLeast = 0;
+  n = 0;
+  while ((opt = getopt(argc, argv, "W:P:D:B:d:H:k:s:c:u:v")) != -1) {
     switch (opt) {
     case 'W': uip = &par.bwLimit; break;
     case 'P': uip = 0; break;
@@ -1194,9 +828,8 @@ main(
     case 'B': uip = &par.burstMs; break;
     case 'd': uip = &par.dgramMax; break;
     case 's': uip = &par.mlsS; break;
-    case 'e': uip = &messages; break;
-    case 'u': uip = &MsgLen; break;
-    case 'Z': uip = &seed; break;
+    case 'c': uip = &keep; break;
+    case 'u': uip = &msgLen; break;
     case 'v': verbose = 1; continue;
     case 'H':
     case 'k':
@@ -1226,13 +859,14 @@ main(
 digitsOption:
     if (opt == 'P')
       roundTrip = u;
-    else if ((*uip = u) != u || (opt == 's' && (!u || u > 8)) || (opt == 'u' && !u))
+    else if ((*uip = u) != u || (opt == 's' && (!u || u > 8)) || (opt == 'u' && !u)
+          || (opt == 'c' && (!u || u > 100)))
       goto usage;
   }
-  if (argc - optind != 2 || !messages)
+  if (argc - optind != 2)
     goto usage;
   /* half the round trip in milliseconds, the path's one-way delay,
-   * within its field: never on a datagram here, only derived */
+   * within its field */
   if (roundTrip / 2 >= UINT_MAX) {
     fprintf(stderr, "acSize: -P past twice what the path's delay holds, %u ms\n", UINT_MAX);
     return (1);
@@ -1246,27 +880,20 @@ digitsArg:
     if ((x = u) != u)
       goto usage;
     if (!k)
-      N = par.n = x;
+      n = par.n = x;
     else
       par.t = x;
   }
-  w = wGiven = par.bwLimit;
+  wGiven = par.bwLimit;
   dSet = par.dgramMax != 0;
-  /* the least -A the seats accept at no answer and no path, where a
-   * -B's wait is the most sweeps, which the measuring runs take at any
-   * answer; then the least retention, one record: no seat is away in
-   * the runs, and what a retention buys is the operator's (README) */
+  /* whether the seats take these inputs at all, at the least -A they
+   * accept at no answer and no path */
   leastTo = 0;
   goto least;
 leastStart:
-  par.abandon = aZero = aLeast;
-  par.retention = p.recMax;
-  p = par;
-  if (acDerive(&p))
-    goto refused;
   par.dgramMax = p.dgramMax;
-  /* the path's delay alone past the waits a seat holds refuses before
-   * any run: the host's answer only lengthens them */
+  /* the path's delay alone past the waits a seat holds */
+  p = par;
   p.delayMs = halfRt;
   p.retention = ULONG_MAX;
   p.abandon = 100000;
@@ -1274,23 +901,6 @@ leastStart:
     printf("no declaration: the path's delay, half the -P %lu given, with the wire's own send, passes the longest"
            " wait before a re-send a seat holds, %u ms, or what a seat's clock holds\n", roundTrip, UINT_MAX);
     return (1);
-  }
-  /* -u past the longest message the seats admit at these inputs and
-   * no loss, the longest at any -W, answer or path: a loss's parity
-   * shortens it by what those make of the ticks, and the runs' and the
-   * declaration's checks below are at their own */
-  if (MsgLen) {
-    struct acPar q;
-
-    q = par;
-    q.lossPct = 0;
-    q.retention = ULONG_MAX;
-    q.abandon = 100000;
-    if (!acDerive(&q) && MsgLen > q.msgMax) {
-      printf("no declaration: -u %u is past the longest message the seats admit at these inputs with no loss, %u"
-             " bytes\n", MsgLen, q.msgMax);
-      return (1);
-    }
   }
   /* on the loopback, IPv4 first and IPv6 where a call on IPv4 fails
    * before it is timed: a datagram's system calls, a send and a receive,
@@ -1405,15 +1015,10 @@ leastStart:
         struct timespec cg;
         struct timespec c0t;
         struct timespec c1t;
-        struct timespec w0;
-        struct timespec w1;
         struct timeval st;
         fd_set rd;
         unsigned long wu;
         unsigned long pace;
-        unsigned int c;
-        unsigned int n;
-        double ns;
         double cn;
         FILE *fp;
         pid_t pid;
@@ -1424,8 +1029,8 @@ leastStart:
 
         /* what acUDP's loop and reports add to a seat's calls, each the
          * least of BATCHES batches of PAIRS: a clock_gettime, a clock(),
-         * a receive that fails on the empty socket, a report's write, the
-         * format of a hash's byte, a look's line, and a long call's line */
+         * a receive that fails on the empty socket, a report's write, and
+         * the format of a hash's byte */
         if ((fn = open("/dev/null", O_WRONLY)) < 0 || !(fp = fopen("/dev/null", "w"))) {
           noTime = "a report's write and format";
           noWhy = fn < 0 ? "/dev/null's open failed" : "/dev/null's fopen failed";
@@ -1434,7 +1039,7 @@ leastStart:
             close(fn);
           goto closed;
         }
-        for (c = 0; c < 7; ++c)
+        for (c = 0; c < 5; ++c)
           for (f = 0; f < BATCHES; ++f) {
             c0 = cpuUs();
             for (k = 0; k < PAIRS; ++k)
@@ -1447,19 +1052,8 @@ leastStart:
               else if (c == 3) {
                 if ((sn = write(fn, buf, 128)) != 128)
                   break;
-              } else if (c == 4)
+              } else
                 fprintf(fp, "%02x", k & 0xff);
-              else if (c == 6) {
-                fprintf(fp, "seat %u at %lu ms: acWork %lu ms, %lu ms of it CPU\n", k, k * 30000UL, k * 7UL,
-                        k * 5UL);
-                fflush(fp);
-              } else {
-                fprintf(fp, "seat %u at %lu ms: folded %u, ticks %u, CPU %lu ms; held %u, not held %u, naming a"
-                        " record %u, recover legs started %u, own value broadcasts alone %u; DISCOVERed %u, kept"
-                        " now %u, parts placed %u; lost %u, passes past their tick %u\n", k, k * 30000UL, k, k,
-                        k * 7UL, k, k, k, k, k, k, k, k, k, k);
-                fflush(fp);
-              }
             if (k != PAIRS) {
               noTime = "a report's write";
               noWhy = sn < 0 ? "/dev/null's write failed" : "/dev/null's write went short";
@@ -1474,58 +1068,40 @@ leastStart:
           }
         close(fn);
         fclose(fp);
-        /* acUDP's wait on the bound socket, empty: at the pace of a full
-         * datagram at -W, at most a second, and at the points of
-         * WaitPoint, rising, each wait timed alone, its wall and CPU the
-         * means of 40 (16 past 10 ms, 8 past 25 ms), the CPU less the
-         * two clock reads in its window; a wait that returns other than
-         * at its timeout is tried once more */
-        if ((pace = (par.dgramMax + IPUDP) * 8000000.0 / par.bwLimit) > 1000000)
-          pace = 1000000;
-        for (Waits = 0, i = 0; i < sizeof (WaitPoint) / sizeof (WaitPoint[0]); ++i) {
-          if (pace && WaitPoint[i] > pace && (!Waits || WaitAt[Waits - 1] < pace))
-            WaitAt[Waits++] = pace;
-          WaitAt[Waits++] = WaitPoint[i];
-        }
-        if (pace && WaitAt[Waits - 1] < pace)
-          WaitAt[Waits++] = pace;
-        for (retried = 0, i = 0; i < Waits; ++i) {
-          n = WaitAt[i] <= 10000 ? 40 : WaitAt[i] <= 25000 ? 16 : 8;
-          for (cn = ns = 0, k = 0; k < n; ++k) {
-            clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c0t);
-            clock_gettime(CLOCK_MONOTONIC, &w0);
-            wu = WaitAt[i];
-            waitBack = 0;
-            goto waitCall;
+        /* acUDP's wait on the bound socket, empty, at the pace of a full
+         * datagram at -W, at most a tenth of a second: its CPU the mean of
+         * 16, less the two clock reads in its window; a wait that returns
+         * other than at its timeout is tried once more */
+        if ((pace = (par.dgramMax + IPUDP) * 8000000.0 / par.bwLimit) > 100000)
+          pace = 100000;
+        for (retried = 0, cn = 0, k = 0; k < 16; ++k) {
+          clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c0t);
+          wu = pace;
+          waitBack = 0;
+          goto waitCall;
 waited0:
-            clock_gettime(CLOCK_MONOTONIC, &w1);
-            clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1t);
-            if (wr) {
-              if (retried++) {
-                noTime = "acUDP's wait";
-                noWhy = wr < 0 ? "its select failed" : "it returned before its timeout";
-                noTimeErr = wr < 0 ? errno : 0;
-                noTwice = 1;
-                goto closed;
-              }
-              while (recv(fr, buf, sizeof (buf), 0) >= 0)
-                ;
-              --k;
-              continue;
+          clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1t);
+          if (wr) {
+            if (retried++) {
+              noTime = "acUDP's wait";
+              noWhy = wr < 0 ? "its select failed" : "it returned before its timeout";
+              noTimeErr = wr < 0 ? errno : 0;
+              noTwice = 1;
+              goto closed;
             }
-            retried = 0;
-            ns += (w1.tv_sec - w0.tv_sec) * 1e9 + (w1.tv_nsec - w0.tv_nsec);
-            cn += (c1t.tv_sec - c0t.tv_sec) * 1e9 + (c1t.tv_nsec - c0t.tv_nsec);
+            while (recv(fr, buf, sizeof (buf), 0) >= 0)
+              ;
+            --k;
+            continue;
           }
-          WaitTook[i] = ns / n;
-          WaitCpu[i] = cn / n > 2 * loopNs[0] ? cn / n - 2 * loopNs[0] : 0;
+          retried = 0;
+          cn += (c1t.tv_sec - c0t.tv_sec) * 1e9 + (c1t.tv_nsec - c0t.tv_nsec);
         }
-        /* and woken: a child sends one datagram each half ms, its send's
-         * time in it, and the wall from that to the wait's return, less
-         * half a send and a receive (the send the sender's clock holds),
-         * and the wait's CPU, less the clock read in its window, are the
-         * means of 4 x WOKEN; tried once more where it misses */
-        WakeNs = WakeCpuNs = 0;
+        WaitCpuNs = cn / k > loopNs[0] ? cn / k - loopNs[0] : 0;
+        /* and woken: a child sends one datagram each half ms, and the
+         * wait's CPU, less the clock read in its window, is the mean of 4 x
+         * WOKEN; tried once more where it misses */
+        WakeCpuNs = 0;
         retried = 0;
 woke:
         fflush(stdout);
@@ -1535,8 +1111,6 @@ woke:
           ts.tv_nsec = 500000;
           for (k = 0; k < 5 * WOKEN; ++k) {
             nanosleep(&ts, 0);
-            clock_gettime(CLOCK_MONOTONIC, &w0);
-            memcpy(buf, &w0, sizeof (w0));
             if (sendto(fs, buf, 64, 0, to, sal) < 0 && errno != EAGAIN && errno != ENOBUFS)
               _exit(errno);
           }
@@ -1546,13 +1120,12 @@ woke:
           noWhy = "its sender's fork failed";
           noTimeErr = errno;
         } else {
-          for (cn = ns = 0, k = 0; k < 4 * WOKEN; ++k) {
+          for (cn = 0, k = 0; k < 4 * WOKEN; ++k) {
             wu = 1000000;
             waitBack = 1;
             clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c0t);
             goto waitCall;
 waited1:
-            clock_gettime(CLOCK_MONOTONIC, &w1);
             clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1t);
             if (wr != 1) {
               noWhy = wr < 0 ? "its select failed" : "no datagram arrived within a second";
@@ -1564,14 +1137,10 @@ waited1:
               noTimeErr = errno;
               break;
             }
-            memcpy(&w0, buf, sizeof (w0));
-            ns += (w1.tv_sec - w0.tv_sec) * 1e9 + (w1.tv_nsec - w0.tv_nsec);
             cn += (c1t.tv_sec - c0t.tv_sec) * 1e9 + (c1t.tv_nsec - c0t.tv_nsec);
           }
-          if (k == 4 * WOKEN) {
-            WakeNs = ns / k > loopNs[7] / 2 ? ns / k - loopNs[7] / 2 : 0;
+          if (k == 4 * WOKEN)
             WakeCpuNs = cn / k > loopNs[0] ? cn / k - loopNs[0] : 0;
-          }
           kill(pid, SIGKILL);
           if (waitpid(pid, &ws, 0) == pid && WIFEXITED(ws) && WEXITSTATUS(ws)) {
             errno = WEXITSTATUS(ws);
@@ -1594,8 +1163,6 @@ waited1:
         FailNs = loopNs[2];
         WriteNs = loopNs[3];
         FmtNs = loopNs[4];
-        LookNs = loopNs[5];
-        LongNs = loopNs[6];
         PairNs = loopNs[7];
         timed = fam + 1;
         goto waitDone;
@@ -1655,1277 +1222,513 @@ closed:
     fprintf(stderr, "acSize: acUDP's loop could not be timed on the loopback\n");
     return (1);
   }
-  printf("acSize N=%u t=%u -W %u -P %lu -D %u -B %u -d %u -H %s:%s -k %s -s %u -e %u", N, par.t, wGiven, roundTrip,
-         par.lossPct, par.burstMs, par.dgramMax, par.sign->name, par.commit->name, par.kdf->name, par.mlsS, messages);
-  if (MsgLen)
-    printf(" -u %u", MsgLen);
-  printf(": each seat proposes %u message%s of %u byte%s", messages, messages == 1 ? "" : "s",
-         MsgLen ? MsgLen : p.msgMax, MsgLen == 1 ? "" : "s");
-  if (MsgLen && par.lossPct)
-    printf(" (in the measures, at an answer no tick reaches, the shorter of that and what their seats admit)");
-  else if (par.lossPct)
-    printf(" (the longest the seats admit at the path's delay and no answer; under the loss each run's seats"
-           " propose the longest they admit at its own -W and answer, and no path's delay)");
-  printf("\n");
-  if (timed == 2)
-    printf("  timed on IPv6: on the IPv4 loopback, %s failed%s%s\n", famCall[0] ? famCall[0] : "socket",
-           famErr[0] ? ": " : "", famErr[0] ? strerror(famErr[0]) : "");
-  if (verbose) {
-    printf("  this host, timed on %s: a send and a receive on the loopback %lu.%03lu us of CPU; acUDP's loop a"
-           " clock_gettime %lu ns, a clock() %lu ns, a failed receive %lu ns, a report's write %lu ns, a hash"
-           " byte's format %lu ns, a look's line %lu ns, a long call's line %lu ns; acUDP's wait, nothing"
-           " arriving, asked", timed == 1 ? "IPv4" : "IPv6", PairNs / 1000, PairNs % 1000, CgNs, ClkNs, FailNs,
-           WriteNs, FmtNs, LookNs, LongNs);
-    for (i = 0; i < Waits; ++i)
-      printf(" %lu us took %.0f us, %.1f us of CPU%s", WaitAt[i], WaitTook[i] / 1000, WaitCpu[i] / 1000,
-             i + 1 < Waits ? "," : "");
-    printf("; woken, it returned %lu us after the arrival's send, the send aside, %.1f us of CPU",
-           (WakeNs + 500) / 1000, WakeCpuNs / 1000.0);
-    printf("; retention one record of the longest at each run's -W, now %lu bytes, abandon %u sweeps\n",
-           par.retention, par.abandon);
+  /* the timed sizes' buffers, for the longest message the seats admit
+   * at these inputs with no loss, the longest at any -W, answer or path */
+  p = par;
+  p.lossPct = 0;
+  p.retention = ULONG_MAX;
+  p.abandon = 100000;
+  if (acDerive(&p))
+    goto refused;
+  if (msgLen > p.msgMax) {
+    printf("no declaration: -u %u is past the longest message the seats admit at these inputs with no loss, %u"
+           " bytes\n", msgLen, p.msgMax);
+    return (1);
   }
-  fflush(stdout);
+  rLen = n - 1;
+  u = (p.msgMax + 1024UL) / p.T + 1;
+  mh.a = par.sign->alloc, mh.i = par.sign->init, mh.u = par.sign->update, mh.f = par.sign->final, mh.d = sizeFree;
+  mh.h = par.sign->h;
+  sh.a = rh.a = par.commit->alloc, sh.i = rh.i = par.commit->init, sh.u = rh.u = par.commit->update;
+  sh.f = rh.f = par.commit->final, sh.d = rh.d = sizeFree;
+  sh.h = rh.h = par.commit->h;
+  mc.h = &mh;
+  mc.s = par.mlsS;
+  keyBytes = mlsPrSz(&mc);
+  memset(&one, 0, sizeof (one));
+  memset(three, 0, sizeof (three));
+  if (!(msg = malloc(p.msgMax)) || !(cmp = malloc(p.msgMax + 1024)) || !(out = malloc(p.T * u))
+   || !(shards = calloc(rLen, u)) || !(w = malloc(p.T * u)) || !(rsw = malloc(RS_WORK_SIZE(p.T)))
+   || !(sssw = malloc(sssMkWaSz(sh.h, rLen) + rsecMkWaSz(rh.h, rLen)))
+   || !(pf = malloc(sssMkPfSz(sh.h, rLen) + rsecMkPfSz(rh.h, rLen)))
+   || !(vf = malloc(sssMkVfSz(sh.h) + rsecMkVfSz(rh.h)))
+   || !(ks = malloc(p.kdfMax)) || !(kmac = malloc(par.kdf->ktsize())) || !(h = par.commit->alloc())
+   || !(key = malloc(keyBytes)) || !(sig = malloc(mlsSgSz(&mc))) || !(ew = malloc(mlsWaSz(&mc) + 4096UL + p.sigLen))
+   || !(frm = malloc(2 + AC_HASH_MAX + 5 + 4 + 256UL * p.shard)) || !(psk = malloc((n > 9 ? n : 9) * AC_PSK))
+   || !(dgs = malloc(FRMDG * (par.dgramMax + 2UL))) || !(dgLen = malloc(FRMDG * sizeof (*dgLen))))
+    goto nomem;
+  arc4random_buf(msg, p.msgMax);
+  arc4random_buf(psk, (n > 9 ? n : 9) * AC_PSK);
+  arc4random_buf(Gate, sizeof (Gate));
+  arc4random_buf(key, keyBytes);
+  arc4random_buf(share, sizeof (share));
+  arc4random_buf(leaf, sizeof (leaf));
+  arc4random_buf(info, sizeof (info));
+  memset(mac, 0, sizeof (mac));
+  par.kdf->kinit(kmac, psk, 32);
+  memset(&cb, 0, sizeof (cb));
   cb.chain = chain;
   cb.message = message;
   cb.released = released;
   cb.send = send1;
   cb.random = random1;
   cb.propose = propose;
-  cb.trace = 0;
-  sDecl = 0;
-  least = leastSys = 0;
-  rttMost = legMost = 0;
-  memBase = memTr = memPeak = posLive = liveSeen = perLive = 0;
-  firstLive = secondLive = 0;
-  lWhich = lFrom = sRan = 0;
-  phase = 0;
-  msgCpu = msgCount = msgPos = bwLen = 0;
-  msgWire = cycBusy = msgRe = 0;
-  msgSent = msgIn = msgDrops = nlCpu = nlCount = nlSent = nlIn = 0;
-  busyLoss = lossRan = 0;
-  lossSteps = lossN = 0;
-  c0 = 0;
-  asked = agrMost = 0;
-  lossBest = 0;
-  memset(&nlLat, 0, sizeof (nlLat));
-  memset(&lsLat, 0, sizeof (lsLat));
-  memset(&lat, 0, sizeof (lat));
-  agrGiven = cycGiven = 0;
-  rounds = 0;
 
-  /* a run at w: its wire times, its host's answer and path, the seats,
-   * the go, the loop and what it showed */
-run:
-  /* every run without the path's delay: the round trip given is only
-   * declared, half of it, and the ticks derived at it (ac.h delayMs).
-   * The wire times, each tick less twice a host's answer that no floor
-   * binds, at no path */
-  par.delayMs = 0;
-  par.bwLimit = w;
-  par.abandon = aZero;
-  /* the ticks at no answer and no path, whatever the retention: the
-   * run's own is set below, at its answer */
+  /* a signature: a key, one under it and its check */
+  tKey = tSign = tVrfy = 0;
+  mc.r = key;
+  TIME(tKey, arc4random_buf(key, keyBytes); cp[0] = mlsHash(&mc, ew));
+  TIME(tSign, mlsSign(&mc, mac, sig, 1));
+  TIME(tVrfy, mlsExtract(&mh, ew, mac, sig));
+
+  /*
+   * Three seats in this process, their datagrams handed over in memory,
+   * on a chain of empty turns: what a row costs a seat said and taken,
+   * the library's work on it, its proofs, its framing and the passes
+   * among them, as the CPU of the links past the first less their
+   * signatures, over the rows said, the abandon long, so none is let go.
+   * The clock given is the test's, the ticks past it
+   */
   p = par;
-  p.delayMs = 0;
-  p.hostMs = UNFLOORED;
+  p.n = 3;
+  p.t = 0;
+  p.mlsS = 4;
+  p.bwLimit = 1000000000;
+  p.lossPct = p.burstMs = p.delayMs = p.igrTable = 0;
+  p.hostMs = 100000;
+  p.rowHostMs = 10000;
+  p.abandon = 100000;
   p.retention = ULONG_MAX;
-  if (acDerive(&p))
-    goto runRefused;
-  /* a tick or a leg tick the longest its field holds is a step that
-   * does not fit it: no answer leaves the wait before a re-send room */
-  if (p.tickMs == UINT_MAX || p.legTickMs == UINT_MAX) {
-    printf("no declaration: at -W %u the %s's own send is past the longest wait before a re-send a seat holds,"
-           " %u ms\n", w, p.tickMs == UINT_MAX ? "agreement" : "exchange", UINT_MAX);
+  if (acDerive(&p)) {
+    fprintf(stderr, "acSize: the three seats timed do not derive\n");
     return (1);
   }
-  tick0 = p.tickMs - 2 * UNFLOORED;
-  leg0 = p.legTickMs - 2 * UNFLOORED;
-  if (phase >= 2 && sDecl > (UINT_MAX - leg0) / 2) {
-    printf("no declaration: the answer this host needs, %u ms, is past what a seat's wait before a re-send holds"
-           " at these inputs, %lu\n", sDecl, (UINT_MAX - leg0) / 2);
-    return (1);
-  }
-  if (phase < 2) {
-    /* the longest host's answer derive takes at no path with both ticks
-     * the wire's and twice the answer, neither held at what its field
-     * holds: where a long is 32 bits, a tick within half the clock.  The
-     * wire's share is no constant: the answer is in every class's wait
-     * to send again, which sizes the parity, so the trains' parity moves
-     * with it, and the longest message, a shard fewer now and then, with
-     * it; the test is a tick at least the wire's at the least answer and
-     * twice this one, short of what its field holds, which the search
-     * takes as if it held for every answer under the one it finds */
-    for (lo = UNFLOORED, hi = (UINT_MAX - leg0) / 2; lo < hi; ) {
-      mid = lo + (hi - lo + 1) / 2;
-      p = par;
-      p.bwLimit = w;
-      p.hostMs = mid;
-      p.retention = ULONG_MAX;
-      if (!acDerive(&p) && p.tickMs >= tick0 + 2 * mid && p.tickMs < UINT_MAX
-       && p.legTickMs >= leg0 + 2 * mid && p.legTickMs < UINT_MAX)
-        lo = mid;
-      else
-        hi = mid - 1;
-    }
-    par.hostMs = lo;
-  } else {
-    /* a confirm at the least -A the seats accept at its -W and answer
-     * (at t = 0 raised for the loss, below): a clean confirm abandons
-     * nothing, and the -A there changes only what it holds, which the
-     * memory declared reckons at the -A declared */
-    par.hostMs = sDecl;
-    leastTo = 2;
-    goto least;
-leastRun:
-    /* the declared physics' ticks, which the abandon moves neither of */
-    if (p.tickMs == UINT_MAX || p.legTickMs == UINT_MAX) {
-      printf("no declaration: at -W %u -S %u the host's answer, with the wire's own send, passes the longest wait"
-             " before a re-send a seat holds, %u ms\n", w, p.hostMs, UINT_MAX);
-      return (1);
-    }
-    /* at t = 0 every seat's abandon is a seat lost, which t cannot
-     * cover.  An abandon counts every sweep since its machine's Init: an
-     * exchange leg's from its making (bracha87Fig1.h), an agreement's
-     * from its launch (bkr94acs.h), which ac.c lets go at that count once
-     * its subset is had, each at its own cadence.  So a machine is let go
-     * where its sweeps with no loss, its longest cycle the last run with
-     * no loss took over its cadence, and its retries pass the abandon.
-     * Its retries are those of its longest chain of sequential steps,
-     * the one-way crossings of K_ACS at t = 0 (17) or a leg's K_LEG (5),
-     * and the retries of a chain add.  A crossing's first send fails
-     * where any of the n - 1 trains it needs fails (at t = 0 none is
-     * spare), at the likeliest failure of a row or a part of any length;
-     * a retry is a re-send its receiver must see and answer.  The
-     * receiver's framer delivers a re-send of a train it delivered only
-     * at a fragment at an index it holds (rsecFrm.h), so of a row (one
-     * data shard, m parity) holding J of its first send's 1 + m, the
-     * re-send is seen unless all J of those indices are lost again,
-     * 1 - p^J, J ~ Bin(1 + m, 1 - p) given J >= 1 (it was delivered),
-     * at the row least likely to be seen, and its answer then fails as
-     * a first send does: a retry fails at 1 - seen (1 - f).  A part's
-     * re-send is taken as a fresh train's (its bytes refill a train in
-     * flight; a delivered part is not waited on twice).  The least
-     * abandon is raised until the chance that any agreement or exchange
-     * leg the last run made is let go so, a union over them, is under 1
-     * in 100 */
-    aRun = aLeast;
-    if (!par.t && par.lossPct && lat.agrs) {
-      struct acPar q;
-      struct ac *a;
-      double *da;
-      double *dl;
-      double fr;
-      double sn;
-      double f;
-      double q0;
-      double qr;
-      double sa;
-      double ta;
-      double tl;
-      double lp;
-      unsigned long ba;
-      unsigned long bl;
-      unsigned int kk;
-      unsigned int c;
-      unsigned int kn;
-      unsigned int r;
-
-      q = p;
-      q.self = 0;
-      q.retention = p.recMax;
-      Cur = 0;
-      if (!(a = acInit(&q, &cb)))
-        goto nomemRun;
-      lp = par.lossPct / 100.0;
-      /* each class's rows, and its parts at every length to the longest,
-       * on a recovery the description's too: a bitmap of the seats and
-       * a hash a seat */
-      for (fr = 0, sn = 1, c = 0; c < 4; ++c)
-        for (kn = 0; kn < 3 + ((c == AC_CLS_RCV && (q.n + 7) / 8 + q.n * q.commitSz > q.shardMax
-                               ? (q.n + 7) / 8 + q.n * q.commitSz : q.shardMax)
-                     + (q.hmacSz + q.shard - 1)) / q.shard; ++kn) {
-          int m;
-          unsigned int nn;
-          unsigned int j;
-          double dp[257];
-
-          kk = kn < 3 ? 1 : kn - 2;
-          if (kk > 256 || (m = acParity(a, c, kn < 3 ? kn : AC_KIND_BESIDE, kk)) < 0 || kk + m > 256)
-            continue;
-          /* P(Bin(kk + m, p) = j) lost, in doubles: a sizing's figure,
-           * never a seat's; the train fails past m lost */
-          for (dp[0] = 1, nn = 1; nn <= kk + m; ++nn) {
-            for (dp[nn] = 0, j = nn; j; --j)
-              dp[j] = dp[j] * (1 - lp) + dp[j - 1] * lp;
-            dp[0] *= 1 - lp;
-          }
-          for (f = 0, j = m + 1; j <= kk + m; ++j)
-            f += dp[j];
-          if (f > fr)
-            fr = f;
-          /* a row: J = 1 + m - lost of its first send held, seen again
-           * at 1 - p^J, given J >= 1 */
-          if (kn < 3 && dp[kk + m] < 1) {
-            double e;
-            double pj;
-
-            for (e = 0, j = 0; j < kk + m; ++j) {
-              for (pj = 1, nn = 0; nn < kk + m - j; ++nn)
-                pj *= lp;
-              e += dp[j] * (1 - pj);
-            }
-            if ((e /= 1 - dp[kk + m]) < sn)
-              sn = e;
-          }
-        }
-      acFree(a);
-      /* a crossing's first send and its retry; the sweeps with no loss;
-       * then the retries' distribution summed over a chain, a crossing
-       * at a time (0 at 1 - q0, else r >= 1 at q0 (1 - qr) qr^(r - 1)),
-       * to as many retries as this reckons, RETRYMAX */
-      for (q0 = 1, kn = 0; kn + 1 < N; ++kn)
-        q0 *= 1 - fr;
-      q0 = 1 - q0;
-      qr = 1 - sn * (1 - fr);
-      if (qr >= 1) {
-        printf("no declaration: at t = 0 the loss given leaves no re-send a chance to be seen, at any -A\n");
-        return (1);
-      }
-      ba = nlAgr / (p.tickMs * 1000UL) + 1;
-      bl = nlLeg / (p.legTickMs * 1000UL) + 1;
-      if (!(da = malloc(2 * RETRYMAX * sizeof (*da))))
-        goto nomemRun;
-      dl = da + RETRYMAX;
-      for (r = 0; r < RETRYMAX; ++r)
-        da[r] = dl[r] = !r;
-      for (kn = 0; kn < K_ACS0; ++kn)
-        for (sa = 0, r = 0; r < RETRYMAX; ++r) {
-          f = da[r];
-          da[r] = (1 - q0) * f + q0 * (1 - qr) * sa;
-          sa = qr * sa + f;
-          if (kn < K_LEG0)
-            dl[r] = da[r];
-        }
-      /* P(R < abandon less the sweeps with no loss), the sums kept as
-       * the abandon steps */
-      for (ta = tl = 0, r = 0; r < RETRYMAX && r + ba < aRun; ++r)
-        ta += da[r];
-      for (r = 0; r < RETRYMAX && r + bl < aRun; ++r)
-        tl += dl[r];
-      for (;; ++aRun) {
-        if (lat.agrs * (1 - ta) + lat.legs * (1 - tl) < 0.01)
-          break;
-        if (aRun + 1 >= ba + RETRYMAX || aRun + 1 >= bl + RETRYMAX || aRun >= 100000) {
-          free(da);
-          printf("no declaration: at t = 0 the loss given asks -A past %u before the chance that any agreement"
-                 " or exchange leg of the last run's is let go at its abandon is under 1 in 100\n", aRun);
-          return (1);
-        }
-        if (aRun >= ba)
-          ta += da[aRun - ba];
-        if (aRun >= bl)
-          tl += dl[aRun - bl];
-      }
-      free(da);
-    }
-    par.abandon = aRun;
-  }
-  par.bwLimit = w;
-  /* the retention one record of the longest at this run's -W */
-  p = par;
-  p.retention = ULONG_MAX;
-  if (acDerive(&p))
-    goto runRefused;
-  par.retention = p.recMax;
-  p.retention = par.retention;
-  if (acDerive(&p))
-    goto runRefused;
-  /* a confirm proposes -u whole, so none runs where its seats admit
-   * less, which under a loss moves with its answer; the measures'
-   * seats, at an answer no tick reaches, propose the shorter of what
-   * they admit and -u */
-  if (phase >= 2 && MsgLen > p.msgMax) {
-    printf("no declaration: -u %u is past the longest message the seats admit at -W %u -S %u, %u bytes\n", MsgLen, w,
-           par.hostMs, p.msgMax);
-    return (1);
-  }
-  /* a seat not done that has run this many ticks since its last fold
-   * has stopped each instance it held, its exchanges' at their own
-   * tick: it will not be done */
-  capD = 2 * (par.abandon + 2.0) * (p.legTickMs / p.tickMs + 1);
-  cap = capD < UINT_MAX ? capD : UINT_MAX;
-  Lossy = phase == 3;
-  LossPct = par.lossPct;
-  Burst = par.burstMs / 2 ? par.burstMs / 2 : par.burstMs;
-  /* a seed's confirms past every other's, LOSSRUNS of them a seed */
-  if (!(Rng = (2463534242UL + 2654435761UL * (lossN + LOSSRUNS * seed)) & 0xffffffffUL))
-    Rng = 1;
-  Bps = w;
-  runFirst = runSecond = runPos = runTr = runLive = runBase = runPeak = runPer = 0;
-  liveLib = 0;
-  if (!(Seats = calloc(N, sizeof (*Seats))))
-    goto nomem;
-  /* each seat's making, deal and go counted to it, as every call after */
-  RingAsk = par.retention;
-  for (i = 0; i < N; ++i) {
-    s = Seats + i;
-    s->self = i;
-    s->messages = messages;
-    cb.ctx = s;
-    par.self = i;
-    if (!(s->in = calloc(N, sizeof (*s->in))) || !(s->ge = calloc(N, sizeof (*s->ge))))
+  p.retention = p.recMax;
+  for (i = 0; i < 3; ++i) {
+    cb.ctx = three + i;
+    three[i].all = three;
+    p.self = i;
+    if (!(three[i].ac = acInit(&p, &cb)))
       goto nomem;
-    Cur = s;
-    mb = 0;
-    if (!(s->ac = acInit(&par, &cb)))
+  }
+  for (i = 0; i < 3; ++i)
+    for (k = 0; k < 3; ++k)
+      if (k != i && acDeal(three[i].ac, k, psk + (i < k ? i * 3 + k : k * 3 + i) * AC_PSK, acPub(three[k].ac)))
+        goto nomem;
+  now = 1000000;
+  for (i = 0; i < 3; ++i)
+    if (acGo(three[i].ac, genesis, now))
       goto nomem;
-    calledTo = 0;
-    goto called;
-calledInit:
-    ;
-  }
-  /* one secret a pair, the lesser seat's row of the deal, wiped once
-   * every seat has its copy or one refused it */
-  if (!(psk = malloc((unsigned long)N * N * AC_PSK)))
-    goto nomem;
-  arc4random_buf(psk, (unsigned long)N * N * AC_PSK);
-  for (in = 0, i = 0; i < N && !in; ++i)
-    for (k = 0; k < N && !in; ++k) {
-      if (k == i)
-        continue;
-      Cur = s = Seats + i;
-      mb = s->memHi = s->mem;
-      if (acDeal(s->ac, k, psk + ((unsigned long)(i < k ? i : k) * N + (i < k ? k : i)) * AC_PSK,
-                 acPub(Seats[k].ac))) {
-        fprintf(stderr, "seat %u refused seat %u's deal\n", i, k);
-        in = 1;
-      }
-      calledTo = 1;
-      goto called;
-calledDeal:
-      ;
-    }
-  {
-    volatile unsigned char *z;
-
-    for (z = psk, u = (unsigned long)N * N * AC_PSK; u; --u)
-      *z++ = 0;
-  }
-  free(psk);
-  if (in) {
-    back = 1;
-    goto release;
-  }
-  arc4random_buf(genesis, p.commitSz);
-  clock_gettime(CLOCK_MONOTONIC, &w0);
-  c0 = cpuUs();
-  /* each seat's go, its first launch, on its own clock */
-  for (i = 0; i < N; ++i) {
-    s = Seats + i;
-    CallV = 0;
-    CallCb = 0;
-    CallSysNs = 0;
-    s->look = LOOK_MS * 1000UL;
-    Cur = s;
-    mb = s->memHi = s->mem;
-    CallCpu = cpuUs();
-    if (acGo(s->ac, genesis, 0))
-      goto nomem;
-    u = cpuUs() - CallCpu - CallCb + CallSysNs / 1000;
-    s->v = s->cpu = s->goUs = u;
-    s->sys = CallSysNs / 1000;
-    s->sysNs = CallSysNs % 1000;
-    s->memGo = s->mem;
-    calledTo = 2;
-    goto called;
-calledGo:
-    ;
-  }
-  /* the call that starts first on its seat's clock, each seat's loop
-   * acUDP's: a pass (acWork); once it returns, a datagram that has
-   * arrived by then is taken (acInput) and the next pass follows at once;
-   * with none, the next pass comes as long after the pass returned as
-   * acUDP's failed receive and wait were measured to take, at most a
-   * second, or as long after the next arrival as a woken wait was
-   * measured to return after its send (the send aside, which the
-   * arrival holds), whichever is first (acUDP's wait of a tick after a
-   * refused send is never taken: a send here is never refused); a seat
-   * whose pass says nothing is due (-1) is gone, as acUDP's leaves its
-   * loop.  The run ends once every seat is done, or no seat has a call
-   * to make, or a seat not done passes the cap */
-  capped = 0;
-  for (;;) {
-    best = -1;
-    bt = 0;
-    bf = from = 0;
-    bin = 0;
-    for (undone = 0, i = 0; i < N; ++i) {
-      s = Seats + i;
-      if (!s->done)
-        ++undone;
-      in = 0;
-      t = 0;
-      for (k = 0; k < N; ++k)
-        if ((g = s->in[k].head) && (!in || BEFORE(g->at, t))) {
-          t = g->at;
-          from = k;
-          in = 1;
-        }
-      if (s->quiet)
-        continue;
-      if (s->pass && in && !BEFORE(s->v, t))
-        t = s->v;
-      else {
-        tw = s->due;
-        s->woke = 0;
-        if (in && BEFORE(t + (WakeNs + 500) / 1000, tw)) {
-          tw = t + (WakeNs + 500) / 1000;
-          s->woke = 1;
-        }
-        t = BEFORE(tw, s->v) ? s->v : tw;
-        in = 0;
-      }
-      if (best < 0 || BEFORE(t, bt)) {
-        best = i;
-        bt = t;
-        bin = in;
-        bf = from;
-      }
-    }
-    if (best < 0 || !undone)
-      break;
-    s = Seats + best;
-    /* the datagram it takes, the first of those arrived */
-    if (bin) {
-      g = s->in[bf].head;
-      if (!(s->in[bf].head = g->next))
-        s->in[bf].tail = 0;
-    }
-    s->v = CallV = bt;
-    CallCb = 0;
-    CallSysNs = s->sysNs;
-    CallSent = CallGot = CallFolds = CallPay = 0;
-    /* the system calls acUDP's loop makes around the call: two reads of
-     * the clock and a clock() */
-    CallSysNs += 2 * CgNs + ClkNs;
-    if (bin) {
-      ++s->taken;
-      s->inBytes += g->len + IPUDP;
-      CallSysNs += PairNs / 2;
-      Cur = s;
-      mb = s->memHi = s->mem;
-      CallCpu = cpuUs();
-      acInput(s->ac, g->b, g->len, bt);
-      u = cpuUs() - CallCpu - CallCb + CallSysNs / 1000;
-      free(g);
-      s->pass = 0;
-      wait = 0;
-    } else {
-      /* after a pass, the receive that found nothing and the wait, its
-       * CPU counted, its wall already on the clock */
-      if (s->pass) {
-        s->idleNs += FailNs + (s->woke ? WakeCpuNs : s->waitCpu);
-        s->cpu += s->idleNs / 1000;
-        s->sys += s->idleNs / 1000;
-        s->idle += s->idleNs / 1000;
-        s->idleNs %= 1000;
-      }
-      Cur = s;
-      mb = s->memHi = s->mem;
-      CallCpu = cpuUs();
-      wait = acWork(s->ac, bt);
-      u = cpuUs() - CallCpu - CallCb + CallSysNs / 1000;
-      s->pass = 1;
-    }
-    /* acUDP's line after a call past LONG_MS: a clock(), the line's
-     * format and its write */
-    if (u > LONG_MS * 1000UL) {
-      unsigned long us;
-
-      us = CallSysNs / 1000;
-      CallSysNs += ClkNs + LongNs;
-      u += CallSysNs / 1000 - us;
-    }
-    /* and acUDP's look every LOOK_MS after a pass: its counters, a
-     * clock() and the line's format and write */
-    if (!bin && !BEFORE(bt + u, s->look)) {
-      struct acCounters lc;
-      unsigned long us;
-      unsigned long cu;
-
-      cu = cpuUs();
-      acCounters(s->ac, &lc);
-      us = CallSysNs / 1000;
-      CallSysNs += ClkNs + LookNs;
-      u += cpuUs() - cu + CallSysNs / 1000 - us;
-      s->look += LOOK_MS * 1000UL;
-    }
-    /* after a pass, acUDP's failed receive and its wait, at most a
-     * second, nothing arriving: what the waits measured on either side
-     * of it took, in proportion, past the most the most's overrun, and
-     * the CPU likewise; after an input, the next pass at once */
-    if (wait < 0)
-      s->quiet = 1;
-    else if (bin)
-      s->due = bt + u;
-    else {
-      unsigned long w;
-      unsigned long ou;
-      unsigned int r;
-      double o;
-
-      w = wait > 1000000L ? 1000000L : wait;
-      for (r = 0; r + 1 < Waits && WaitAt[r + 1] <= w; ++r)
-        ;
-      if (r + 1 == Waits) {
-        o = WaitTook[r] + (w - WaitAt[r]) * 1e3;
-        s->waitCpu = WaitCpu[r];
-      } else {
-        o = WaitTook[r] + (WaitTook[r + 1] - WaitTook[r]) * (w - WaitAt[r]) / (WaitAt[r + 1] - WaitAt[r]);
-        s->waitCpu = WaitCpu[r] + (WaitCpu[r + 1] - WaitCpu[r]) * (w - WaitAt[r]) / (WaitAt[r + 1] - WaitAt[r]);
-      }
-      ou = (o + FailNs) / 1000 + 0.5;
-      s->due = bt + u + ou;
-    }
-    s->sys += CallSysNs / 1000;
-    s->sysNs = CallSysNs % 1000;
-    s->v += u;
-    s->cpu += u;
-    if (bin)
-      s->inCpu += u;
-    else
-      s->workCpu += u;
-    calledTo = 3;
-    goto called;
-calledLoop:
-    /* at a confirm, the most bytes past its go by the
-     * positions live here: folded, less those gone to the retention as
-     * records, and the one in hand, where acAvailable answers so (its
-     * other answers change nothing here: every fold has asked it already,
-     * or ended the chain) */
-    if (phase >= 2) {
-      struct acCounters mc;
-      unsigned long *hp;
-      unsigned long lv;
-
-      acCounters(s->ac, &mc);
-      lv = mc.retained + mc.released;
-      lv = s->positions > lv ? s->positions - lv : 0;
-      if (acAvailable(s->ac) == 1)
-        ++lv;
-      if (!lv)
-        lv = 1;
-      /* past the end acAvailable answers -1 with a position in hand, so
-       * the bytes are filed a count low there, the safe side; the most
-       * live is the library's where it counts more */
-      if (lv > runLive)
-        runLive = lv;
-      if (mc.liveMost > runLive)
-        runLive = mc.liveMost;
-      if (lv > s->hiN) {
-        if (!(hp = realloc(s->hi, lv * sizeof (*hp))))
-          goto nomemRun;
-        for (s->hi = hp; s->hiN < lv; ++s->hiN)
-          hp[s->hiN] = 0;
-      }
-      if ((s->mem > s->memGo ? s->mem - s->memGo : 0) + 1 > s->hi[lv - 1])
-        s->hi[lv - 1] = (s->mem > s->memGo ? s->mem - s->memGo : 0) + 1;
-    }
-    if (u > s->most) {
-      s->most = u;
-      s->mostIn = bin;
-      s->mostSent = CallSent;
-      s->mostGot = CallGot;
-      s->mostFolds = CallFolds;
-      s->mostPay = CallPay;
-    }
-    /* past the end, done once every exchange of the subsets it folded
-     * and every position's agreement has closed here */
-    if (s->ended && !s->done) {
-      struct acCounters c;
-
-      acCounters(s->ac, &c);
-      if (c.legCycs >= s->legsDue && c.agreeCycs >= s->positions)
-        s->done = 1;
-    }
-    if (!s->done && acTicks(s->ac) - s->foldTick > cap) {
-      capped = best + 1;
-      break;
-    }
-  }
-  c0 = cpuUs() - c0;
-  clock_gettime(CLOCK_MONOTONIC, &w1);
-
-  /* what the run showed: the least kept, the longest cycles, the
-   * re-sends and the losses */
-  least = leastSys = 0;
-  slowCpu = slowMsgs = slowPos = slowSent = slowIn = slowV = drops = 0;
-  slowInCpu = slowWorkCpu = slowPayAll = 0;
-  memset(&lat, 0, sizeof (lat));
-  asmSum = asmN = subSum = subN = undelivered = agrOpen = legOpen = 0;
-  slowRe = 0;
-  rttMost = agrMost = agrLeast = legMost = evicted = evictFull = lost = callMost = 0;
-  memLost = recovered = 0;
-  subsetMost = noSubset = 0;
-  callSeat = callSent = callGot = callFolds = callPay = 0;
-  first = 1;
-  callIn = 0;
-  for (k = 0; k < sizeof (resend) / sizeof (resend[0]); ++k)
-    resend[k] = 0;
-  asked = 0;
-  tickLeast = UINT_MAX;
-  tickMost = 0;
-  for (i = 0; i < N; ++i) {
-    struct acCounters c;
-    struct acSeatCounters sc;
-    unsigned long cls[4];
-    unsigned long rtt;
-    unsigned long wb;
-    double sw;
-    double sa;
-    unsigned int turns;
-    unsigned int made;
-    unsigned int rc;
-    unsigned int j;
-    unsigned int kd;
-
-    s = Seats + i;
-    acCounters(s->ac, &c);
-    agrOpen += c.agreeCycs < s->positions ? s->positions - c.agreeCycs : 0;
-    legOpen += c.legCycs < s->legsDue ? s->legsDue - c.legCycs : 0;
-    if (!s->ended) {
-      s->endCpu = s->cpu;
-      s->endSys = s->sys;
-      s->endIdle = s->idle;
-      s->endBytes = c.dgBytes;
-      s->endIn = s->inBytes;
-      s->endPayloads = s->payloads;
-      s->endPositions = s->positions;
-      s->endV = s->v;
-    }
-    for (rtt = 0, turns = 0, j = 0; j < N; ++j)
-      if (!acSeatCounters(s->ac, j, &sc)) {
-        turns += sc.sweptTurn;
-        if (sc.rttMost > rtt)
-          rtt = sc.rttMost;
-        if (sc.lateMost > lat.lateMost)
-          lat.lateMost = sc.lateMost;
-      }
-    /* the sweep's re-sends, rows and a message's parts apart, an
-     * agreement's INITIAL a pass's completing step fired (a turn) not
-     * among them, its bytes in proportion */
-    for (sw = 0, j = 0; j < sizeof (c.said[0]) / sizeof (c.said[0][0]); ++j)
-      for (kd = 0; kd < sizeof (c.said[0][0]) / sizeof (c.said[0][0][0]); ++kd) {
-        rc = c.said[AC_SAID_SWEEP][j][kd];
-        sa = c.saidBytes[AC_SAID_SWEEP][j][kd];
-        if (j == AC_CLS_ACS && kd == AC_KIND_INITIAL && rc) {
-          sa = sa * (rc > turns ? rc - turns : 0) / rc;
-          rc = rc > turns ? rc - turns : 0;
-        }
-        sw += sa;
-        if (kd == AC_KIND_BESIDE) {
-          lat.parts += rc;
-          lat.partBytes += sa;
-          lat.partsFirst += c.said[AC_SAID_FIRST][j][kd] + c.said[AC_SAID_REPLY][j][kd];
-          lat.partBytesFirst += c.saidBytes[AC_SAID_FIRST][j][kd] + c.saidBytes[AC_SAID_REPLY][j][kd];
-        } else {
-          lat.rows += rc;
-          lat.rowBytes += sa;
-          lat.rowsFirst += c.said[AC_SAID_FIRST][j][kd];
-          lat.rowsReply += c.said[AC_SAID_REPLY][j][kd];
-        }
-      }
-    asmSum += s->asmSum;
-    asmN += s->asmN;
-    subSum += s->subSum;
-    subN += s->positions;
-    if (s->asmMost > lat.asmMost)
-      lat.asmMost = s->asmMost;
-    if (s->subMost > lat.subMost)
-      lat.subMost = s->subMost;
-    if (s->payloads > s->ownPay + s->got)
-      undelivered += s->payloads - s->ownPay - s->got;
-    /* an agreement's INITIAL a pass's completing step fired is a turn,
-     * not a re-send: the rest the framer took, by class; and every
-     * re-send a sweep made, a tag still in the framer among them, which
-     * the framer takes as said */
-    for (k = 0; k < sizeof (cls) / sizeof (cls[0]); ++k)
-      for (cls[k] = 0, j = 0; j < sizeof (c.said[0][0]) / sizeof (c.said[0][0][0]); ++j)
-        if (k == AC_CLS_ACS && j == AC_KIND_INITIAL)
-          cls[k] += c.said[AC_SAID_SWEEP][k][j] > turns ? c.said[AC_SAID_SWEEP][k][j] - turns : 0;
-        else
-          cls[k] += c.said[AC_SAID_SWEEP][k][j];
-    for (k = 0; k < sizeof (cls) / sizeof (cls[0]); ++k)
-      resend[k] += cls[k];
-    for (made = 0, k = 0; k < sizeof (c.sweepAge) / sizeof (c.sweepAge[0]); ++k)
-      made += c.sweepAge[k];
-    asked += made;
-    if (c.ticks < tickLeast)
-      tickLeast = c.ticks;
-    if (c.ticks > tickMost)
-      tickMost = c.ticks;
-    if (rtt > rttMost)
-      rttMost = rtt;
-    if (c.agreeCycMost > agrMost)
-      agrMost = c.agreeCycMost;
-    if (first || c.agreeCycMost < agrLeast)
-      agrLeast = c.agreeCycMost;
-    if (c.legCycMost > legMost)
-      legMost = c.legCycMost;
-    if (c.subsetMost > subsetMost)
-      subsetMost = c.subsetMost;
-    noSubset += c.noSubset;
-    if (s->most > callMost) {
-      callMost = s->most;
-      callSeat = i;
-      callIn = s->mostIn;
-      callSent = s->mostSent;
-      callGot = s->mostGot;
-      callFolds = s->mostFolds;
-      callPay = s->mostPay;
-    }
-    evicted += c.igrEvict;
-    evictFull += c.igrEvictFull;
-    if (c.liveMost > liveLib)
-      liveLib = c.liveMost;
-    lost += c.loss;
-    memLost += s->memLost;
-    recovered += c.recovered;
-    /* what its work keeps: its bits on the wire, IP and UDP headers
-     * counted, the larger of those it sent and those it took in, over
-     * its calls' CPU, and with the system calls and reports each call
-     * and datagram costs; never the failed receives and waits, which only
-     * an idle seat makes */
-    wb = s->endBytes > s->endIn ? s->endBytes : s->endIn;
-    /* and of the bytes its framer took, those a sweep's re-sends made
-     * (sw, above) */
-    for (sa = 0, k = 0; k < sizeof (c.saidBytes) / sizeof (c.saidBytes[0]); ++k)
-      for (j = 0; j < sizeof (c.saidBytes[0]) / sizeof (c.saidBytes[0][0]); ++j)
-        for (kd = 0; kd < sizeof (c.saidBytes[0][0]) / sizeof (c.saidBytes[0][0][0]); ++kd)
-          sa += c.saidBytes[k][j][kd];
-    keep = s->endCpu > s->endSys ? wb * 8000000.0 / (s->endCpu - s->endSys) : 0;
-    keepSys = s->endCpu > s->endIdle ? wb * 8000000.0 / (s->endCpu - s->endIdle) : 0;
-    if (first || keep < least)
-      least = keep;
-    if (first || keepSys < leastSys) {
-      leastSys = keepSys;
-      slowCpu = s->endCpu - s->endIdle;
-      slowSent = s->endBytes;
-      slowIn = s->endIn;
-      slowV = s->endV;
-      slowMsgs = s->endPayloads;
-      slowPos = s->endPositions;
-      slowRe = sa > 0 ? sw / sa : 0;
-      slowInCpu = s->inCpu;
-      slowWorkCpu = s->workCpu;
-      slowPayAll = s->payloads;
-    }
-    drops += s->lossDrops;
-    first = 0;
-    if (verbose) {
-      printf("  seat %u: CPU %lu ms, %lu of it acUDP's system calls, reports and waits (%lu the waits and failed"
-             " receives), to %s; sent %lu bytes in %u datagrams, took %lu bytes in %lu; its calls keep %.0f bits/s,"
-             " %.0f with the system calls and reports each call and datagram costs; longest call %lu ms; an INITIAL"
-             " to an echo back at most %lu ms; agreements %u, at most %lu ms;",
-             i, s->endCpu / 1000, s->endSys / 1000, s->endIdle / 1000, s->ended ? "the end's fold"
-             : "the stop, not ended", s->endBytes, c.dgSent, s->endIn, s->taken, keep, keepSys, s->most / 1000,
-             rtt / 1000, c.agreeCycs, c.agreeCycMost / 1000);
-      printf(" exchanges %u of %lu, at most %lu ms, mean %lu ms; datagrams refused by memory %lu; its ingress let go"
-             " undelivered %u, %u of them on a full table, losses %u;",
-             c.legCycs, s->legsDue, c.legCycMost / 1000, c.legCycs ? c.legCycSum / c.legCycs / 1000 : 0,
-             s->memLost, c.igrEvict, c.igrEvictFull, c.loss);
-      printf(" ticks %u; rows its sweeps re-sent %u; messages the framer took on a sweep, unit parts among them:"
-             " agreements %lu, distribute %lu, exchanges %lu, recover %lu; turns %u; passes past their tick %u;"
-             " subset at most %u sweeps, none %u, DISCOVERed %u; others' messages delivered %u; its last fold at"
-             " %lu ms of its clock%s; dropped at its send by the declared loss %lu, of the bytes its framer took"
-             " %.1f%% a sweep's re-sends\n",
-             c.ticks, made, cls[AC_CLS_ACS], cls[AC_CLS_DIST], cls[AC_CLS_LEG], cls[AC_CLS_RCV], turns, c.passLong,
-             c.subsetMost, c.noSubset, c.recovered, s->got, s->fold / 1000,
-             s->done ? ", done" : s->ended ? ", ended" : "", s->lossDrops, sa > 0 ? 100 * sw / sa : 0.0);
-    }
-  }
-  /* each seat's ring as the allocator gave its block, the measure of
-   * every memory figure here, so a figure taken with the ring out leaves
-   * none of its rounding in */
-  for (i = 0; i < N; ++i)
-    if (!Seats[i].ringB)
-      Seats[i].ringB = par.retention;
-  /* the slowest seat's messages, its CPU and its links, from the run -W
-   * is declared from: the measure, until the confirm under the declared
-   * loss; the lossless figures at the -W in hand beside them, the last
-   * lossless confirm's, whose repair data is the declaration's (a
-   * measure's is sized at an answer no tick reaches); and the last
-   * confirm's CPU over its clock */
-  if (phase == 2) {
-    nlCpu = slowCpu;
-    nlCount = slowMsgs;
-    nlSent = slowSent;
-    nlIn = slowIn;
-  }
-  lossKeep = phase == 3 && (!lossN || leastSys < lossBest);
-  if (lossKeep) {
-    msgRe = slowRe;
-    msgDrops = drops;
-  }
-  if (!phase || lossKeep) {
-    bwLen = MsgLen && MsgLen < p.msgMax ? MsgLen : p.msgMax;
-    msgCpu = slowCpu;
-    msgCount = slowMsgs;
-    msgPos = slowPos;
-    msgWire = leastSys;
-    msgSent = slowSent;
-    msgIn = slowIn;
-  }
-  lat.evicted = evicted;
-  lat.call = callMost;
-  lat.callIn = callIn;
-  lat.callPay = callPay;
-  lat.callFolds = callFolds;
-  for (lat.go = 0, i = 0; i < N; ++i)
-    if (Seats[i].goUs > lat.go)
-      lat.go = Seats[i].goUs;
-  for (lat.agrs = lat.legs = 0, i = 0; i < N; ++i) {
-    lat.agrs += Seats[i].positions;
-    lat.legs += Seats[i].legsDue;
-  }
-  lat.rtt = rttMost;
-  lat.agr = agrMost;
-  lat.leg = legMost;
-  if (!Lossy) {
-    nlAgr = agrMost;
-    nlLeg = legMost;
-  }
-  lat.sweeps = subsetMost;
-  lat.tickMs = p.tickMs;
-  lat.asmMean = asmN ? (double)asmSum / asmN : 0;
-  lat.subMean = subN ? (double)subSum / subN : 0;
-  if (phase == 2)
-    nlLat = lat;
-  if (lossKeep)
-    lsLat = lat;
-  if (phase == 2 || lossKeep) {
-    busyLoss = phase == 3;
-    cycBusy = slowV ? (double)slowCpu / slowV : 0;
-  }
-  if (verbose) {
-    struct rusage ru;
-
-    getrusage(RUSAGE_SELF, &ru);
-    u = (w1.tv_sec - w0.tv_sec) * 1000000UL + w1.tv_nsec / 1000;
-    u -= w0.tv_nsec / 1000;
-    printf("  this process from the go: %lu ms of CPU, %lu ms of wall; the most resident %ld (ru_maxrss: KB, bytes"
-           " on macOS)\n", c0 / 1000, u / 1000, ru.ru_maxrss);
-  }
-  /* the memory, over the confirms, each seat's own:
-   * a seat as made, dealt and gone, its ring out (these runs' least
-   * retention, one record), the most a seat held inside a call, ring
-   * out, and what the calls held past their seats' bytes; the most a
-   * seat held past its
-   * go with one position live and with two, the least each position past
-   * one must add for every after-call figure a seat held at each count of
-   * live positions past two to be at most its figure at one and that for
-   * each position past one, and the most positions live at one.  At one
-   * position live it is often the rotation, at two a payload at its peak,
-   * costing more than a live position's steady share: charged to every
-   * position (the slope to two) it overstates what many live hold, and
-   * taken from two alone it is under what a long run's positions add
-   * (lab2 at t = 0, three messages a seat: one to five live 0.06, 5.88,
-   * 8.46, 9.20 and 8.59 MB, the short run ending; forty: 0.06, 4.51,
-   * 8.14, 10.41 and 12.28; lab5 at t = 1, three: 0.10, 6.58, 11.12,
-   * 15.67 and 14.63 MB; forty adding 4.55 MB a position past two, to
-   * 26 live).  So the slope bounds the counts past two from one, the
-   * peak at two spread over the positions that follow it, and only a run
-   * that never had three live takes it to two.  And of the last of each a
-   * position's time at the fastest live seat, its clock at its last fold
-   * over its folds: the last confirm ran at the -W declared, and at the
-   * -S declared but where a clean confirm's cycles raised it
-   * unconfirmed, at the -S that confirm ran at */
-  if (phase >= 2) {
-    unsigned long pos1;
-    int three;
-
-    for (three = 0, pos1 = runBase = runPeak = runPer = 0, i = 0; i < N; ++i) {
-      unsigned long q;
-      unsigned long d;
-
-      s = Seats + i;
-      if (s->hiN && s->hi[0] && s->hi[0] - 1 > runFirst)
-        runFirst = s->hi[0] - 1;
-      if (s->hiN > 1 && s->hi[1] && s->hi[1] - 1 > runSecond)
-        runSecond = s->hi[1] - 1;
-      if (s->hiN > 2)
-        three = 1;
-      for (q = 1; q < s->hiN; ++q)
-        if (s->hi[q] > s->hi[0]) {
-          d = (s->hi[q] - s->hi[0] + q - 1) / q;
-          if (q == 1 && d > pos1)
-            pos1 = d;
-          else if (q > 1 && d > runPos)
-            runPos = d;
-        }
-      if (s->memGo > s->ringB && s->memGo - s->ringB > runBase)
-        runBase = s->memGo - s->ringB;
-      if (s->memMost > s->ringB && s->memMost - s->ringB > runPeak)
-        runPeak = s->memMost - s->ringB;
-      if (s->positions && (!runPer || s->fold / s->positions < runPer))
-        runPer = s->fold / s->positions;
-    }
-    if (!three)
-      runPos = pos1;
-    /* under -v, at each count of live positions the most any seat held
-     * past its go after a call, - where none was sampled there */
-    if (verbose) {
-      unsigned long q;
-      unsigned long h;
-
-      printf("  memory past a seat's go after a call, the most at each count of links in progress:");
-      for (q = 0; q < runLive; ++q) {
-        for (h = 0, i = 0; i < N; ++i)
-          if (q < Seats[i].hiN && Seats[i].hi[q] > h)
-            h = Seats[i].hi[q];
-        if (h)
-          printf(" %lu", h - 1);
-        else
-          printf(" -");
-      }
-      printf("\n");
-    }
-    if (runBase > memBase)
-      memBase = runBase;
-    if (runPeak > memPeak)
-      memPeak = runPeak;
-    if (runTr > memTr)
-      memTr = runTr;
-    if (runFirst > firstLive)
-      firstLive = runFirst;
-    if (runSecond > secondLive)
-      secondLive = runSecond;
-    if (runPos > posLive)
-      posLive = runPos;
-    if (runLive > liveSeen)
-      liveSeen = runLive;
-    /* the pace a confirm under the declared loss measured is slower: the
-     * faster kept, more positions live in a window */
-    if (phase != 3 || (runPer && (!perLive || runPer < perLive)))
-      perLive = runPer;
-  }
-  back = 0;
-  /* the seats freed: after a run, or a deal refused (back) */
-release:
-  for (i = 0; i < N; ++i) {
-    for (k = 0; k < N; ++k)
-      while ((g = Seats[i].in[k].head)) {
-        Seats[i].in[k].head = g->next;
+  tPass = tRow = rowsN = 0;
+  for (c0 = 0, f = 0; f < ROWS1; ) {
+    for (i = 0; i < 3; ++i) {
+      s = three + i;
+      acWork(s->ac, now);
+      if ((g = s->head)) {
+        if (!(s->head = g->next))
+          s->tail = 0;
+        acInput(s->ac, g->b, g->len, now);
         free(g);
       }
-    free(Seats[i].in);
-    free(Seats[i].ge);
-    free(Seats[i].pos);
-    free(Seats[i].hi);
-    Cur = Seats + i;
-    acFree(Seats[i].ac);
-    if (verbose && Cur->mem)
-      printf("  seat %u: %lu bytes its library allocated not freed by acFree\n", i, Cur->mem);
+    }
+    now += 20;
+    if (three[0].folds <= f || three[1].folds <= f || three[2].folds <= f)
+      continue;
+    ++f;
+    if (f != ROWS0 && f != ROWS1)
+      continue;
+    tRow = cpuUs() - c0 - tRow;
+    for (z = 0, i = 0; i < 3; ++i) {
+      acCounters(three[i].ac, &ctr);
+      for (k = 0; k < 3; ++k)
+        for (c = 0; c < 4; ++c)
+          for (x = 0; x < AC_KIND_BESIDE; ++x)
+            z += ctr.said[k][c][x];
+    }
+    rowsN = z - rowsN;
+    if (f == ROWS0) {
+      c0 = cpuUs();
+      tRow = 0;
+    }
   }
-  Cur = 0;
-  free(Seats);
-  if (back)
-    return (1);
-  if (verbose) {
-    if (phase < 2)
-      printf("  %s at -W %u, at a measuring host's answer no tick of the run reaches (%u ms), %u to %u ticks a"
-             " seat:", phase ? "measured again" : "measured", w, par.hostMs, tickLeast, tickMost);
-    else
-      printf("  %s at -W %u -S %u -A %u (tick %u ms, exchange tick %u ms, patience %u, %u to %u ticks a seat):",
-             phase == 3 ? "confirmed under the declared loss" : "confirmed", w, par.hostMs, par.abandon, p.tickMs,
-             p.legTickMs, p.patience, tickLeast, tickMost);
-    printf(" the least any seat's calls keep %.0f bits/s, the least with the system calls and reports each call"
-           " and datagram costs %.0f; an INITIAL to an echo back at most %lu ms, an agreement %lu to %lu ms (the seats'"
-           " longest) against %lu on the wire, an exchange at most %lu ms against %lu;", least, leastSys,
-           rttMost / 1000, agrLeast / 1000, agrMost / 1000, tick0, legMost / 1000, leg0);
-    printf(" rows sweeps re-sent %lu; messages taken on a sweep, unit parts among them: agreements %lu, distribute"
-           " %lu, exchanges %lu, recover %lu; datagrams refused by memory %lu, dropped by the declared loss %lu; let"
-           " go undelivered %lu, losses %lu; subset at most %u sweeps, none %u, DISCOVERed %lu; the longest call"
-           " seat %u's %s, %lu ms, sending %u datagrams, giving %u message reports and %u folds; ", asked,
-           resend[AC_CLS_ACS], resend[AC_CLS_DIST], resend[AC_CLS_LEG], resend[AC_CLS_RCV], memLost, drops, evicted,
-           lost, subsetMost, noSubset, recovered,
-           callSeat, callIn ? "acInput" : "acWork", callMost / 1000, callSent, callGot, callFolds);
-    if (capped)
-      printf("seat %u stopped short\n", capped - 1);
-    else if (undone)
-      printf("%u seats not done\n", undone);
-    else
-      printf("every seat done\n");
-    /* what the framers took, by why, and the slowest seat's call CPU a
-     * message: the calls' boundaries, not directions, since an acInput
-     * call also makes and frames what its arrivals owe and an acWork
-     * call also does the work hand-backs leave */
-    printf("  the framers took rows %lu first, %lu in reply, %lu re-sent by a sweep (its turns aside); message parts"
-           " (sign parts, data parts and descriptions) %lu first or in reply, %.0f bytes, and %lu re-sent by a sweep,"
-           " %.0f bytes: a re-send for %.1f%% of those first or in reply, %.1f%% of every part sent, %.1f%% of their"
-           " bytes\n", lat.rowsFirst,
-           lat.rowsReply, lat.rows, lat.partsFirst, lat.partBytesFirst, lat.parts, lat.partBytes, lat.partsFirst
-           ? 100.0 * lat.parts / lat.partsFirst : 0.0, lat.partsFirst + lat.parts ? 100.0 * lat.parts
-           / (lat.partsFirst + lat.parts) : 0.0, lat.partBytesFirst + lat.partBytes > 0 ? 100 * lat.partBytes
-           / (lat.partBytesFirst + lat.partBytes) : 0.0);
-    printf("  the slowest seat's calls, a message of the %lu its folds carried: %lu ms in acInput with its receives,"
-           " %lu ms in acWork with its sends and acUDP's looks (the calls' boundaries, not input and output: an"
-           " acInput call also makes and frames what its arrivals owe, an acWork call also does the work its"
-           " hand-backs leave)\n",
-           slowPayAll, slowPayAll ? slowInCpu / slowPayAll / 1000 : 0, slowPayAll ? slowWorkCpu / slowPayAll
-           / 1000 : 0);
-    if (phase >= 2)
-      printf("  memory, each seat's own: as made at most %lu bytes, its ring out; inside a call at most %lu; a call"
-             " past its seat's bytes on either side at most %lu; past a seat's go with one link in progress at most"
-             " %lu, two %lu, each more past one %lu, %lu links in progress at once at most (the library's most %u);"
-             " a link every %lu ms at the fastest live seat\n", runBase, runPeak, runTr, runFirst, runSecond, runPos,
-             runLive, liveLib, runPer / 1000);
+  tRow = (tRow - 3 * (ROWS1 - ROWS0) * (tSign + 4 * tVrfy)) / rowsN;
+  if (tRow < 0)
+    tRow = 0;
+  for (i = 0; i < 3; ++i) {
+    acFree(three[i].ac);
+    while ((g = three[i].head)) {
+      three[i].head = g->next;
+      free(g);
+    }
   }
-  fflush(stdout);
-  if (phase < 2) {
-    /* a message let go undelivered or lost waits on a sweep, and memory
-     * this process could not have stops a seat, so their causes, not the
-     * stall, are named first */
-    if (evicted || lost)
-      goto owed;
-    if (memLost)
-      goto nomemRun;
-    /* a measuring run whose seat reached a tick stalled there, past any
-     * cycle a deployment has; where a long is 32 bits that tick is about
-     * 35 minutes, a run as long as that acSize's own limit */
-    if (tickMost || asked) {
-      if (ULONG_MAX / 1000000 / 60 < 120)
-        printf("no declaration: a seat in the trial run with no retries waited long enough to send again, which"
-               " where a long is 32 bits is about 35 minutes: a stalled seat, or a run past what acSize measures"
-               " there\n");
-      else
-        printf("no declaration: this host cannot be a seat at these inputs: a seat in the trial run with no retries"
-               " stalled\n");
+
+  /*
+   * The declaration, settled in passes: -W and -S size the parity and
+   * so the longest message under a loss, and those the work.  Each pass
+   * times the pieces at its sizes and takes the least -W and the
+   * largest -S; one whose sizes are the last's ends them
+   */
+  sDecl = UNFLOORED;
+  rowDecl = 1;
+  mLen = 0;
+  memset(fDg, 0, sizeof (fDg));
+  for (pass = 0; ; ++pass) {
+    par.hostMs = sDecl;
+    par.rowHostMs = rowDecl;
+    par.delayMs = halfRt;
+    p = par;
+    p.retention = ULONG_MAX;
+    p.abandon = 100000;
+    if (acDerive(&p))
+      goto settled;
+    if (p.tickMs == UINT_MAX || p.legTickMs == UINT_MAX) {
+      printf("no declaration: at -W %u -S %u the path's delay, half the -P %lu given, with this host's answer and the"
+             " wire's own send, passes the longest wait before a re-send a seat holds, %u ms\n", par.bwLimit, sDecl,
+             roundTrip, UINT_MAX);
       return (1);
     }
-    /* where the measure's slowest seat keeps less than w, a deployment
-     * declares what it keeps: measured again there,
-     * and confirmed, the step said as it is taken, so a refusal later
-     * names the -W it reached and the operator sees it was not the given */
-    if (!phase && leastSys < w) {
-      if (leastSys < 1) {
-        printf("no declaration: this host cannot be a seat at these inputs: a seat here sent nothing\n");
-        return (1);
+    if (msgLen > p.msgMax) {
+      printf("no declaration: -u %u is past the longest message the seats admit at -W %u -L %u -S %u, %u bytes\n",
+             msgLen, p.bwLimit, p.delayMs, p.hostMs, p.msgMax);
+      return (1);
+    }
+    /* the one seat of the deployment, for its parity, its memory and
+     * its pass: made, dealt and started, its datagrams going nowhere */
+    p.retention = p.recMax;
+    p.self = 0;
+    cb.ctx = &one;
+    memset(&one, 0, sizeof (one));
+    Mem = Ring = PosMem = 0;
+    PosLeft = -1;
+    RingAsk = p.retention;
+    PosAsk = p.msgMax;
+    Counted = 1;
+    if (!(probe = acInit(&p, &cb)))
+      goto nomem;
+    for (k = 1; k < n; ++k)
+      if (acDeal(probe, k, psk, acPub(probe)))
+        goto nomem;
+    now = 1000000;
+    if (acGo(probe, genesis, now))
+      goto nomem;
+    Counted = 0;
+    memDealt = Mem - Ring;
+    Rule = probe;
+
+    /* each kind of message's data shards, repair shards, its bytes on
+     * the wire at the pace it leaves, and the chance its train is lost */
+    tag = 5 + p.commitSz;
+    x = mLen;
+    mLen = msgLen ? msgLen : p.msgMax;
+    cLen = hufEncode(cmp, p.msgMax + 1024, msg, mLen);
+    sLen = (cLen + p.T - 1) / p.T;
+    again = x != mLen;
+    len[0] = sLen + p.hmacSz;
+    len[1] = p.unitFixed + p.hmacSz;
+    len[2] = p.hmacSz;
+    for (f = 0; f < 3; ++f) {
+      kOf[f] = (len[f] + p.shard - 1) / p.shard;
+      k = acParity(probe, f < 2 ? AC_CLS_LEG : AC_CLS_ACS, f < 2 ? AC_KIND_BESIDE : AC_KIND_READY, kOf[f]);
+      if (!pass || k != mOf[f])
+        again = 1;
+      mOf[f] = k;
+      fBytes[f] = (kOf[f] + k) * (f < 2 ? par.dgramMax - p.shard + (len[f] + kOf[f] - 1) / kOf[f] + (double)IPUDP
+                                        : tag + FRMHDR + p.hmacSz + HALFSIPHASH_HSH_SZ + (double)IPUDP);
+      /* P(Bin(k + m, p) > m) */
+      z = par.lossPct / 100.0;
+      for (lost[0] = 1, i = 1; i <= kOf[f] + k; ++i) {
+        for (lost[i] = 0, j = i; j; --j)
+          lost[j] = lost[j] * (1 - z) + lost[j - 1] * z;
+        lost[0] *= 1 - z;
       }
-      w = leastSys;
-      printf("  -W stepped down from %u to %u: what the seats' work keeps\n", wGiven, w);
-      phase = 1;
-      goto run;
+      for (fFail[f] = 0, j = k + 1; j <= kOf[f] + k; ++j)
+        fFail[f] += lost[j];
     }
-    if (capped || undone) {
-      printf("no declaration: this host cannot be a seat at these inputs: a seat did not finish the chain\n");
+
+    if (again) {
+      /* the message: packed, dispersed and back, its commitments, its
+       * cipher, its hash, each as ac.c runs it */
+      memset(shards, 0, (unsigned long)rLen * sLen);
+      memcpy(shards, cmp, cLen);
+      for (i = 0; i < rLen; ++i) {
+        up[i] = shards + (unsigned long)i * sLen;
+        cp[i] = up[i];
+      }
+      tEnc = tDec = tPack = tUnpack = tKs = tHash = tTree = tShare = tLeaf = 0;
+      TIME(tPack, hufEncode(cmp, p.msgMax + 1024, msg, mLen));
+      TIME(tUnpack, hufDecode(out, 0, cmp, cLen); hufDecode(out, mLen, cmp, cLen));
+      if (rLen > p.T)
+        TIME(tEnc, rsecEncode(cp, up + p.T, sLen, p.T, rLen - p.T));
+      /* from the last T shards, the fewest data shards among them */
+      for (i = 0; i < p.T; ++i) {
+        ip[i] = rLen - p.T + i;
+        cp[i] = up[ip[i]];
+        dp[i] = w + (unsigned long)i * sLen;
+      }
+      TIME(tDec, rsecDecode(cp, ip, dp, sLen, p.T, rLen - p.T, rsw));
+      TIME(tKs, for (u = 0; u < (unsigned long)p.T * sLen; u += x) {
+        x = p.T * (unsigned long)sLen - u < p.kdfMax ? p.T * (unsigned long)sLen - u : p.kdfMax;
+        par.kdf->hkdf(share, 32, info, p.commitSz + 5, ks, x);
+        for (j = 0; j < x; ++j)
+          w[u + j] ^= ks[j];
+      });
+      TIME(tHash, par.commit->init(h); par.commit->update(h, msg, mLen); par.commit->final(h, mac));
+      for (i = 0; i < rLen; ++i)
+        cp[i] = up[i];
+      TIME(tTree, rsecMkHash(&rh, cp, sLen, rLen, sssw); for (i = 0; i < rLen; ++i) rsecMkProof(&rh, rLen, i, sssw, pf));
+      /* one part's check against that tree: its shard's leaf, then
+       * below, with its share's, its points and its two masks */
+      TIME(tLeaf, rsecMkExtract(&rh, cp[0], sLen, 0, rLen, pf, vf));
+      /* the key's shares: the points need not differ to be timed */
+      for (i = 0; i < n; ++i)
+        pts[i] = i;
+      for (i = 0; i < p.T; ++i) {
+        ip[i] = 255 - i;
+        up[i] = share + i * 32;
+      }
+      for (i = 0; i < rLen; ++i) {
+        dp[i] = share + (AC_SEATS + i) * 32;
+        cp[i] = leaf + i * MVAL;
+      }
+      TIME(tShare, par.kdf->hkdf(share, 16, info, 2, ks, p.kdfMax); sss(ip, pts + 1, up, dp, p.T, rLen, 32);
+           sssMkHash(&sh, pts[0], pts + 1, cp, MVAL, rLen, sssw);
+           for (i = 0; i < rLen; ++i) sssMkProof(&sh, rLen, i, sssw, pf));
+      z = 0;
+      TIME(z, par.kdf->hkdf(share, 16, info, 2, ks, p.kdfMax); par.kdf->hkdf(psk, 64, info, p.commitSz + 2, ks, 64);
+           par.kdf->hkdf(psk, 64, info, p.commitSz + 2, ks, 64);
+           sssMkExtract(&sh, pts[0], pts[1], cp[0], MVAL, 0, rLen, pf, vf));
+      tLeaf += z;
+
+      /* a message's proof, at each kind's length, and the framer's
+       * work on it, its repair shards among it, with as many messages
+       * in its table as an exchange leaves there while its parts take
+       * turns, each not yet due but those timed; what the declared loss
+       * takes never reaches the ingress.  A row meets a round's: an
+       * INITIAL, an ECHO and a READY of every seat's broadcast to every
+       * other seat; last, a row at the three seats its price is of */
+      for (g3 = 0; g3 < 4; ++g3) {
+        f = g3 < 3 ? g3 : 2;
+        if (g3 < 3)
+          TIME(tMacP[f], par.kdf->khmac(kmac, frm, tag + len[f] - p.hmacSz, mac));
+        occ = g3 < 2 ? rLen * rLen : g3 == 2 ? 3 * n * (n - 1) : 18;
+        if (occ > EGR)
+          occ = EGR;
+        Rule = g3 < 3 ? probe : 0;      /* the three seats' chain declares no loss */
+        RuleCls = f < 2 ? AC_CLS_LEG : AC_CLS_ACS;
+        RuleKind = f < 2 ? AC_KIND_BESIDE : AC_KIND_READY;
+        trains = FRMDG / 2 / (kOf[f] + mOf[f]);
+        if (trains > EGR / 2)
+          trains = EGR / 2;
+        if (f == 2 && trains > occ / 3)
+          trains = occ / 3;
+        if (!trains)
+          trains = 1;
+        memset(&egr, 0, sizeof (egr));
+        memset(&igr, 0, sizeof (igr));
+        egr.realloc = igr.realloc = frmRealloc;
+        egr.free = igr.free = free;
+        egr.dtgHashSign = gateSign;
+        igr.dtgHashVrfy = gateVrfy;
+        egr.parity = igr.parity = rule;
+        egr.dgramMax = igr.dgramMax = par.dgramMax;
+        egr.tagSize = igr.tagSize = tag;
+        egr.dtgHashSize = igr.dtgHashSize = HALFSIPHASH_HSH_SZ;
+        egr.tableSize = EGR;
+        igr.tableSize = p.igrTable;
+        igr.tagOwner = 2;
+        if (!rsecFrmEgrInit(&egr) || !rsecFrmIgrInit(&igr))
+          goto nomem;
+        memset(frm, 0, 2 + tag + 4);
+        arc4random_buf(frm + 2 + tag + 4, len[f]);
+        frm[0] = 1;
+        now = 1000000;
+        frm[6] = 1;
+        /* a wait past what is timed, its whole train within a quarter of
+         * a 32-bit clock */
+        frm[3 + tag] = 0x3f;
+        for (i = 0; i + trains < (f < 2 ? EGR : occ) && i < occ; ++i) {
+          frm[1] = frm[3] = 1 + i % (g3 < 3 ? rLen : 2);
+          frm[7] = i;
+          if (rsecFrmEgrPut(&egr, frm, 2 + tag + 4 + p.hmacSz, now) != 1)
+            goto nomem;
+        }
+        frm[6] = 0;
+        frm[3 + tag] = 0;
+        frm[5 + tag] = 1;
+        for (x = 0; x < 3; ++x) {
+          double tp;
+          double ti;
+
+          frm[8] = x;
+          c0 = cpuUs();
+          for (i = 0; i < trains; ++i) {
+            frm[1] = frm[3] = 1 + i % (g3 < 3 ? rLen : 2);
+            frm[7] = i;
+            if (rsecFrmEgrPut(&egr, frm, 2 + tag + 4 + len[f], now) != 1)
+              goto nomem;
+          }
+          for (j = 0; ; ++j) {
+            const unsigned char *b;
+            unsigned long due;
+
+            now += 100;
+            rsecFrmEgrDue(&egr, &due);
+            if (!(k = rsecFrmEgrGet(&egr, now, &b)) || j == FRMDG)
+              break;
+            memcpy(dgs + j * (par.dgramMax + 2UL), b, dgLen[j] = k);
+            rsecFrmEgrSent(&egr, now);
+          }
+          tp = (double)(cpuUs() - c0) / trains;
+          fDg[g3] = (double)j / trains;
+          for (i = 0; i < j; ++i)
+            if (par.lossPct && g3 < 3 && (RNG(), Rng % 100 < par.lossPct))
+              dgLen[i] = 0;
+          c0 = cpuUs();
+          for (i = 0; i < j; ++i)
+            if (dgLen[i]) {
+              const unsigned char *b;
+              unsigned char *m;
+
+              b = dgs + i * (par.dgramMax + 2UL);
+              rsecFrmIgrPut(&igr, b, b + 2, dgLen[i] - 2);
+              while ((m = rsecFrmIgrGet(&igr, &k)))
+                free(m);
+            }
+          ti = (double)(cpuUs() - c0) / trains;
+          if (!x || tp < fPut[g3])
+            fPut[g3] = tp;
+          if (!x || ti < fGet[g3])
+            fGet[g3] = ti;
+        }
+        rsecFrmEgrFini(&egr);
+        rsecFrmIgrFini(&igr);
+      }
+      /* a pass of the deployment's own seat that finds nothing to do */
+      TIME(tPass, acWork(probe, now));
+    }
+
+    /*
+     * A link whose every seat proposes, at one seat.  Its rows: each
+     * round of every agreement a broadcast of every seat, each value's
+     * broadcast and each exchange's, an INITIAL from its initiator to
+     * the others, an ECHO and a READY from every seat to every other,
+     * and the replies those draw.  Its parts: this seat's own to every
+     * other, then its share of every other's to all but that one, a
+     * data part and a signature part each.  As many in as out
+     */
+    nD = n;
+    parts = (nD - 1) * (nD - 1);
+    rowsN = (ROUNDS * nD * (nD - 1) + (nD - 1) + parts)
+          + (2.0 + REPLIES) * (ROUNDS * nD * nD * (nD - 1) + nD * (nD - 1) + nD * parts);
+    /* those of a value's broadcast and an exchange carry the value */
+    rowBytes = rowsN * fBytes[2] + p.commitSz * ((nD - 1) + parts + (2.0 + REPLIES) * (nD * (nD - 1) + nD * parts));
+    wireOnce = (parts * (fBytes[0] + fBytes[1]) + rowBytes) * 8;
+    wire = (parts * (fBytes[0] / (1 - fFail[0]) + fBytes[1] / (1 - fFail[1])) + rowBytes / (1 - fFail[2])) * 8;
+    /* a round's rows to one seat leave together, as many as a datagram
+     * holds */
+    x = (par.dgramMax - HALFSIPHASH_HSH_SZ) / (tag + FRMHDR + p.hmacSz);
+    if (x > n)
+      x = n;
+    if (!x)
+      x = 1;
+    partDg = parts * (fDg[0] / (1 - fFail[0]) + fDg[1] / (1 - fFail[1]));
+    dgN = partDg + rowsN * (1 + mOf[2]) / x;
+
+    asmUs = tDec + tUnpack + 2 * tKs + tHash + tPack + tEnc + tTree + tShare;
+    nextUs = tHash + 2 * tPack + tKs + tEnc + tTree + tShare + tSign;
+    if (nextUs < tKey + tSign)
+      nextUs = tKey + tSign;
+    holdUs = (nD - 1) * asmUs + nextUs;
+    cpuBig = nD * (tEnc + tHash + tTree + tShare + tPack) + tPack + (nD - 1) * (tDec + tUnpack) + (2 * nD - 1) * tKs
+           + parts * tLeaf;
+    cpuFrm = parts * ((2 * tMacP[0] + fPut[0] + fGet[0]) / (1 - fFail[0]) + (2 * tMacP[1] + fPut[1] + fGet[1]) / (1 - fFail[1]));
+    rowUs = fPut[2] + fGet[2] - fPut[3] - fGet[3];
+    rowUs = tRow + (rowUs > 0 ? rowUs : 0);
+    cpuRow = rowsN * rowUs / (1 - fFail[2]);
+    cpuSig = tSign + parts * tVrfy + tKey / (1U << par.mlsS);
+    cpuSys = (dgN * PairNs + 2 * dgN * (2 * CgNs + ClkNs) + ((nD + 2) * p.commitSz * FmtNs + WriteNs)
+              + (nD - 1) * (2.0 * p.commitSz * FmtNs + WriteNs)) / 1e3;
+
+    /* what leaves is paced and what arrives is paced by its sender, so
+     * a seat within its bandwidth waits for each: the sockets found
+     * empty, the wait and its wake */
+    cpuWait = 2 * dgN * (2.0 * FailNs + WaitCpuNs + WakeCpuNs) / 1e3;
+
+    /* the bandwidth: the share of the CPU given over what a link costs,
+     * a pass for each datagram of the parts said and taken with the work
+     * of each call.  The links live at once add nothing to it: a row goes
+     * to its own */
+    cpuPass = 2 * partDg * tPass;
+    cpu = cpuBig + cpuFrm + cpuRow + cpuSig + cpuPass + cpuSys + cpuWait;
+    keeps = wire * 1e6 / cpu * keep / 100;
+    z = keeps < par.bwLimit ? keeps : par.bwLimit;
+    if (z < 1) {
+      printf("no declaration: this host keeps less than a bit a second\n");
       return (1);
     }
-    back = 0;
-    goto delay;
-    /* the measure's -S with CYCSPREAD's margin, as a raise takes it: one
-     * set bare was printed larger by 4 of 5 clean reruns at it (lab2,
-     * -S 802: 873 to 908), their cycles up to 48 ms, under a percent,
-     * past its ticks */
-delayed:
-    if (xMargin > sDecl) {
-      x = xMargin;
-      dWhich = mWhich;
-      lFromNew = 0;
-      lTo = 0;
-      goto lset;
+
+    /* the answer: the run of calls the host makes back to back, over its
+     * share of the CPU; and, half, since a tick counts the answer
+     * twice, the wire time a value's broadcast can take that the tick
+     * does not count: the talk lets a value wait behind at most the
+     * tick's own send of what was said before it, then the step itself,
+     * with a link's rows among it */
+    p = par;
+    p.bwLimit = z;
+    p.hostMs = UNFLOORED;
+    p.rowHostMs = 1;
+    p.delayMs = 0;
+    p.retention = ULONG_MAX;
+    p.abandon = 100000;
+    if (acDerive(&p))
+      goto settled;
+    tick0 = p.tickMs - 2.0 * UNFLOORED;
+    wireStep = (nD - 1) * (fBytes[0] + fBytes[1]) * 8;
+    lack = parts * (fBytes[0] + fBytes[1]) * 8000 / z;
+    if (lack > tick0)
+      lack = tick0;
+    lack += (wireStep + rowBytes * 8) * 1000 / z - tick0;
+    if (lack < 0)
+      lack = 0;
+    /* us over a percent, as ms, rounded up; a millisecond at the least
+     * to a row, 0 declaring hostMs (ac.h) */
+    z = rowsN * rowUs / ROUNDS;
+    if (holdUs / 10 / keep + lack / 2 + z / 10 / keep + 3 >= UINT_MAX) {
+      fprintf(stderr, "acSize: this host's answer passes what a declaration holds\n");
+      return (1);
     }
-lsetMeasure:
-    phase = 2;
-    goto run;
-  }
-  if (phase == 3)
-    goto lossy;
-  if (memLost)
-    goto nomemRun;
-  if (evicted || lost)
-    goto owed;
-  if (capped || undone) {
-    printf("no declaration: this host cannot be a seat at these inputs: at -W %u -S %u a seat did not finish the"
-           " chain\n", w, sDecl);
-    return (1);
-  }
-  /* a confirm ran at the deployment's cadence, its passes' CPU among
-   * it, which the measuring run, firing no tick, never saw, and its own
-   * cycles give a host's answer as the measuring run's did.  One that
-   * sent nothing again and lost nothing is clean: where its cycles
-   * need a larger answer, that one is declared, unconfirmed, since a
-   * longer tick only makes sweeps later.  One that sent again folds its
-   * own cycles, which its re-sends may stretch: the answer errs long,
-   * the safe way, and that is what ends the rounds; confirmed again,
-   * three confirms at the most.  Each raise takes CYCSPREAD's margin,
-   * and a clean confirm's cycles are held to it as the measure's were:
-   * its cycles with the margin past the answer it ran at raise that
-   * answer, even where none passed its tick (the M2 at -W 2500000 4 1:
-   * the measure's exchanges set -S 1192, the confirm's ran 8673 ms
-   * against an exchange tick of 8691, and a rerun at -S 1192 ran 8707
-   * and printed a larger -S) */
-  resent = asked || resend[0] || resend[1] || resend[2] || resend[3];
-  back = 1;
-  goto delay;
-reconfirm:
-  if (!resent) {
-    if (xMargin > sDecl) {
-      x = xMargin;
-      dWhich = mWhich;
-      lFromNew = 2;
-      lTo = 1;
-      goto lset;
+    cpuMs = holdUs / 10 / keep;
+    cpuMs += cpuMs < holdUs / 10 / keep;
+    wireMs = lack / 2;
+    wireMs += wireMs < lack / 2;
+    rowMs = z / 10 / keep;
+    rowMs += rowMs < z / 10 / keep;
+    again = p.bwLimit != par.bwLimit;
+    par.bwLimit = p.bwLimit;
+    if (!pass || cpuMs + wireMs > sDecl) {
+      sDecl = cpuMs + wireMs;
+      cpuDecl = cpuMs;
+      wireDecl = wireMs;
+      again = 1;
     }
-    sRan = 1;
-    goto confirmed;
+    if (rowMs > rowDecl) {
+      rowDecl = rowMs;
+      again = 1;
+    }
+    if (verbose)
+      printf("pass %u: -W %u -S %u/%u, messages of %u bytes, %u and %u shards a data part, %u and %u a signature's\n",
+             pass + 1, par.bwLimit, sDecl, rowDecl, mLen, kOf[0], mOf[0], kOf[1], mOf[1]);
+    if (!again || pass == 3)
+      break;
+    acFree(probe);
   }
-  if (++rounds < 3 && x > sDecl) {
-    x = xMargin;
-    dWhich = mWhich;
-    lFromNew = 1;
-    lTo = 2;
-    goto lset;
-  }
-  if (x <= sDecl)
-    printf("no declaration: at -W %u -S %u the seats sent again what had not yet been answered, though this"
-           " run's slowest work fits -S %u: this host cannot be a seat at these inputs\n", w, sDecl, x);
-  else
-    printf("no declaration: at -W %u this host's answer did not settle within %u trial runs: the last, at -S %u,"
-           " sent again what had not yet been answered, and its slowest work needs -S %u\n", w, rounds, sDecl,
-           xMargin);
-  return (1);
-confirmed:
-  /* the confirm under the declared loss: the declaration again, each
-   * datagram dropped at its send as the harness drops it, measuring what
-   * the loss costs a message on the wire, in CPU and in latency; -W is
-   * declared from its figures and its re-sends are the loss's, never
-   * read as a short tick */
-  if (par.lossPct && !lossRan) {
-    phase = 3;
-    goto run;
-  }
-  goto declare;
-  /* the confirm under the declared loss passes where every seat
-   * assembles every other member's message its folds carried (a train
-   * the ingress let go while the loss left it short is brought again by
-   * a sweep, as any loss is), every seat ends and closes all it took
-   * part in, and no agreement is given up with no subset; where its
-   * slowest seat's work keeps less than w, -W steps down to it once,
-   * measured again and confirmed there */
-lossy:
-  if (memLost)
-    goto nomemRun;
-  /* a train let go on a full ingress table: derive's floor holds every
-   * train each other seat's egress has in flight at once (ac.h
-   * igrTable), so a full table is no loss's: the run refuses */
-  if (evictFull) {
-    printf("no declaration: under the declared loss, %u%% of datagrams lost, at -W %u -S %u the seats' ingress let"
-           " go messages on a full table of %u entries\n", par.lossPct, w, sDecl, p.igrTable);
-    return (1);
-  }
-  if (undelivered || capped || undone || noSubset) {
-    printf("no declaration: under the declared loss, %u%% of datagrams lost, at -W %u -S %u -A %u the seats %s",
-           par.lossPct, w, sDecl, par.abandon, undelivered ? "leave messages undelivered" : noSubset
-           ? "give up agreeing a link" : "do not finish the chain");
-    if (!undelivered && !noSubset && (agrOpen || legOpen))
-      printf(": of the agreements and exchange legs of the links a seat folded, %lu and %lu at the least were"
-             " let go or abandoned at the abandon before their last answer, which no seat can then send", agrOpen,
-             legOpen);
-    printf("\n");
-    return (1);
-  }
-  if (leastSys < 1) {
-    printf("no declaration: this host cannot be a seat at these inputs: under the declared loss a seat here sent"
-           " nothing\n");
-    return (1);
-  }
-  /* a run under the declared loss that a sweep sent nothing again in
-   * waited on no re-send: its cycles, a train's lost shards repaired by
-   * its parity and its decode among them, are the answer the tick must
-   * cover under that loss, longer than the lossless confirm's; where
-   * they need a larger answer, that one is declared, unconfirmed, since a
-   * longer tick only makes sweeps later.  One that sent again holds the
-   * waits for its re-sends, the loss's, and sets nothing */
-  if (asked || resend[0] || resend[1] || resend[2] || resend[3])
-    goto lossyRaised;
-  back = 2;
-  goto delay;
-lossyDelayed:
-  if (xMargin > sDecl) {
-    x = xMargin;
-    dWhich = mWhich;
-    lFromNew = 3;
-    lTo = 3;
-    goto lset;
-  }
-lossyRaised:
-  /* LOSSRUNS runs at this -W, the least keep taken */
-  if (!lossN || leastSys < lossBest)
-    lossBest = leastSys;
-  if (++lossN < LOSSRUNS)
-    goto run;
-  /* one step, as the measure's: the runs at the -W it reaches are not
-   * held to their own figure, since a rerun's least of LOSSRUNS draws
-   * falls under the sizing's own least as often as over */
-  if (lossBest < w && !lossSteps) {
-    ++lossSteps;
-    lossN = 0;
-    x = lossBest;
-    printf("  -W stepped down from %u to %u: what the seats' work keeps under the declared loss\n", w, x);
-    w = x;
-    phase = 1;
-    rounds = 0;
-    lossRan = 0;
-    goto run;
-  }
-  lossRan = 1;
+  par.hostMs = sDecl;
+  par.rowHostMs = rowDecl;
   goto declare;
 
-  /* a datagram's copy this program's memory refused */
-nomemRun:
-  printf("no declaration: this program ran out of memory\n");
+settled:
+  printf("no declaration: the seats refuse -W %u -S %u, this host's answer\n", par.bwLimit, sDecl);
   return (1);
-
-  /* a seat owed more than it can hold at once: the library's, at these
-   * seats */
-owed:
-  printf("no declaration: this host cannot be a seat at these inputs: a seat was owed more messages at once than"
-         " it can hold; fewer seats (N) may fit\n");
-  return (1);
-
-  /* the -S a run set, and what the reasons quote of it */
-lset:
-  sDecl = x;
-  sRan = 0;
-  lWhich = dWhich;
-  agrGiven = agrLeast;
-  cycGiven = dWhich == 1 ? rttMost : dWhich == 3 ? legMost : agrMost;
-  lFrom = lFromNew;
-  if (lTo == 1)
-    goto confirmed;
-  if (lTo == 2)
-    goto run;
-  if (lTo == 3)
-    goto lossyRaised;
-  goto lsetMeasure;
-
-  /* after a call of seat s's library: what the call held past the
-   * seat's bytes on either side of it, and the seat's most inside a call */
-called:
-  if (s->mem > mb)
-    mb = s->mem;
-  if (s->memHi - mb > runTr)
-    runTr = s->memHi - mb;
-  if (s->memHi > s->memMost)
-    s->memMost = s->memHi;
-  if (calledTo == 1)
-    goto calledDeal;
-  if (calledTo == 2)
-    goto calledGo;
-  if (calledTo == 3)
-    goto calledLoop;
-  goto calledInit;
 
   /* the least -A the seats accept at par's -W, answer and path, at a retention
    * that refuses nothing */
@@ -2937,345 +1740,343 @@ least:
     if (!acDerive(&p))
       break;
     if (k == 100000) {
-      if (leastTo == 2)
-        goto runRefused;
+      if (leastTo)
+        goto settled;
       goto refused;
     }
   }
   aLeast = k;
-  if (leastTo == 1)
+  if (leastTo)
     goto leastDecl;
-  if (leastTo == 2)
-    goto leastRun;
   goto leastStart;
 
 declare:
-  /* the declaration: the -W and -S the runs settled, half the round
-   * trip given, and the abandon: at t > 0 twice the least the seats
-   * accept there, 1 + 7 patiences, one agreement with a member gone
-   * running every patience out in full (ac.h acPar.abandon), so twice
-   * the longest such agreement; at t = 0 the confirms' (raised for the
-   * loss, above), no seat may be away.  Its retention one record of the
-   * longest: what a retention buys, how long a seat can be away, is the
-   * operator's to size (README) */
-  par.bwLimit = w;
-  par.hostMs = sDecl;
-  par.delayMs = halfRt;
-  if (par.t) {
-    leastTo = 1;
-    goto least;
+  /* the abandon: at t > 0 twice the least the seats accept there, one
+   * agreement with a member gone running every patience out in full
+   * (ac.h acPar.abandon); at t = 0 no seat may be away, and the least,
+   * raised for the loss.  The retention one record of the longest: what
+   * one buys, how long a seat can be away, is the operator's (README) */
+  leastTo = 1;
+  goto least;
 leastDecl:
-    par.abandon = 2 * aLeast;
+  par.abandon = par.t ? 2 * aLeast : aLeast;
+  p = par;
+  p.retention = ULONG_MAX;
+  if (acDerive(&p))
+    goto settled;
+  if (!par.t && par.lossPct) {
+    /* every seat's abandon is a seat lost, which t cannot cover.  An
+     * abandon counts every sweep since its machine's start, an
+     * agreement's and an exchange's each at its own cadence, so a
+     * machine is let go where its sweeps with no loss and its retries
+     * pass the abandon: with no loss an agreement ends within the tick
+     * its values take and a base tick a round, and an exchange within
+     * its own.  Its retries are those of its longest chain of steps, the
+     * one-way crossings of K_ACS0 or K_LEG0, and the retries of a chain
+     * add, each counted a whole sweep of the abandon.  A crossing's first
+     * send fails where any of the n - 1 trains it needs fails (at t = 0
+     * none is spare), at the likeliest failure of a row or a part of any
+     * length; a retry is a re-send its receiver must see and answer.  The
+     * receiver's framer delivers a re-send of a train it delivered only
+     * at a fragment at an index it holds (rsecFrm.h), so of a row (one
+     * data shard, m parity) holding J of its first send's 1 + m, the
+     * re-send is seen unless all J of those indices are lost again,
+     * 1 - p^J, J ~ Bin(1 + m, 1 - p) given J >= 1, at the row least
+     * likely to be seen, and its answer then fails as a first send does.
+     * A part's re-send is taken as a fresh train's.  The least abandon is
+     * raised until the chance that any agreement or exchange of LINKS0
+     * links, at any seat, is let go so, a union over them, is under 1 in
+     * 100 */
+    double *da;
+    double *dl;
+    double agrs;
+    double legs;
+    double fr;
+    double sn;
+    double q0;
+    double qr;
+    double sa;
+    double ta;
+    double tl;
+    double lp;
+    unsigned int ba;
+    unsigned int bl;
+    unsigned int kn;
+    unsigned int r;
+
+    lp = par.lossPct / 100.0;
+    for (fr = 0, sn = 1, c = 0; c < 4; ++c)
+      for (kn = 0; kn < 3 + ((c == AC_CLS_RCV && (n + 7) / 8 + n * p.commitSz > p.shardMax
+                              ? (n + 7) / 8 + n * p.commitSz : p.shardMax) + (p.hmacSz + p.shard - 1)) / p.shard; ++kn) {
+        int m;
+
+        k = kn < 3 ? 1 : kn - 2;
+        if (k > 256 || (m = acParity(probe, c, kn < 3 ? kn : AC_KIND_BESIDE, k)) < 0 || k + m > 256)
+          continue;
+        for (lost[0] = 1, i = 1; i <= k + m; ++i) {
+          for (lost[i] = 0, j = i; j; --j)
+            lost[j] = lost[j] * (1 - lp) + lost[j - 1] * lp;
+          lost[0] *= 1 - lp;
+        }
+        for (z = 0, j = m + 1; j <= k + m; ++j)
+          z += lost[j];
+        if (z > fr)
+          fr = z;
+        if (kn < 3 && lost[k + m] < 1) {
+          double pj;
+
+          for (z = 0, j = 0; j < k + m; ++j) {
+            for (pj = 1, i = 0; i < k + m - j; ++i)
+              pj *= lp;
+            z += lost[j] * (1 - pj);
+          }
+          if ((z /= 1 - lost[k + m]) < sn)
+            sn = z;
+        }
+      }
+    for (q0 = 1, kn = 0; kn + 1 < n; ++kn)
+      q0 *= 1 - fr;
+    q0 = 1 - q0;
+    qr = 1 - sn * (1 - fr);
+    if (qr >= 1) {
+      printf("no declaration: at t = 0 the loss given leaves no re-send a chance to be seen, at any -A\n");
+      return (1);
+    }
+    agrs = LINKS0 * nD;
+    legs = agrs * parts;
+    ba = (ROUNDS * p.baseTickMs - 1) / p.tickMs + 2;
+    bl = 2;
+    if (!(da = malloc(2 * RETRYMAX * sizeof (*da))))
+      goto nomem;
+    dl = da + RETRYMAX;
+    for (r = 0; r < RETRYMAX; ++r)
+      da[r] = dl[r] = !r;
+    for (kn = 0; kn < K_ACS0; ++kn)
+      for (sa = 0, r = 0; r < RETRYMAX; ++r) {
+        z = da[r];
+        da[r] = (1 - q0) * z + q0 * (1 - qr) * sa;
+        sa = qr * sa + z;
+        if (kn < K_LEG0)
+          dl[r] = da[r];
+      }
+    aRun = aLeast;
+    for (ta = tl = 0, r = 0; r < RETRYMAX && r + ba < aRun; ++r)
+      ta += da[r];
+    for (r = 0; r < RETRYMAX && r + bl < aRun; ++r)
+      tl += dl[r];
+    for (; agrs * (1 - ta) + legs * (1 - tl) >= 0.01; ++aRun) {
+      if (aRun + 1 >= ba + RETRYMAX || aRun + 1 >= bl + RETRYMAX || aRun >= 100000) {
+        printf("no declaration: at t = 0 the loss given asks -A past %u before the chance that an agreement or an"
+               " exchange is let go at its abandon is under 1 in 100\n", aRun);
+        return (1);
+      }
+      if (aRun >= ba)
+        ta += da[aRun - ba];
+      if (aRun >= bl)
+        tl += dl[aRun - bl];
+    }
+    free(da);
+    par.abandon = aRun;
   }
   p = par;
   p.retention = ULONG_MAX;
-  if (acDerive(&p)) {
-    fprintf(stderr, "acSize: the declaration does not derive\n");
-    return (1);
-  }
+  if (acDerive(&p))
+    goto settled;
   par.retention = p.recMax;
   p = par;
-  if (acDerive(&p)) {
-    fprintf(stderr, "acSize: the declaration does not derive\n");
+  if (acDerive(&p))
+    goto settled;
+  /* -u at the declaration itself */
+  if (msgLen > p.msgMax) {
+    printf("no declaration: -u %u is past the longest message the seats admit at -W %u -L %u -S %u, %u bytes\n", msgLen,
+           p.bwLimit, p.delayMs, p.hostMs, p.msgMax);
     return (1);
   }
-  /* the round trip given, only derived: a wait the longest its field
-   * holds is a path whose crossings do not fit it */
-  if (p.tickMs == UINT_MAX || p.legTickMs == UINT_MAX) {
-    printf("no declaration: at -W %u -S %u the path's delay, half the -P %lu given, with this host's answer and the"
-           " wire's own send, passes the longest wait before a re-send a seat holds, %u ms\n", w, sDecl, roundTrip,
-           UINT_MAX);
+
+  /* the links live at once at the declared bandwidth and abandon */
+  perLive = wireOnce * 1e6 / par.bwLimit;
+  windowUs = p.abandon * ((p.legTickMs + p.tickMs - 1UL) / p.tickMs * p.tickMs * 1000.0);
+  if (windowUs / perLive >= ULONG_MAX / 4 + 1) {
+    printf("no declaration: the links in progress at once pass what a long holds here\n");
     return (1);
   }
-  /* -u at the declaration: the path's delay too, which the runs did
-   * not carry, and an -S a last confirm raised unconfirmed */
-  if (MsgLen > p.msgMax) {
-    printf("no declaration: -u %u is past the longest message the seats admit at -W %u -L %u -S %u, %u bytes\n",
-           MsgLen, p.bwLimit, p.delayMs, p.hostMs, p.msgMax);
-    return (1);
-  }
-  /* the memory a seat needs at least, no seat away, each figure the
-   * largest seat's over the confirms, its ring out:
-   *   base, the seat as made, dealt and gone: its tables and its two
-   *     signing keys, the one in use and the next, which it holds from
-   *     its go on;
-   *   call, the most a call held past the seat's bytes on either side;
-   *   first, second and pos, the most bytes past a seat's go with one
-   *     position live and with two, and the least each position past one
-   *     must add so that first and pos for each position past one bound
-   *     every after-call figure at every count past two measured;
-   *   live, the positions live at once under a steady load: each is
-   *     kept going an abandon of exchange sweeps past its subset, each
-   *     at the first pass, a tick, an exchange tick past the last, so
-   *     window = abandon x ceil(legTickMs / tickMs) x tickMs; and one
-   *     comes each position's time at the fastest live seat of the last
-   *     confirm, so floor(window / time) + 1 subsets fall in that window,
-   *     and one more is in hand; never fewer than a run held at once;
-   *   held(live) = max(second, first + (live - 1) x pos), live at least 2;
-   *   need = base + call + held(live), and at least the most a seat held
-   *     inside a call, its ring out.
-   * Every after-call figure a run sampled is at most base + held(live),
-   * and every in-call one call past that, so need bounds each seat
-   * measured at its peak.  The key, from mls.c's mlsPrSz: its random
-   * bytes, 2^h bytes a hash x 8 bits x 2 values x 2^h x 2^s signings, and
-   * its signing tree, 2^(s+1) - 1 hashes */
-  key = (1UL << (2 * p.signH + 4 + p.mlsS)) + (((2UL << p.mlsS) - 1) << p.signH);
-  windowUs = p.abandon;
-  windowUs *= (p.legTickMs + p.tickMs - 1UL) / p.tickMs * p.tickMs * 1000.0;
-  nLive = 0;
-  if (perLive && windowUs / perLive < ULONG_MAX / 2 + 1)
-    nLive = windowUs / perLive;
-  nLive = nLive + 2 > liveSeen ? nLive + 2 : liveSeen;
-  posD = nLive - 1;
-  if ((posD = posD * posLive + firstLive) < secondLive)
-    posD = secondLive;
-  needD = posD + memBase + memTr;
-  if ((needPeak = (needSum = needD) < memPeak))
-    needD = memPeak;
-#ifdef BLOCK
-  if (needD >= ULONG_MAX / 2 + 1 || (perLive && windowUs / perLive >= ULONG_MAX / 2 + 1)) {
-    printf("no declaration: the least memory a seat of this deployment needs, %.0f bytes, passes what a long holds"
-           " here\n", needD);
-    return (1);
-  }
-  need = memBase ? needD : 0;
-#else
-  need = 0;
-#endif
-  /* for the operator, in the words of one who knows the network and not
-   * the protocol (a position is a link of the chain in progress, a
-   * sweep a retry round), a figure a line: what this host sustains (the
-   * -W a confirm ran clean at, never past it) and adds, the largest
-   * message, the signing keys, the memory with no seat away, and what
-   * the operator's own sizing of a partition reads.  The reasons behind
-   * a figure are -v's */
+  nLive = (unsigned long)(windowUs / perLive) + 2;
+
   printf("this host, for this deployment:\n");
-  /* first what a message of the longest the seats admit, or of -u's
-   * bytes, the length the run read here proposed, incompressible,
-   * costs here: the messages the slowest seat's folds carried (its own
-   * and the others', each distributed, received, exchanged and
-   * assembled) over all the CPU it spent, acUDP's system
-   * calls and the protocol's own traffic among it, and every bit the
-   * seat sent and took in on the wire for them, each message's share of
-   * both, the larger at that rate the -W it implies; then the latency,
-   * the host's answer and the last confirm's longest cycles */
-  if (msgCount && msgCpu)
-    printf("  bandwidth: a message of %u byte%s, incompressible, distributed, received, exchanged and assembled: this"
-           " host's slowest seat processes %.2f a second over and over, %.0f message bits/s (%lu messages, its own"
-           " and the others', %lu ms of CPU each, over %lu links); on the wire, IP and UDP headers and the"
-           " protocol's own traffic counted, %.0f bits a message sent and %.0f taken in: %.0f bits/s the larger"
-           " way\n", bwLen, bwLen == 1 ? "" : "s", msgCount * 1e6 / msgCpu, msgCount * 8e6 * bwLen / msgCpu,
-           msgCount, msgCpu / msgCount / 1000, msgPos, msgSent * 8.0 / msgCount, msgIn * 8.0 / msgCount, msgWire);
-  if (msgCount && msgCpu && lossRan && nlCount)
-    printf("     under the declared loss, %u%% of datagrams lost (%lu dropped in the run): of the bytes the slowest"
-           " seat said, %.1f%% were re-sends of what the loss took; with no loss %.0f bits a message sent and %.0f"
-           " taken in, %lu ms of CPU each\n", par.lossPct, msgDrops, 100 * msgRe, nlSent * 8.0 / nlCount,
-           nlIn * 8.0 / nlCount, nlCpu / nlCount / 1000);
-  /* the latency, the host's answer, and of the confirm under the
-   * declared loss where one ran, else the last lossless one: a message's
-   * ticks from its link's launch to its assembly here and to the link's
-   * subset, its longest cycles and the sweeps it waited; the lossless
-   * figures beside the lossy, and what each re-sent */
-  lat = lossRan ? lsLat : nlLat;
-  printf("  latency: this host adds %u ms to each answer (-S); in the last trial run of the declaration%s, a tick"
-         " %u ms, a message was assembled %.1f ticks after its link's launch on the mean, %u at the most, its link"
-         " agreed %.1f and %u; its longest cycles: distributing it %lu.%03lu s, agreeing its link %lu.%03lu s,"
-         " exchanging it %lu.%03lu s; an agreement ran %u sweeps to its subset at the most, and a value came %u"
-         " sweeps past the n - t'th agreement at the most (patience %u)\n", sDecl, lossRan
-         ? ", under the declared loss" : "", lat.tickMs, lat.asmMean, lat.asmMost, lat.subMean, lat.subMost,
-         lat.rtt / 1000000, lat.rtt / 1000 % 1000, lat.agr / 1000000, lat.agr / 1000 % 1000, lat.leg / 1000000,
-         lat.leg / 1000 % 1000, lat.sweeps, lat.lateMost, p.patience);
-  if (lossRan)
-    printf("     with no loss, a tick %u ms: assembled %.1f ticks on the mean, %u at the most, agreed %.1f and %u;"
-           " cycles %lu.%03lu, %lu.%03lu and %lu.%03lu s; %u sweeps to a subset, %u past the n - t'th; under the"
-           " loss the seats re-sent %lu rows (an agreement's or a broadcast's INITIAL, ECHO or READY, a datagram"
-           " each and its repair shards), %.0f bytes, and %lu parts of"
-           " messages, %.0f bytes, and their ingress let go %lu messages undelivered, brought again\n",
-           nlLat.tickMs, nlLat.asmMean,
-           nlLat.asmMost, nlLat.subMean, nlLat.subMost, nlLat.rtt / 1000000, nlLat.rtt / 1000 % 1000,
-           nlLat.agr / 1000000, nlLat.agr / 1000 % 1000, nlLat.leg / 1000000, nlLat.leg / 1000 % 1000,
-           nlLat.sweeps, nlLat.lateMost, lsLat.rows, lsLat.rowBytes, lsLat.parts, lsLat.partBytes, lsLat.evicted);
-  /* what the trial runs at it did: with no loss nothing re-sent or
-   * lost, and under the declared loss what the loss took re-sent and
-   * nothing left undelivered */
-  printf("  sustains: %u bits/s (%s): a trial run at it with no loss re-sent and lost nothing%s\n", w, w < wGiven
-         ? "what its seats' work keeps" : "the -W given; not tried past it", lossRan ? ", and one under the declared"
-         " loss re-sent what the loss took and delivered every message" : "");
-  if (cycBusy > 0)
-    printf("  at it the slowest seat's CPU was busy %.1f%% of its clock in the last trial run of the declaration%s\n",
-           100 * cycBusy, busyLoss ? ", under the declared loss" : "");
-  printf("  adds: %u ms to the time on the wire before it answers\n", sDecl);
-  /* the longest the seat held the loop in one call in the last confirms,
-   * the runs the declaration rests on, the one under the declared loss
-   * where it ran: an acInput or acWork, which does all the work its
-   * datagram or its pass completes, and apart the go, whose launch is a
-   * rotation's, making the next signing key, as a rotation's launch does
-   * in either call every 2^mlsS signings in a deployment; and the most
-   * the others can send meanwhile at the declared bandwidth, a bound,
-   * the others often in long calls of their own at once */
-  hl = lossRan && lsLat.call > nlLat.call ? &lsLat : &nlLat;
-  hg = lossRan && lsLat.go > nlLat.go ? lsLat.go : nlLat.go;
-  if (hl->call || hg) {
-    printf("  holds its loop: %.1f ms at the most in one call to the seat in the last trial runs of the declaration,"
-           " %s %s, %u message%s assembled and %u link%s folded in it; %.1f ms in its start, which launches a"
-           " rotation and makes the next signing key, as every rotation's launch does;", hl->call / 1e3,
-           hl->callIn ? "an arrival" : "a pass", hl->callPay || hl->callFolds ? "and the work it completed, its"
-           " cryptography" : "and the work it did", hl->callPay, hl->callPay == 1 ? "" : "s", hl->callFolds,
-           hl->callFolds == 1 ? "" : "s", hg / 1e3);
-    printf(" meanwhile the other %u seats can send it at most %.0f bytes at -W %u, (n - 1) x -W / 8 x the longer,"
-           " which its socket must hold until the loop reads it again, or the caller reads the socket on a thread of"
-           " its own and hands the datagrams to the thread that calls the seat\n", N - 1,
-           (N - 1) * (w / 8.0) * ((hl->call > hg ? hl->call : hg) / 1e6), w);
+  printf("  bandwidth: a link of the chain, every seat proposing %u byte%s, incompressible, costs a seat %.1f ms of this"
+         " host's CPU, %.1f ms a message, and %.0f bits on the wire each way, IP and UDP headers and the protocol's own"
+         " traffic counted: at %u%% of the CPU (-c) it keeps %.0f bits/s\n", mLen, mLen == 1 ? "" : "s", cpu / 1e3,
+         cpu / 1e3 / n, wire, keep, keeps);
+  if (par.lossPct)
+    printf("     under the declared loss, %u%% of datagrams lost: with nothing lost, %.0f bits\n", par.lossPct, wireOnce);
+  if (verbose) {
+    printf("     a link's tables, as its launch allocates them: %lu bytes\n", PosMem);
+    printf("     the CPU, ms: the messages' codes, hashes, trees and ciphers %.1f; their parts' proofs and framing %.1f;"
+           " %.0f rows %.1f; signatures %.1f; passes %.1f; system calls and reports %.1f; waits %.1f\n", cpuBig / 1e3,
+           cpuFrm / 1e3, rowsN, cpuRow / 1e3, cpuSig / 1e3, cpuPass / 1e3, cpuSys / 1e3, cpuWait / 1e3);
+    printf("     each piece, us: repair %.0f, decode %.0f, pack %.0f, unpack %.0f, cipher %.0f, hash %.0f, tree %.0f,"
+           " shares %.0f, a part's checks %.1f; proofs %.2f and %.2f; framing out %.1f and %.1f, in %.1f and %.1f; a row"
+           " %.2f, %.2f at three seats, the framer %.2f and %.2f of them; sign %.1f, verify %.1f, a key"
+           " %.0f; a pass %.2f\n", tEnc, tDec, tPack, tUnpack, tKs,
+           tHash, tTree, tShare, tLeaf, tMacP[0], tMacP[1], fPut[0], fPut[1], fGet[0], fGet[1], rowUs, tRow, fPut[2] + fGet[2],
+           fPut[3] + fGet[3], tSign, tVrfy, tKey, tPass);
+    printf("     each system call, ns: a send and a receive %lu, a clock read %lu and %lu, a failed receive %lu, a wait"
+           " %lu, woken %lu, a report's write %lu, a hash's byte %lu; %.0f datagrams a link each way\n", PairNs, CgNs,
+           ClkNs, FailNs, WaitCpuNs, WakeCpuNs, WriteNs, FmtNs, dgN);
   }
+  printf("  latency: this host adds %u ms to each answer (-S): %u ms its CPU's, the %u assemblies a link's end can bring"
+         " back to back and this seat's next message, at %u%% of the CPU, and %u ms the wire's, half of what a value's"
+         " broadcast can wait behind and a tick does not count\n", sDecl, cpuDecl, n - 1, keep, wireDecl);
+  printf("  sustains: %u bits/s (%s)\n", par.bwLimit, par.bwLimit < wGiven ? "what its CPU keeps" : "the -W given");
+  printf("  adds: %u ms to the time on the wire before it answers, %u ms before it answers a row\n", sDecl, rowDecl);
+  z = holdUs / 1e4 / keep * (par.bwLimit / 8.0);
+  printf("  holds its loop: %.1f ms at the most, at %u%% of the CPU, in the calls a link's end can bring back to back, a"
+         " datagram read between two, %.1f ms an assembly and the next message's launch; meanwhile the other %u seats"
+         " can send it at most %.0f bytes at -W %u,"
+         " (n - 1) x -W / 8 x that time, and %.0f where each sends to every other alike; they need a socket's buffer that"
+         " holds them, or a lower -W, or a thread of the caller's that reads the socket and hands the datagrams to the"
+         " thread that calls the seat\n", holdUs / 10 / keep, keep,
+         (asmUs + nextUs) / 10 / keep, n - 1, (nD - 1) * z, par.bwLimit, z);
   /* the round trip's share: the waits with the path's delay in them,
    * and as they would be with none */
-  {
-    struct acPar q;
-
-    /* at no delay the declared -A can be under the seats' least (a -B's
-     * wait more sweeps of the shorter tick), so the abandon and the
-     * retention are taken as refusing nothing, as the least region does:
-     * neither moves either tick */
+  if (!halfRt)
+    printf("  the round trip: none given (-P): a seat waits %u ms before it sends anything again%s, %u ms in an"
+           " exchange (each seat passing the others its share of a link's messages), what the wire and this"
+           " host's answer make\n", p.tickMs, tick0 + 2.0 * sDecl < 50 ? " (the least the seats wait, 50 ms)" : "",
+           p.legTickMs);
+  else {
+    /* at no delay the declared -A can be under the seats' least, a -B's
+     * wait more sweeps of the shorter tick */
     q = p;
     q.delayMs = 0;
     q.abandon = 100000;
     q.retention = ULONG_MAX;
-    if (!halfRt)
-      printf("  the round trip: none given (-P): a seat waits %u ms before it sends anything again%s, %u ms in an"
-             " exchange (each seat passing the others its share of a link's messages), what the wire and this"
-             " host's answer make\n", p.tickMs, tick0 + 2UL * sDecl < 50 ? " (the least the seats wait, 50 ms)" : "",
-             p.legTickMs);
-    else if (!acDerive(&q))
+    if (!acDerive(&q))
       printf("  the round trip given: %lu ms, one way %lu ms: a seat waits %u ms before it sends anything again,"
              " %u ms in an exchange (each seat passing the others its share of a link's messages); with no distance"
              " between the hosts, %u and %u\n", roundTrip, halfRt, p.tickMs, p.legTickMs, q.tickMs, q.legTickMs);
-    if (verbose)
-      printf("  an exchange: each seat passing the others its share of every message a link of the chain carries;"
-             " agreeing a link crosses the path many times over, as an exchange does\n");
   }
   printf("  the largest message: %u bytes, incompressible", p.msgMax);
-  if (MsgLen)
-    printf("; the confirms proposed every message at %u byte%s (-u), and the declaration is for that load%s", MsgLen,
-           MsgLen == 1 ? "" : "s", MsgLen < p.msgMax ? ", not the largest" : "");
+  if (msgLen)
+    printf("; every message is reckoned at %u byte%s (-u), and the declaration is for that load%s", msgLen,
+           msgLen == 1 ? "" : "s", msgLen < p.msgMax ? ", not the largest" : "");
   printf("\n");
   printf("  signings per signing key: %u: one hands over to the next key, the other %u sign this seat's messages, a"
          " message or an empty turn each; a seat holds two keys, the one in use and the next, %lu bytes each\n",
-         1U << p.mlsS, (1U << p.mlsS) - 1, key);
-  if (need && needPeak)
-    printf("  memory a seat needs at least, no seat away: %lu bytes, the most a seat held at once, not counting the"
-           " records kept for seats that return; past the %.0f of %lu as made (its tables and its two signing keys),"
-           " %lu working space, and what the links in progress hold\n", need, needSum, memBase, memTr);
-  else if (need)
-    printf("  memory a seat needs at least, no seat away: %lu bytes: %lu as made (its tables and its two signing"
-           " keys), %lu working space, and what the links in progress hold, not counting the records kept for"
-           " seats that return\n", need, memBase, memTr);
-  else
+         1U << p.mlsS, (1U << p.mlsS) - 1, keyBytes);
+#ifdef BLOCK
+  /*
+   * The memory a seat needs with no seat away, its ring out: as made,
+   * dealt and started, counted; what an assembly holds while it works;
+   * and the links in progress, each kept an abandon of exchange sweeps
+   * past its subset while the next come a link's time on the wire apart.
+   * A link holds what its launch allocates, counted, then this seat's
+   * own shards, every other's unit, and every other's share of every
+   * other's, a Figure 1 machine each; and the parts of the one in hand
+   * the framer's copy besides
+   */
+  if (!PosLeft) {
+    memCall = memPos = memTrain = 0;
+#define BLK(v, c, n) \
+    do { \
+      void *b_; \
+ \
+      if (!(b_ = malloc(n))) \
+        goto nomem; \
+      (v) += (double)(c) * BLOCK(b_); \
+      free(b_); \
+    } while (0)
+    memPos = PosMem;
+    BLK(memPos, 1, (unsigned long)rLen * sLen);
+    BLK(memPos, 1, rLen * (MVAL + 2UL * p.pfSz));
+    BLK(memPos, n, p.sigLen);
+    BLK(memPos, rLen, sLen);
+    BLK(memPos, rLen * (nD - 2), p.commitSz + (3 * p.commitSz > p.signSz ? 3 * p.commitSz : p.signSz) + sLen);
+    BLK(memPos, rLen * nD, bracha87Fig1Sz(rLen, p.commitSz - 1, p.t + 1));
+    BLK(memTrain, parts, 2 + tag + 4 + sLen + p.hmacSz);
+    BLK(memTrain, parts, 2 + tag + 4 + p.unitFixed + p.hmacSz);
+    BLK(memCall, 3, (unsigned long)p.T * sLen);
+    BLK(memCall, 1, (rLen > p.T ? rLen - p.T : 1) * (unsigned long)sLen);
+    BLK(memCall, 1, mLen);
+    BLK(memCall, 1, rLen * (MVAL + 64UL));
+    BLK(memCall, 1, RS_WORK_SIZE(p.T));
+    BLK(memCall, 1, sssMkWaSz(sh.h, rLen));
+    BLK(memCall, 1, rsecMkWaSz(rh.h, rLen));
+    need = memDealt + memCall + memTrain + nLive * memPos;
+    if (need >= ULONG_MAX / 2 + 1) {
+      printf("no declaration: the least memory a seat of this deployment needs, %.0f bytes, passes what a long holds"
+             " here\n", need);
+      return (1);
+    }
+    printf("  memory a seat needs at least, no seat away: %.0f bytes: %lu as made (its tables and its two signing"
+           " keys), %.0f working space, and what the links in progress hold, not counting the records kept for"
+           " seats that return\n", need, memDealt, memCall);
+    u = perLive / 1000;
+    printf("     %.0f links in progress at once, one every %lu.%03lu s, each kept %.0f s after it is agreed (an"
+           " abandon of exchange ticks, each its ticks whole); one holds %.0f bytes, two %.0f, each more past the"
+           " first %.0f\n", nLive, u / 1000, u % 1000, windowUs / 1e6, memTrain + memPos, memTrain + 2 * memPos, memPos);
+  } else
+#endif
     printf("  memory a seat needs at least: not measured, this system giving acSize no size of an allocated"
            " block\n");
-  if (need)
-    printf("     %lu links in progress at once, one every %lu.%03lu s, each kept %.0f s after it is agreed (an"
-           " abandon of exchange ticks, each its ticks whole); one holds %lu bytes, two %lu, each more past the"
-           " first %lu\n", nLive, perLive / 1000000, perLive / 1000 % 1000, windowUs / 1e6, firstLive, secondLive,
-           posLive);
   /* what the operator's own sizing reads (README): the records a
    * retention holds for a seat away, each at most recMax, the others
-   * launching a link every abandon's floor of ticks while it is away,
-   * 1 + 7 patiences, every patience of an agreement with a member gone
-   * run out in full; at this host's figures, which the combined -W and
-   * -S move */
-  if (par.t)
-    printf("  a seat away: the others keep a record a link, at most %u bytes, and agree a link every %u ticks, %.1f"
-           " s at this host's tick: at these figures each MiB of retention holds %.1f s of a seat away\n", p.recMax,
-           1 + 7 * p.patience, (1.0 + 7 * p.patience) * p.tickMs / 1e3, 1048576.0 * (1 + 7 * p.patience) * p.tickMs
-           / 1e3 / p.recMax);
-  else
+   * agreeing a link, while it is away, no sooner than the patiences of
+   * an agreement with a member gone run out, all in base ticks: six
+   * rounds', and step 2's, ceil(tick / base) + 1 for each of its own,
+   * the sweeps from a unit's send to the one a tick past it that says it
+   * again.  The least, sweeps a base tick apart at the soonest, since a
+   * link sooner is a record more; at this host's figures, which the
+   * combined -W and -S move */
+  if (par.t) {
+    double away;
+
+    away = (6.0 * p.rowPatience + (double)p.patience * ((p.tickMs - 1) / p.baseTickMs + 2)) * p.baseTickMs / 1e3;
+    printf("  a seat away: the others keep a record a link, at most %u bytes, and agree a link every %.1f s"
+           " at the least, at this host's waits: at these figures each MiB of retention holds %.1f s of a seat"
+           " away\n", p.recMax, away, 1048576.0 * away / p.recMax);
+  } else
     printf("  a seat away: at t = 0 no seat may be away; a seat that returns needs the operator\n");
-  printf("declare: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u", w, p.delayMs, p.hostMs, par.lossPct,
+  printf("declare: -W %u -L %u -S %u/%u -D %u -d %u -R %lu -A %u -I %u", p.bwLimit, p.delayMs, p.hostMs, p.rowHostMs, par.lossPct,
          par.dgramMax, p.retention, p.abandon, p.igrTable);
   if (p.burstMs)
     printf(" -B %u", p.burstMs);
-  printf(" -s %u %u %u\n", p.mlsS, N, par.t);
-  printf("acPar: sign %s commit %s kdf %s mlsS %u n %u t %u bwLimit %u lossPct %u delayMs %u hostMs %u burstMs %u dgramMax"
-         " %u retention %lu abandon %u igrTable %u\n", p.sign->name, p.commit->name, p.kdf->name, p.mlsS, p.n, p.t, p.bwLimit,
-         p.lossPct, p.delayMs, p.hostMs, p.burstMs, p.dgramMax, p.retention, p.abandon, p.igrTable);
+  printf(" -s %u %u %u\n", p.mlsS, n, par.t);
+  printf("acPar: sign %s commit %s kdf %s mlsS %u n %u t %u bwLimit %u lossPct %u delayMs %u hostMs %u rowHostMs %u burstMs %u"
+         " dgramMax %u retention %lu abandon %u igrTable %u\n", p.sign->name, p.commit->name, p.kdf->name, p.mlsS, p.n, p.t, p.bwLimit,
+         p.lossPct, p.delayMs, p.hostMs, p.rowHostMs, p.burstMs, p.dgramMax, p.retention, p.abandon, p.igrTable);
   printf("  self: each seat's own number, 0 to n - 1, from the deal; every other field the same at every seat\n");
   printf("  suites: sign %s, commit %s, kdf %s, %u signings a key, as given (-H, -k, -s): these figures hold for"
          " these alone\n", p.sign->name, p.commit->name, p.kdf->name, 1U << p.mlsS);
-  printf("  burstMs %u: %s%s\n", p.burstMs, p.burstMs ? "the -B given, the longest burst of loss: the seats wait it"
-         " out, and every trial run of the declaration ran at the wait it sets" : "no burst of loss given or sized",
-         p.burstMs && par.lossPct && par.lossPct < BURSTDROP ? "; the one under the declared loss dropped the loss"
-         " in bursts of half it on average" : p.burstMs && par.lossPct ? "; the one under the declared loss dropped"
-         " it steadily, a loss past what a burst's average holds" : "");
+  printf("  burstMs %u: %s\n", p.burstMs, p.burstMs ? "the -B given, the longest burst of loss: the seats wait it out"
+         : "no burst of loss given");
   if (verbose) {
-    struct acPar q;
-    struct ac *a;
-    unsigned int ks;
-    unsigned int kd;
-
-    printf("  derived from the acPar line: tickMs %u legTickMs %u patience %u recMax %u\n", p.tickMs, p.legTickMs,
-           p.patience, p.recMax);
-    /* the parity a seat of the declaration gives each class of train,
-     * its rows' and its parts': a seat's own, never this program's
-     * reckoning of it, and outside any seat's count of memory */
-    q = p;
-    q.self = 0;
-    q.retention = p.recMax;
-    Cur = 0;
-    if ((a = acInit(&q, &cb))) {
-      ks = (p.unitFixed + p.hmacSz + p.shard - 1) / p.shard;
-      kd = (p.shardMax + p.hmacSz + p.shard - 1) / p.shard;
-      printf("  the repair shards each train carries beside its data shards: a one-datagram message, its"
-             " INITIAL, ECHO and READY, of an agreement %d, %d, %d, of a message's broadcast %d, %d, %d, of an"
-             " exchange %d, %d, %d, of a recovery %d, %d, %d;", acParity(a, AC_CLS_ACS, AC_KIND_INITIAL, 1),
-             acParity(a, AC_CLS_ACS, AC_KIND_ECHO, 1), acParity(a, AC_CLS_ACS, AC_KIND_READY, 1),
-             acParity(a, AC_CLS_DIST, AC_KIND_INITIAL, 1), acParity(a, AC_CLS_DIST, AC_KIND_ECHO, 1),
-             acParity(a, AC_CLS_DIST, AC_KIND_READY, 1), acParity(a, AC_CLS_LEG, AC_KIND_INITIAL, 1),
-             acParity(a, AC_CLS_LEG, AC_KIND_ECHO, 1), acParity(a, AC_CLS_LEG, AC_KIND_READY, 1),
-             acParity(a, AC_CLS_RCV, AC_KIND_INITIAL, 1), acParity(a, AC_CLS_RCV, AC_KIND_ECHO, 1),
-             acParity(a, AC_CLS_RCV, AC_KIND_READY, 1));
-      printf(" a message's signature part, %u data shards, %d in a broadcast, %d in an exchange and %d in a"
-             " recovery; the largest message's data part, %u data shards, %d, %d and %d\n", ks,
-             acParity(a, AC_CLS_DIST, AC_KIND_BESIDE, ks), acParity(a, AC_CLS_LEG, AC_KIND_BESIDE, ks),
-             acParity(a, AC_CLS_RCV, AC_KIND_BESIDE, ks), kd, acParity(a, AC_CLS_DIST, AC_KIND_BESIDE, kd),
-             acParity(a, AC_CLS_LEG, AC_KIND_BESIDE, kd), acParity(a, AC_CLS_RCV, AC_KIND_BESIDE, kd));
-      acFree(a);
-    }
+    printf("  derived from the acPar line: tickMs %u legTickMs %u baseTickMs %u patience %u rowPatience %u recMax %u\n",
+           p.tickMs, p.legTickMs, p.baseTickMs, p.patience, p.rowPatience, p.recMax);
+    printf("  the repair shards each train carries beside its data shards: a one-datagram message, its"
+           " INITIAL, ECHO and READY, of an agreement %d, %d, %d, of a message's broadcast %d, %d, %d, of an"
+           " exchange %d, %d, %d, of a recovery %d, %d, %d;", acParity(probe, AC_CLS_ACS, AC_KIND_INITIAL, 1),
+           acParity(probe, AC_CLS_ACS, AC_KIND_ECHO, 1), acParity(probe, AC_CLS_ACS, AC_KIND_READY, 1),
+           acParity(probe, AC_CLS_DIST, AC_KIND_INITIAL, 1), acParity(probe, AC_CLS_DIST, AC_KIND_ECHO, 1),
+           acParity(probe, AC_CLS_DIST, AC_KIND_READY, 1), acParity(probe, AC_CLS_LEG, AC_KIND_INITIAL, 1),
+           acParity(probe, AC_CLS_LEG, AC_KIND_ECHO, 1), acParity(probe, AC_CLS_LEG, AC_KIND_READY, 1),
+           acParity(probe, AC_CLS_RCV, AC_KIND_INITIAL, 1), acParity(probe, AC_CLS_RCV, AC_KIND_ECHO, 1),
+           acParity(probe, AC_CLS_RCV, AC_KIND_READY, 1));
+    printf(" a message's signature part, %u data shards, %d in a broadcast, %d in an exchange and %d in a"
+           " recovery; a message's data part, %u data shards, %d, %d and %d\n", kOf[1],
+           acParity(probe, AC_CLS_DIST, AC_KIND_BESIDE, kOf[1]), acParity(probe, AC_CLS_LEG, AC_KIND_BESIDE, kOf[1]),
+           acParity(probe, AC_CLS_RCV, AC_KIND_BESIDE, kOf[1]), kOf[0], acParity(probe, AC_CLS_DIST, AC_KIND_BESIDE, kOf[0]),
+           acParity(probe, AC_CLS_LEG, AC_KIND_BESIDE, kOf[0]), acParity(probe, AC_CLS_RCV, AC_KIND_BESIDE, kOf[0]));
   }
-  if (w < wGiven)
-    printf("  -W %u: what the slowest seat's work keeps on this host, under the %u given\n", w, wGiven);
+  if (p.bwLimit < wGiven)
+    printf("  -W %u: what %u%% of this host's CPU keeps, under the %u given\n", p.bwLimit, keep, wGiven);
   else
-    printf("  -W %u: the -W given, the least uplink along any path\n", w);
-  /* the host's answer, then what it covers */
-  printf("  -S %u: this host's answer: ", sDecl);
-  if (lWhich == 2)
-    printf("covers the seats' longest agreement of a link, %lu.%03lu s (%lu.%03lu s at the quickest seat)",
-           cycGiven / 1000000, cycGiven / 1000 % 1000, agrGiven / 1000000, agrGiven / 1000 % 1000);
-  else if (lWhich)
-    printf("covers the seats' longest %s, %lu.%03lu s", lWhich == 1 ? "distribution of a value" : "exchange",
-           cycGiven / 1000000, cycGiven / 1000 % 1000);
-  if (lWhich)
-    printf(", and %g%% more for how runs scatter\n", 100.0 / CYCSPREAD);
-  else
-    printf("none: this host's answers fit the time on the wire alone%s\n", MsgLen ? ", the largest message's, which the"
-           " tick holds at any -u" : "");
-  if (lFrom == 1)
-    printf("     measured by a trial run of the declaration that sent again, whose re-sends may stretch it: long, the"
-           " safe way\n");
-  else if (lFrom == 3)
-    printf("     measured by a trial run under the declared loss, which a sweep sent nothing again in, past the"
-           " answer it ran at: declared unconfirmed\n");
-  else if (lFrom == 2 && sRan)
-    printf("     measured by a trial run of the declaration, which re-sent and lost nothing, past the answer it ran"
-           " at, then confirmed by a later trial run at it\n");
-  else if (lFrom == 2) {
-    printf("     measured by a trial run of the declaration, which re-sent and lost nothing, past the answer it ran"
-           " at: declared unconfirmed\n");
-    if (verbose)
-      printf("     a longer wait only makes retries later\n");
-  }
+    printf("  -W %u: the -W given, the least uplink along any path\n", p.bwLimit);
+  printf("  -S %u: this host's answer, its CPU's and the wire's (above)\n", sDecl);
+  printf("  -S past the slash, %u: this host's answer to a row, a round's message with nothing beside it: the CPU of one"
+         " round's rows\n", rowDecl);
   printf("  -L %u: %s\n", p.delayMs, halfRt ? "half the round trip given, the path's one-way delay, the same at every"
-         " host; every trial run ran without it, the waits derived at it" : "no round trip given (-P), so no"
-         " path's delay");
+         " host" : "no round trip given (-P), so no path's delay");
   printf("  -D %u: the average loss given, as if each datagram were lost alone: it sizes the repair data each"
          " message carries, more on a longer message and where one lost would wait longer to be sent again, and"
          " the longest message, %u bytes\n", par.lossPct, p.msgMax);
@@ -3285,71 +2086,32 @@ leastDecl:
   printf("  -I %u: the ingress table, entries: the least the seats accept, one link's exchange at a seat, every"
          " message each other seat can have going out at once, and a message of one shard\n", p.igrTable);
   if (par.t)
-    printf("  -A %u: the retry rounds the others keep a link going for a seat that does not answer: twice the least"
-           " the seats accept, 1 + 7 x patience %u, the rounds an agreement with one seat gone runs to its subset,"
-           " every patience run out in full\n", p.abandon, p.patience);
-  else if (aRun > aLeast)
-    printf("  -A %u: at t = 0 no seat may be away and none may stop, so raised from the least the seats accepted in"
-           " the last confirm at -W %u, %u, until the chance that any agreement or exchange leg of the last run's is let go"
-           " at its abandon is under 1 in 100: its sweeps with no loss, its longest cycle over its cadence, and"
-           " the retries its one-way crossings take at the loss given and the repair data each carries, summed\n",
-           p.abandon, w, aLeast);
+    printf("  -A %u: the ticks the others keep a link going for a seat that does not answer: twice the least the"
+           " seats accept, the ticks an agreement with one seat gone runs to its subset, every patience run out in"
+           " full at the longest: the launch's tick and one more, six rounds' patience of %u base ticks and a base"
+           " tick each, and step 2's %u of %u base ticks each and one more, a base tick %u ms\n",
+           p.abandon, p.rowPatience, p.patience, (p.tickMs - 1) / p.baseTickMs + 2, p.baseTickMs);
+  else if (p.abandon > aLeast)
+    printf("  -A %u: at t = 0 no seat may be away and none may stop, so raised from the least the seats accept, %u, until"
+           " the chance that any agreement or exchange of %u links is let go at its abandon is under 1 in 100: its sweeps"
+           " with no loss, and the retries its one-way crossings take at the loss given and the repair data each carries,"
+           " summed\n", p.abandon, aLeast, LINKS0);
   else
-    printf("  -A %u: the least the seats accepted in the last confirm at -W %u: at t = 0 no seat may be away\n",
-           p.abandon, w);
+    printf("  -A %u: the least the seats accept: at t = 0 no seat may be away\n", p.abandon);
   printf("combine hosts:\n");
-  printf("  1. run acSize on every host considered with the same -W, -P, -D, -B, -d, -H, -k, -s, -e%s, n and t, and"
-         " take the least -W (bwLimit) any host printed\n", MsgLen ? ", -u" : "");
+  printf("  1. run acSize on every host considered, each at its own -c, with the same -W, -P, -D, -B, -d, -H, -k, -s%s, n and t, and"
+         " take the least -W (bwLimit) any host printed\n", msgLen ? ", -u" : "");
   printf("  2. run it again on every host with -W that least, since a host's answer grows as the bandwidth falls,"
-         " and take the least -W (bwLimit), the largest -S (hostMs) and the largest -A (abandon) any run of either"
+         " and take the least -W (bwLimit), the largest -S (hostMs) and, past its slash (rowHostMs), each"
+         " its own largest, and the largest -A (abandon) any run of either"
          " pass printed; the -L (delayMs), half the round trip, is every host's; deal -I 0 (igrTable), the floor"
          " derive finds at those figures, which the parity, and so the tick, moves\n");
   printf("  3. from the second runs, size the memory a seat needs and the retention (-R) for the longest absence a"
          " seat may return from (README); deal every seat the same acPar but self\n");
   return (0);
 
-  /* the host's answer, from a run without the round trip: the answer
-   * each cycle needs, its wire time taken out, halved, whose derived
-   * tick covers it, the tick a whole agreement.  The round trip is
-   * declared beside it as the path's delay, half of it, ac.h's delayMs,
-   * never folded through these cycles; and the answer with CYCSPREAD's
-   * margin on each cycle, the one a sizing declares, mWhich its cycle;
-   * the bare answer tests whether a confirm's cycles passed its ticks */
-delay:
-  for (u = t = 0, mWhich = 0, k = 1; k <= 3; ++k) {
-    cyc = k == 1 ? rttMost : k == 2 ? agrMost : legMost;
-    wire = (k == 3 ? leg0 : tick0) * 1000;
-    if (cyc > wire && (cyc - wire + 1999) / 2000 > u)
-      u = (cyc - wire + 1999) / 2000;
-    if (cyc + cyc / CYCSPREAD > wire && (cyc + cyc / CYCSPREAD - wire + 1999) / 2000 > t) {
-      t = (cyc + cyc / CYCSPREAD - wire + 1999) / 2000;
-      mWhich = k;
-    }
-  }
-  if ((x = u) != u || (xMargin = t) != t)
-    goto toolong;
-  if (back == 2)
-    goto lossyDelayed;
-  if (back)
-    goto reconfirm;
-  goto delayed;
-
-toolong:
-  fprintf(stderr, "acSize: the host's answer measured passes what a declaration holds\n");
-  return (1);
-
-  /* a run's -W, lowered from the given, or its -S, grown, refused */
-runRefused:
-  printf("no declaration: the seats refuse");
-  if (w < wGiven)
-    printf(" -W %u, to which this host's runs lowered the %u given%s", w, wGiven, phase >= 2 ? ", with" : "");
-  if (phase >= 2 || w == wGiven)
-    printf(" -S %u, this host's answer", par.hostMs);
-  printf("\n");
-  return (1);
-
 refused:
-  fprintf(stderr, "no seat from N=%u t=%u at -W %u -P %lu -D %u", N, par.t, w, roundTrip, par.lossPct);
+  fprintf(stderr, "no seat from N=%u t=%u at -W %u -P %lu -D %u", n, par.t, par.bwLimit, roundTrip, par.lossPct);
   if (dSet)
     fprintf(stderr, " -d %u", par.dgramMax);
   if (par.burstMs)
@@ -3371,11 +2133,11 @@ refused:
   bin = acDerive(&p);
   if (!par.sign->h || !par.commit->h)
     fprintf(stderr, " (-H %s:%s: a width no power of two, a kdf role alone)", par.sign->name, par.commit->name);
-  else if (N < 3)
+  else if (n < 3)
     fprintf(stderr, " (N must be at least 3)");
-  else if (N > AC_SEATS)
+  else if (n > AC_SEATS)
     fprintf(stderr, " (N must be at most %u)", AC_SEATS);
-  else if (N <= 3 * par.t)
+  else if (n <= 3 * par.t)
     fprintf(stderr, " (N must be more than 3 t)");
   else if (!wGiven)
     fprintf(stderr, " (-W must be more than 0)");
@@ -3399,8 +2161,9 @@ refused:
   fprintf(stderr, "\n");
   return (1);
 
+
 nomem:
-  fprintf(stderr, "no memory for %u seats\n", N);
+  fprintf(stderr, "acSize: no memory for a seat of %u\n", n);
   return (1);
 
   /* digit, a decimal number, into u */
@@ -3417,8 +2180,7 @@ digits:
 
 usage:
   fprintf(stderr, "usage: acSize [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]"
-                  " [-H sign_hash[:commit_hash]] [-k kdf_hash] [-s signings_power] [-e messages] [-u message_bytes] [-Z seed] [-v]"
-                  " N t\n"
+                  " [-H sign_hash[:commit_hash]] [-k kdf_hash] [-s signings_power] [-c cpu_percent] [-u message_bytes] [-v] N t\n"
                   "  hashes: rmd128, rmd160 (kdf only), sha256, sha3256, sha3512; commit default sha256\n");
   return (1);
 }

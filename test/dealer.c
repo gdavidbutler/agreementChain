@@ -26,11 +26,12 @@
  *
  * The operator's inputs are acSize's: the datagram (-d), the least
  * uplink along any path (-W), the loss (-D), the longest burst of loss
- * (-B), the longest round trip (-P), the signings a key (-s), the
- * messages each seat proposes (-e) and, where the load is shorter than
- * the seats admit, its length (-u), n and t.  The seats' suites are
- * built in, rmd128 the sign role and sha256 the commit and kdf roles,
- * acSize's defaults, so the sizing is run without -H or -k.  The dealer runs
+ * (-B), the longest round trip (-P), the signings a key (-s) and,
+ * where the load is shorter than the seats admit, its length (-u), n
+ * and t.  The messages each seat proposes (-e) are the seats' alone.
+ * The seats' suites are built in, rmd128 the sign role and sha256 the
+ * commit and kdf roles, acSize's defaults, so the sizing is run without
+ * -H or -k, and without -c, at acSize's share of the CPU.  The dealer runs
  * acSize on every host a seat runs on, at once, through that host's
  * command, with those inputs, and takes the least -W any host
  * declared; then again on every host at that -W, and combines the
@@ -44,9 +45,9 @@
  * prints, in the operator's words, is each host's figures from its
  * first round, what it sustains and the latency it adds, beside the
  * declaration, and which host set each figure.  The seats' queue, where
- * a seat's reader holds what arrives while one call holds the seat, is
+ * a seat's reader holds what arrives while calls hold the seat, is
  * -Q bytes, else twice the most any host's acSize says the other seats
- * can send a seat in one call ("holds its loop"), else two seconds of
+ * can send a seat in them ("holds its loop"), else two seconds of
  * every other seat at -W.  With -k the dealer sizes nothing and
  * declares what it is given.
  *
@@ -124,7 +125,8 @@
  *   ./testDealer [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]
  *              [-s signings_power] [-e messages] [-u message_bytes | -m] [-R retention_bytes]
  *              [-Q queue_bytes] [-l ms] [-v] -o config N t
- *   ./testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms] [-D loss_pct]
+ *   ./testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms[/row_ms]]
+ *     [-D loss_pct]
  *              [-B burst_ms] [-d dgram_bytes] [-R retention_bytes] [-I igr_entries]
  *              [-s signings_power] [-e messages] [-u message_bytes | -m] [-Q queue_bytes] [-l ms]
  *              [-v] -o config N t
@@ -156,8 +158,8 @@
 #include "ac.h"
 
 /* the link's mark, the deal's words and the frames: seat.c's head */
-#define LINK_MARK  0x61634437UL
-#define DEAL_WORDS 18
+#define LINK_MARK  0x61634438UL
+#define DEAL_WORDS 19
 #define ENTRY_LEN(signSz) (1 + AC_PSK + (signSz) + 2)
 #define FRAME_MAX  (1UL << 20)
 #define KW_MS        0
@@ -273,6 +275,7 @@ struct host {
   unsigned int        W;              /* this round's declare: line, by acSize's letters */
   unsigned int        L;
   unsigned int        S;
+  unsigned int        S2;             /* -S's past the slash */
   unsigned int        D;
   unsigned int        d;
   unsigned int        A;
@@ -281,6 +284,7 @@ struct host {
   unsigned int        s;
   unsigned int        fW;             /* the first round's */
   unsigned int        fS;
+  unsigned int        fS2;
   unsigned int        fA;
   unsigned int        fI;
   unsigned int        adds;
@@ -523,6 +527,7 @@ main(
   unsigned int j;
   unsigned int bw;                    /* the declaration: -W, */
   unsigned int hostMs;                /* -S, */
+  unsigned int rowMs;                 /* and past its slash, */
   unsigned int abandon;               /* -A, */
   unsigned int igr;                   /* -I, */
   unsigned int delay;                 /* -L, */
@@ -543,6 +548,7 @@ main(
   unsigned int oB;
   unsigned int od;
   unsigned int oS;
+  unsigned int oRow;
   unsigned int oA;
   unsigned int oI;
   unsigned int oe;
@@ -593,7 +599,7 @@ main(
   keep = verbose = 0;
   msgLen = 0;
   setW = setP = setD = setB = setd = setS = setA = setI = setR = sete = sets = setu = 0;
-  oW = oP = oD = oB = od = oS = oA = oI = oe = os = ou = 0;
+  oW = oP = oD = oB = od = oS = oRow = oA = oI = oe = os = ou = 0;
   ol = 30000;
   retention = 0;
   qBytes = 0;
@@ -609,7 +615,22 @@ main(
     case 's': if (!count(optarg, &os) || os < 1 || os > 8) goto usage; sets = 1; break;
     case 'e': if (!count(optarg, &oe)) goto usage; sete = 1; break;
     case 'u': if (!count(optarg, &ou) || !ou || ou == ~0U) goto usage; setu = 1; break;
-    case 'S': if (!count(optarg, &oS)) goto usage; setS = 1; break;
+    case 'S':
+      {
+        char *c;
+
+        /* the host's answer, then past a slash its answer to a row */
+        oRow = 0;
+        if ((c = strchr(optarg, '/'))) {
+          *c = 0;
+          if (!count(c + 1, &oRow))
+            goto usage;
+        }
+        if (!count(optarg, &oS))
+          goto usage;
+        setS = 1;
+      }
+      break;
     case 'A': if (!count(optarg, &oA) || !oA) goto usage; setA = 1; break;
     case 'I': if (!count(optarg, &oI)) goto usage; setI = 1; break;
     case 'l': if (!count(optarg, &ol)) goto usage; break;
@@ -665,8 +686,6 @@ main(
     sprintf(inputs + strlen(inputs), " -d %u", od);
   if (sets)
     sprintf(inputs + strlen(inputs), " -s %u", os);
-  if (sete)
-    sprintf(inputs + strlen(inputs), " -e %u", oe);
   if (setu)
     sprintf(inputs + strlen(inputs), " -u %u", ou);
   rc = 1;
@@ -875,6 +894,7 @@ badLine:
   if (keep) {
     bw = oW;
     hostMs = oS;
+    rowMs = oRow;
     abandon = oA;
     igr = oI;
     delay = (oP + 1) / 2;
@@ -882,8 +902,8 @@ badLine:
     loss = oD;
     dg = setd ? od : 1232;
     sg = sets ? os : 8;
-    printf("the declaration given (-k), no host sized: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u"
-           " %u %u\n", bw, delay, hostMs, loss, dg, retention, abandon, igr, burst, sg, n, t);
+    printf("the declaration given (-k), no host sized: -W %u -L %u -S %u/%u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u"
+           " %u %u\n", bw, delay, hostMs, rowMs, loss, dg, retention, abandon, igr, burst, sg, n, t);
     sizeMs = 0;
     goto deal;
   }
@@ -1055,6 +1075,11 @@ sizeRound:
           case 's': hs[i].s = x; break;
           default: break;
           }
+          if (c[1] == 'S') {
+            hs[i].S2 = 0;
+            if (*e == '/')
+              hs[i].S2 = strtoul(e + 1, &e, 10);
+          }
           c = e;
         }
       } else if (!strncmp(p, "  holds its loop:", 17) && strstr(p, "can send it at most "))
@@ -1076,6 +1101,7 @@ sizeRound:
     if (round == 1 && hs[i].declared) {
       hs[i].fW = hs[i].W;
       hs[i].fS = hs[i].S;
+      hs[i].fS2 = hs[i].S2;
       hs[i].fA = hs[i].A;
       hs[i].fI = hs[i].I;
       hs[i].fR = hs[i].R;
@@ -1136,8 +1162,8 @@ sizeRound:
     printf("each host alone, its first round:\n");
     for (i = 0; i < nh; ++i)
       if (hs[i].used)
-        printf("  %s sustains %lu bits/s, adds %u ms to each answer; declares -W %u -S %u -A %u -I %u -R %lu\n",
-               hs[i].name, hs[i].sus, hs[i].adds, hs[i].fW, hs[i].fS, hs[i].fA, hs[i].fI, hs[i].fR);
+        printf("  %s sustains %lu bits/s, adds %u ms to each answer; declares -W %u -S %u/%u -A %u -I %u -R %lu\n",
+               hs[i].name, hs[i].sus, hs[i].adds, hs[i].fW, hs[i].fS, hs[i].fS2, hs[i].fA, hs[i].fI, hs[i].fR);
     printf("the least -W, %s's: %u; every host again at it\n", hs[wHost].name, bw);
     goto sizeRound;
   }
@@ -1151,6 +1177,7 @@ sizeRound:
     for (i = 0; !hs[i].used; ++i)
       ;
     hostMs = hs[i].fS;
+    rowMs = 0;
     abandon = hs[i].fA;
     sHost = aHost = i;
     sRound = aRound = 1;
@@ -1162,6 +1189,10 @@ sizeRound:
         wHost = i;
         wRound = 2;
       }
+      if (hs[i].fS2 > rowMs)
+        rowMs = hs[i].fS2;
+      if (hs[i].S2 > rowMs)
+        rowMs = hs[i].S2;
       if (hs[i].fS > hostMs) {
         hostMs = hs[i].fS;
         sHost = i;
@@ -1196,19 +1227,19 @@ sizeRound:
   printf("the declaration, combined from two rounds of acSize, %lu s:\n", sizeMs / 1000);
   for (i = 0; i < nh; ++i)
     if (hs[i].used)
-      printf("  %s, its second round: -W %u -S %u -A %u -I %u -R %lu\n", hs[i].name, hs[i].W, hs[i].S, hs[i].A,
+      printf("  %s, its second round: -W %u -S %u/%u -A %u -I %u -R %lu\n", hs[i].name, hs[i].W, hs[i].S, hs[i].S2, hs[i].A,
              hs[i].I, hs[i].R);
   printf("  -W %u bits/s: %s's in round %u%s, %s\n", bw, hs[wHost].name, wRound, more(alike(hs, nh, wHost, 'W', bw)),
-         setW && bw == oW ? "the least uplink given" : "what its slowest seat's work sustains, the least of any host");
-  printf("  -S %u ms: %s's in round %u%s, the latency the slowest host adds to each answer\n", hostMs, hs[sHost].name,
-         sRound, more(alike(hs, nh, sHost, 'S', hostMs)));
+         setW && bw == oW ? "the least uplink given" : "what its CPU keeps of a seat's work, the least of any host");
+  printf("  -S %u ms: %s's in round %u%s, the latency the slowest host adds to each answer; past its slash %u ms, the"
+         " most any host adds to a row's\n", hostMs, hs[sHost].name, sRound, more(alike(hs, nh, sHost, 'S', hostMs)), rowMs);
   if (t)
     printf("  -A %u sweeps: %s's in round %u%s, twice the least the seats accept, one agreement with a member gone,"
            " every patience run out in full\n", abandon, hs[aHost].name, aRound,
            more(alike(hs, nh, aHost, 'A', abandon)));
   else
-    printf("  -A %u sweeps: %s's in round %u%s, at t = 0 the least the seats accept, or what a host's runs under the"
-           " declared loss raised it to\n", abandon, hs[aHost].name, aRound, more(alike(hs, nh, aHost, 'A', abandon)));
+    printf("  -A %u sweeps: %s's in round %u%s, at t = 0 the least the seats accept, or what the declared loss"
+           " asks past it\n", abandon, hs[aHost].name, aRound, more(alike(hs, nh, aHost, 'A', abandon)));
   printf("  -I 0 entries: the floor each seat derives at the figures dealt\n");
   if (setR)
     printf("  -R %lu bytes: the retention given\n", retention);
@@ -1224,8 +1255,8 @@ sizeRound:
    * up; then the go.
    */
 deal:
-  /* the seats' queue: what the other seats can send one while a call
-   * holds it, the most any host's acSize printed, twice over; else, with
+  /* the seats' queue: what the other seats can send one while a run of
+   * calls holds it, the most any host's acSize printed, twice over; else, with
    * no such figure, two seconds of every other seat at -W */
   if (!qBytes) {
     unsigned long x;
@@ -1239,11 +1270,11 @@ deal:
     else
       qBytes = bw / 8UL && n - 1 > QUEUE_MAX / 2 / (bw / 8UL) ? QUEUE_MAX : 2 * (n - 1) * (bw / 8UL);
     printf("the seats' queue: %lu bytes, %s\n", qBytes, x ? "twice the most a host's acSize says the others can"
-           " send a seat while one call holds it" : "two seconds of every other seat at -W, no host's acSize having"
-           " said what one call holds");
+           " send a seat while a run of calls holds it" : "two seconds of every other seat at -W, no host's acSize having"
+           " said what a run of calls holds");
   } else
     printf("the seats' queue: %lu bytes, as given (-Q)\n", qBytes);
-  printf("declare: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u", bw, delay, hostMs, loss, dg, retention, abandon, igr);
+  printf("declare: -W %u -L %u -S %u/%u -D %u -d %u -R %lu -A %u -I %u", bw, delay, hostMs, rowMs, loss, dg, retention, abandon, igr);
   if (burst)
     printf(" -B %u", burst);
   printf(" -s %u %u %u\n", sg, n, t);
@@ -1265,7 +1296,8 @@ deal:
   PUT32(deal + 56, msgLen);
   PUT32(deal + 60, ol);
   PUT32(deal + 64, qBytes);
-  PUT32(deal + 68, LINK_MARK);
+  PUT32(deal + 68, rowMs);
+  PUT32(deal + 72, LINK_MARK);
   for (i = 0; i < n; ++i) {
     sprintf(cmd, "%s exec ./testSeat%s%s", hs[ss[i].host].cmd, ss[i].rest ? " " : "", ss[i].rest ? ss[i].rest : "");
     printf("seat %u on %s: %s\n", i, hs[ss[i].host].name, strstr(cmd, "./testSeat"));
@@ -1553,7 +1585,7 @@ deal:
   rc = 0;
   printf("summary: %u seats, t %u, sized in %lu s, run %lu s from the go to the last link's end\n", n, t,
          sizeMs / 1000, ms / 1000);
-  printf("  under: -W %u -L %u -S %u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u, -e %u", bw, delay, hostMs, loss, dg,
+  printf("  under: -W %u -L %u -S %u/%u -D %u -d %u -R %lu -A %u -I %u -B %u -s %u, -e %u", bw, delay, hostMs, rowMs, loss, dg,
          retention, abandon, igr, burst, sg, sete ? oe : 3);
   if (msgLen == ~0U)
     printf(" -m");
@@ -1768,7 +1800,7 @@ usage:
   fprintf(stderr, "usage: testDealer [-W bits_per_s] [-P round_trip_ms] [-D loss_pct] [-B burst_ms] [-d dgram_bytes]\n"
                   "                [-s signings_power] [-e messages] [-u message_bytes | -m] [-R retention_bytes]\n"
                   "                [-Q queue_bytes] [-l ms] [-v] -o config N t\n");
-  fprintf(stderr, "       testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms] [-D loss_pct]\n"
+  fprintf(stderr, "       testDealer -k -W bits_per_s -A abandon [-P round_trip_ms] [-S host_ms[/row_ms]] [-D loss_pct]\n"
                   "                [-B burst_ms] [-d dgram_bytes] [-R retention_bytes] [-I igr_entries]\n"
                   "                [-s signings_power] [-e messages] [-u message_bytes | -m] [-Q queue_bytes] [-l ms]\n"
                   "                [-v] -o config N t\n");
