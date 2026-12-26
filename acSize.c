@@ -2137,7 +2137,7 @@ refused:
     fprintf(stderr, " (N must be at least 3)");
   else if (n > AC_SEATS)
     fprintf(stderr, " (N must be at most %u)", AC_SEATS);
-  else if (n <= 3 * par.t)
+  else if (par.t > (n - 1) / 3)
     fprintf(stderr, " (N must be more than 3 t)");
   else if (!wGiven)
     fprintf(stderr, " (-W must be more than 0)");

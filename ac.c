@@ -10629,7 +10629,7 @@ derive(
    * any width, none past AC_HASH_MAX, each with the functions this seat
    * calls, the kdf role's keyed HMAC some bytes, AC_SEATS of them within
    * what an unsigned int counts */
-  if (N < 3 || N > AC_SEATS || N <= 3 * MaxByz || S->self >= N || !BwLimit || S->lossPct >= 100
+  if (N < 3 || N > AC_SEATS || MaxByz > (N - 1) / 3 || S->self >= N || !BwLimit || S->lossPct >= 100
    || MlsS > 8 || Rounds > 255
    || !Commit || !Commit->alloc || !Commit->tsize || !Commit->init || !Commit->update || !Commit->final
    || !Commit->h || Commit->h >= 8 * sizeof (Commit->size) || Commit->size != 1U << Commit->h

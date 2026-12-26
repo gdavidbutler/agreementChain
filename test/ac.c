@@ -6568,7 +6568,7 @@ main(
   }
   N = atoi(argv[optind++]);
   MaxByz = atoi(argv[optind++]);
-  if (N < 3 || N > AC_SEATS || N <= 3 * MaxByz || (NLinks && N > 10)) {
+  if (N < 3 || N > AC_SEATS || MaxByz > (N - 1) / 3 || (NLinks && N > 10)) {
     fprintf(stderr, "need 3 <= N <= %u and N > 3t (got N=%u t=%u)\n",
       AC_SEATS, N, MaxByz);
     return (1);
