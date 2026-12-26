@@ -24,10 +24,10 @@ TESTOBJ = $(EXOBJ) $(RMD160)/rmd160.o $(SHA3)/sha3256.o $(SHA3)/sha3512.o
 all: ac.o acUDP acTCP acDealer acSeat acSize
 
 clean:
-	rm -f ac.o acMem.o acTest.o rsecFrm.o rsecFrmT.o halfsiphash.o sz.*
+	rm -f ac.o acfake.o fakeTest.out fakeTestAc.out acMem.o acTest.o rsecFrm.o rsecFrmT.o halfsiphash.o sz.*
 
 clobber: clean
-	rm -f acUDP acTCP acDealer acSeat acSize acTest rsecFrmTest testDealer testSeat
+	rm -f acUDP acTCP acDealer acSeat acSize acTest rsecFrmTest fakeTest fakeTestAc testDealer testSeat
 
 # the library: one seat
 ac.o: ac.c ac.h acTest.h rsecFrm.h halfsiphash.h $(ABAP)/bracha87Fig1.h $(ABAP)/bkr94acs.h
@@ -76,6 +76,17 @@ acTest.o: ac.c ac.h acTest.h rsecFrm.h halfsiphash.h $(ABAP)/bracha87Fig1.h $(AB
 
 acTest: test/ac.c ac.h acTest.h acTest.o $(TESTSEAT) $(TESTOBJ)
 	$(CC) $(CFLAGS) $(LIBINC) $(TESTINC) -DAC_TEST -o acTest test/ac.c acTest.o $(TESTSEAT) $(TESTOBJ) -lpthread
+
+# n seats faked in one process, for an application's own tests: it links this in place of ac.o and what ac.o binds
+acfake.o: acfake.c acfake.h ac.h
+	$(CC) $(CFLAGS) -c acfake.c
+
+# one caller of ac.h linked both ways, with the fake and with the library
+fakeTest: test/acfake.c ac.h acfake.h acfake.o $(EXOBJ)
+	$(CC) $(CFLAGS) $(EXINC) -DACFAKE -o fakeTest test/acfake.c acfake.o $(EXOBJ) -lpthread
+
+fakeTestAc: test/acfake.c ac.h ac.o $(SEATOBJ) $(EXOBJ)
+	$(CC) $(CFLAGS) $(EXINC) -o fakeTestAc test/acfake.c ac.o $(SEATOBJ) $(EXOBJ)
 
 # across hosts: the dealer sizes each host with acSize, deals the seats through each host's command and gathers
 # their reports; each seat runs where it is built, so neither is in check; a seat's reader is a thread of its own
@@ -136,6 +147,12 @@ sz.13.4: acSize
 # would inflate the -S every arm runs at.  With no sources, GNU make and BSD make alike apply it to the whole run
 .NOTPARALLEL:
 
+# the fake shows a caller what the library does: the same scenes, the same lines.  In seconds, and on its own too
+check_fake: fakeTest fakeTestAc
+	./fakeTest > fakeTest.out || { cat fakeTest.out; exit 1; }
+	./fakeTestAc > fakeTestAc.out || { cat fakeTestAc.out; exit 1; }
+	cmp fakeTest.out fakeTestAc.out
+
 # An arm that sets -A 22 (or another abandon of its own) sets it below its cut or hold, which by its scene outlasts
 # the abandon, and at or past the least the seats take at t > 0, the longest one agreement with a member gone runs
 # (33 ticks at the most at the sizing's patience of 2, where the base tick is just under the tick; a sizing's base
@@ -149,7 +166,7 @@ sz.13.4: acSize
 # from seed 1 (another for four arms, each saying why), at 508 bytes, the datagram a host whose long is 32 bits takes too:
 # the same run on every host, and the arm judged on its side's own count.  Every seed from 1 to 8 takes each arm's
 # side there, but for those four
-check: rsecFrmTest acTest acSize $(SIZES_CHECK)
+check: check_fake rsecFrmTest acTest acSize $(SIZES_CHECK)
 # the datagram framer's own test
 	./rsecFrmTest
 # four seats, t = 1: every seat's rotation, then the end

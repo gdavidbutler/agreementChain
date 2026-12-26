@@ -61,6 +61,8 @@ acTest
 testDealer
 testSeat
 rsecFrmTest
+fakeTest
+fakeTestAc
 cryptoMule/assemble
 cryptoMule/catchup
 cryptoMule/chainverify
