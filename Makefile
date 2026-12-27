@@ -21,7 +21,7 @@ EXOBJ = $(RMD128)/rmd128.o $(SHA256)/sha256.o
 TESTINC = $(EXINC) -I$(RMD160) -I$(SHA3)
 TESTOBJ = $(EXOBJ) $(RMD160)/rmd160.o $(SHA3)/sha3256.o $(SHA3)/sha3512.o
 
-all: ac.o acUDP acTCP acDealer acSeat acSize
+all: ac.o acfake.o acUDP acTCP acDealer acSeat acSize
 
 clean:
 	rm -f ac.o acfake.o fakeTest.out fakeTestAc.out acMem.o acTest.o rsecFrm.o rsecFrmT.o halfsiphash.o sz.*
@@ -50,9 +50,8 @@ acSeat: example/seat.c ac.h halfsiphash.h ac.o $(SEATOBJ) $(EXOBJ)
 # one seat sized on one machine: the pieces of its work timed, with the library's
 # own functions, and its memory counted on acSize's own copy of the library, whose
 # allocator calls are acSize's
-SIZEMEM = -Dmalloc=sizeMalloc -Dcalloc=sizeCalloc -Drealloc=sizeRealloc -Dfree=sizeFree
 acMem.o: ac.c ac.h acTest.h rsecFrm.h halfsiphash.h $(ABAP)/bracha87Fig1.h $(ABAP)/bkr94acs.h
-	$(CC) $(CFLAGS) $(LIBINC) $(SIZEMEM) -c -o acMem.o ac.c
+	$(CC) $(CFLAGS) $(LIBINC) -Dmalloc=sizeMalloc -Dcalloc=sizeCalloc -Drealloc=sizeRealloc -Dfree=sizeFree -c -o acMem.o ac.c
 
 acSize: acSize.c ac.h rsecFrm.h halfsiphash.h acMem.o $(SEATOBJ) $(TESTOBJ)
 	$(CC) $(CFLAGS) $(LIBINC) $(TESTINC) -o acSize acSize.c acMem.o $(SEATOBJ) $(TESTOBJ)
