@@ -75,6 +75,7 @@
 #endif
 
 #include <sys/time.h>
+#include <time.h>
 #include "drive.h"
 
 static const char *Mode;
@@ -436,7 +437,10 @@ main(
     MUST(told(P, "n file:db?vfs=acvfs") == SQLITE_CANTOPEN && !told(P, "c"));
     MUST(told(P, "n file:db?vfs=acvfs&socket=") == SQLITE_CANTOPEN && !told(P, "c"));
     MUST(told(P, "n file:db?vfs=acvfs&socket=/none/here") && !told(P, "c"));
-    MUST(!told(P, "o db") && !told(P, "x CREATE TABLE t(x); INSERT INTO t VALUES(5)") && !told(P, "c"));
+    MUST(!told(P, "o db") && !told(P, "x CREATE TABLE t(x); INSERT INTO t VALUES(5)"));
+    /* the time is this host's, by whichever routine the VFS below has */
+    sprintf(b, "x SELECT abs(strftime('%%s','now')-%ld)<600", (long)time(0));
+    MUST(!told(P, b) && strstr(R, " 1|") && !told(P, "c"));
     sprintf(b, "n file:db?vfs=acvfs&socket=%s/1.sock", Dir);
     MUST(told(P, b) == SQLITE_CANTOPEN && !told(P, "c"));
     /* once named, it need not be again; and a plain name is this host's own */

@@ -4,7 +4,9 @@ CFLAGS = -I. -Os -g
 SQLITE = 3550000
 SQL = sqlite-amalgamation-$(SQLITE)
 SQLSRC = sqlite-src-$(SQLITE)
-SQLFLAGS = -DSQLITE_THREADSAFE=0
+# two of the options SQLite recommends.  The second leaves the "unix" VFS with
+# no xCurrentTime, as an application's own SQLite may; the shell is without it
+SQLFLAGS = -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_DEPRECATED
 # what SQLite binds
 LIBS = -lpthread -ldl -lm
 # agreementChain, whose example this is, and the repositories cloned beside
