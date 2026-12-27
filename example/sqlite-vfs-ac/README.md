@@ -62,7 +62,7 @@ In return:
 - **Applications on a lost host are lost with it.** If its seat has ended, or stopped because its copy is damaged, they see a dead disk: every call is an error, and is until they are started again with a new seat there. If it is cut off they wait, with no limit, because a seat that is cut off cannot know it. A busy timeout does not end that wait. The operator does, by interrupting the seat twice.
 - **A commit cut short leaves a question,** as when a disk fails on one host. If the seat stops, or its host loses its locks, while `COMMIT` is under way, the application has an error, and must look to know if the commit was made.
 - **More than t hosts damaged is past what it promises.** It may stop, or, if enough are damaged alike, go on with them.
-- **Room is yours to provide.** Disk and open files are each host's own, as they are for SQLite.
+- **Room is yours to provide, on every host for all of them.** Every seat holds a full copy of the files, and opens a file for each open of it by a program on any host. So a host's limit on open files (`ulimit -n`, where the seat is started) has to cover the programs of all the hosts together, their journals with their databases, and a connection for each program of its own. A host that runs out of disk or open files where the others did not has a different answer from theirs, and its seat stops. Hosts that all have the same low limit can stop one after another, until too few are left to go on.
 
 ## Using it from an application
 
