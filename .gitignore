@@ -80,3 +80,14 @@ cryptoMule/receive
 cryptoMule/release
 cryptoMule/rotate
 cryptoMule/rotverify
+example/sqlite-vfs-ac/svacseat
+example/sqlite-vfs-ac/sqlite3
+example/sqlite-vfs-ac/sqlite3_rsync
+example/sqlite-vfs-ac/fake
+example/sqlite-vfs-ac/scenes
+example/sqlite-vfs-ac/sql
+example/sqlite-vfs-ac/bad
+
+# the SQLite release its user unzips there
+example/sqlite-vfs-ac/sqlite-amalgamation-*/
+example/sqlite-vfs-ac/sqlite-src-*/
