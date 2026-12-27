@@ -60,9 +60,9 @@ void acseatIo(struct acseat *, const struct pollfd *p, int n);
 
 /* the operator's end of the chain, asked for at this seat: its processes
  * have only failures, their files are closed as a process's that ended
- * are, and then acEnd (ac.h) is called.  The chain ends at one link, at
- * the soonest once more than t seats have asked and surely once all have,
- * every seat having made the same calls */
+ * are, and then acEnd (ac.h) is called.  The chain ends at one link,
+ * surely once every seat has asked, and maybe sooner, every seat having
+ * made the same calls */
 void acseatEnd(struct acseat *);
 
 /* the positions delivered here */

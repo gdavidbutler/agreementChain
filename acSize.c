@@ -119,8 +119,8 @@
  *
  * The abandon declared at t > 0 is twice the least the seats accept: an
  * agreement with one seat gone runs every patience out in full (ac.h
- * acPar.abandon).  At t = 0 no seat may be away, and the least is
- * raised for the declared loss, as the comment there says.  The
+ * acPar.abandon).  At t = 0 every agreement needs every seat, and the
+ * least is raised for the declared loss, as the comment there says.  The
  * retention declared is one record of the longest, the least the seats
  * accept: how long a seat can be away is what a retention buys, the
  * operator's to size by the README's reckoning.
@@ -1753,9 +1753,10 @@ least:
 declare:
   /* the abandon: at t > 0 twice the least the seats accept there, one
    * agreement with a member gone running every patience out in full
-   * (ac.h acPar.abandon); at t = 0 no seat may be away, and the least,
-   * raised for the loss.  The retention one record of the longest: what
-   * one buys, how long a seat can be away, is the operator's (README) */
+   * (ac.h acPar.abandon); at t = 0, where each needs every seat, the
+   * least, raised for the loss.  The retention one record of the
+   * longest: what one buys, how long a seat can be away, is the
+   * operator's (README) */
   leastTo = 1;
   goto least;
 leastDecl:
@@ -2036,7 +2037,7 @@ leastDecl:
            " at the least, at this host's waits: at these figures each MiB of retention holds %.1f s of a seat"
            " away\n", p.recMax, away, 1048576.0 * away / p.recMax);
   } else
-    printf("  a seat away: at t = 0 no seat may be away; a seat that returns needs the operator\n");
+    printf("  a seat away: at t = 0 nothing more is agreed until it is back: the others go on trying\n");
   printf("declare: -W %u -L %u -S %u/%u -D %u -d %u -R %lu -A %u -I %u", p.bwLimit, p.delayMs, p.hostMs, p.rowHostMs, par.lossPct,
          par.dgramMax, p.retention, p.abandon, p.igrTable);
   if (p.burstMs)
@@ -2092,12 +2093,12 @@ leastDecl:
            " tick each, and step 2's %u of %u base ticks each and one more, a base tick %u ms\n",
            p.abandon, p.rowPatience, p.patience, (p.tickMs - 1) / p.baseTickMs + 2, p.baseTickMs);
   else if (p.abandon > aLeast)
-    printf("  -A %u: at t = 0 no seat may be away and none may stop, so raised from the least the seats accept, %u, until"
+    printf("  -A %u: at t = 0 every agreement needs every seat, so raised from the least the seats accept, %u, until"
            " the chance that any agreement or exchange of %u links is let go at its abandon is under 1 in 100: its sweeps"
            " with no loss, and the retries its one-way crossings take at the loss given and the repair data each carries,"
            " summed\n", p.abandon, aLeast, LINKS0);
   else
-    printf("  -A %u: the least the seats accept: at t = 0 no seat may be away\n", p.abandon);
+    printf("  -A %u: the least the seats accept: at t = 0 every agreement needs every seat\n", p.abandon);
   printf("combine hosts:\n");
   printf("  1. run acSize on every host considered, each at its own -c, with the same -W, -P, -D, -B, -d, -H, -k, -s%s, n and t, and"
          " take the least -W (bwLimit) any host printed\n", msgLen ? ", -u" : "");

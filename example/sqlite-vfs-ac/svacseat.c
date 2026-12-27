@@ -36,18 +36,21 @@
  * operator is there to mend it.  Each seat's ready carries a hash of its
  * directory, the names in it and what each holds, the go brings every
  * seat's, and each seat says which are alike.  The operator then either
- *   - chooses the copy to keep, brings the others to it, and deals again.
- *     Every program using the files has ended.  In the directory kept,
- *       cd dir && ./sqlite3_rsync db user@host:/its/dir/db
- *     for each database and each seat that differs, as the user that seat
- *     runs as.  It sends what differs, however large the database.  It is
- *     run in that directory since a journal can name another there, and
- *     one not found is taken for a commit that was done.  Only then is a
- *     journal left at either deleted: one that is hot is the way back
- *     from a write half done, and SQLite has to have used it.  Where that
- *     does not make them alike, the directory is copied whole; or
- *   - deals the seats that are alike alone.  Three at t = 0 are better
- *     than four at t = 1 with one gone: there no patience is run out.
+ *   - chooses the copy to keep, by the steps README.md gives under "When
+ *     the copies differ", and deals again.  No journal is deleted before
+ *     SQLite has read its database: one that is hot is the way back from
+ *     a write half done.  A copy it was deleted from is damaged, however
+ *     many are alike; or
+ *   - leaves out a host that cannot be mended, as README.md says there.
+ *     Three at t = 0 are faster than four at t = 1 with one gone: there
+ *     no patience is run out.
+ * A host that was lost, or is new, is given its files from one that
+ * reached the chain's end, every program using them ended:
+ *   cd dir && ./sqlite3_rsync db user@host:/its/dir/db
+ * for each database, as the user that seat runs as.  It sends what
+ * differs, however large the database.  It is run in that directory since
+ * a journal can name another there, and one not found is taken for a
+ * commit that was done.
  * Each seat prints its files and their hashes, to find the one that
  * differs.  A first start's database is best made from any other by
  *   sqlite3 old "VACUUM INTO '/its/dir/db'"
@@ -65,12 +68,12 @@
  * It ends in one of three ways, and in each its socket is gone, so its
  * processes have errors, as from a disk that failed:
  *   0  the chain ended, or it left.  An interrupt asks for the end, which
- *      comes at the soonest once more than t seats have asked, and surely
- *      once all have, at the same link at all of them: they have made the
- *      same calls, and the next deal starts from their files, comparing
- *      them.  Until then the seat stays for the others and serves no
- *      process.  A second interrupt leaves, a silence, one of t; its
- *      files may then differ from the others'
+ *      comes surely once every seat has asked, and maybe sooner, at the
+ *      same link at all of them: they have made the same calls, and the
+ *      next deal starts from their files, comparing them.  Until then the
+ *      seat stays for the others and serves no process.  A second
+ *      interrupt leaves, a silence, one of t; its files may then differ
+ *      from the others'
  *   1  it never started, and said why
  *   2  acseat.c stopped it: its files or its disk are not what the others
  *      have.  The others go on without it
@@ -1308,8 +1311,7 @@ unread:
         if (GET16(x) == GET16(y) && !memcmp(x + 2, y + 2, GET16(x)))
           fprintf(stderr, " %u", j);
     }
-    fprintf(stderr, ".  Bring the others to the copy to keep, a database by sqlite3_rsync, or leave them out, and deal"
-                    " again\n");
+    fprintf(stderr, ".  Which to keep, and how, is in README.md under \"When the copies differ\"\n");
     goto done;
   }
   /* each database's counters, alike */
@@ -1379,8 +1381,8 @@ unread:
     if (Stop && !asked) {
       asked = 1;
       if (!quiet)
-        fprintf(stderr, "seat %u: interrupted: the end is asked for, and comes once enough seats have asked, %u at the"
-                        " least.  Interrupt again to leave without it\n", S.self, par.t + 1);
+        fprintf(stderr, "seat %u: interrupted: the end is asked for, and is sure once every seat is interrupted."
+                        "  Interrupt again to leave without it\n", S.self);
       acseatEnd(app);
     }
     if (Stop > 1 && !quiet) {

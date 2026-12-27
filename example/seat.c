@@ -71,9 +71,9 @@
  * of its standard input (Ctrl-D at a terminal) asks for the chain's end
  * (acEnd) once every line typed has landed, since the end lets go a
  * message a subset left out; the chain ends at the first link more
- * than t members carry the end into, the same link at every seat, so
- * one seat's asking ends nothing until more than t have asked, and each
- * seat then runs its end and stops on its own, two abandons of the
+ * than t members carry the end into, the same link at every seat.  It
+ * is sure once every seat has asked, and may come sooner.  Each seat
+ * then runs its end and stops on its own, two abandons of the
  * exchange legs' sweeps after the last link.  Standard input from a
  * file or a pipe ends with its last line, so such a seat asks for the
  * end as soon as its lines have landed.  An interrupt (Ctrl-C) is
@@ -1534,8 +1534,8 @@ badKey:
   }
   wipe(genesis, sizeof (genesis));
   fprintf(stderr, "seat %u of %u: the go, over %s; a line typed is proposed (at most %lu bytes), an empty line shows"
-                  " the counters, end of input asks for the chain's end (it ends once more than %u seats ask), an"
-                  " interrupt leaves\n", s.self, s.n, s.tcp ? "TCP" : "UDP", msgMax, acPar(s.ac)->t);
+                  " the counters, end of input asks for the chain's end (sure once every seat has asked), an"
+                  " interrupt leaves\n", s.self, s.n, s.tcp ? "TCP" : "UDP", msgMax);
 
   /*
    * The loop: what was typed, the pass, what arrived, and the wait,

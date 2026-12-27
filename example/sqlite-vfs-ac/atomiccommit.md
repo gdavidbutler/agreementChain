@@ -16,10 +16,11 @@ sqlite-vfs-ac puts the network under SQLite, so that the application need not ch
 
 What is left for the application to do:
 
-- Name a shared database with a [URI file name](https://sqlite.org/uri.html): `file:db?vfs=acvfs&socket=/run/its.sock`. The name in it is a plain one, with no directory. Any other database is one of the host's own, as always. A transaction may read both kinds, but must not write to both: section 5 of that article needs one place for the super-journal, and here there would be two.
+- Name a shared database with a [URI file name](https://sqlite.org/uri.html): `file:db?vfs=acvfs&socket=/run/its.sock`. The name in it is a plain one, with no directory. Any other database is one of the host's own, but for `ATTACH`, which uses the VFS of the connection's main database unless told another. Under a shared one, one of the host's own is `ATTACH 'file:/its/path?vfs=unix'`. A transaction that writes two or more databases must have them, and the connection's main database, all of one kind: section 5 of that article puts the super-journal beside the main database, and both kinds would have to find it there. `BEGIN IMMEDIATE` and `BEGIN EXCLUSIVE` count as writing every database attached. Temporary tables never count.
 - Use a SQLite that has the "acvfs" VFS. It is an extension, loaded with `sqlite3_load_extension()`, or linked in with SQLite's compile-time option `SQLITE_EXTRA_INIT`, which takes no call in the application.
-- Use WAL mode, if it does, only with `PRAGMA locking_mode=EXCLUSIVE`, which lets one connection at a time, on all the hosts, use the database.
-- Expect that a transaction can fail with `SQLITE_IOERR`, that `SQLITE_BUSY` can take longer to clear, and that a call can wait as long as its host is cut off (section 9.7). In the normal locking mode, an application that already handles the first two needs nothing new for them, though a busy timeout may have to be longer.
+- Keep SQLite's defaults for `journal_mode` and `synchronous`, or know what a change gives up. What on one host takes a crash to do harm, here can take only a host left out (sections 5 and 7.6).
+- Use WAL mode, if it does, only with `PRAGMA locking_mode=EXCLUSIVE`, which lets one connection at a time, on all the hosts, use the database. Close the database at the first `SQLITE_IOERR` (section 7.2).
+- Expect that a transaction can fail with `SQLITE_IOERR`, that `SQLITE_BUSY` can take longer to clear, and that a call can wait as long as its host is cut off (section 9.7). In the normal locking mode, an application that already handles the first two needs little new for them. A busy timeout may have to be longer, and an `SQLITE_IOERR` for a lost lock is had by every connection of the process until each that lost one has ended its transaction, or in exclusive locking mode closed its database.
 
 ### 1.2. It Is Not A Network Filesystem
 
@@ -78,7 +79,7 @@ A seat keeps the files in one directory on its host, and a database's plain name
 
 The seats agree on one order for all the calls of all the processes on all the hosts. Then every seat makes every call, in that order, on its own copy of the files. The copies start alike and are given the same calls, so they stay alike, and each call has the same answer everywhere. The process is given the answer its own seat had, once enough seats are known to have had the same one.
 
-There are **n** hosts, and up to **t** of them may be lost, where n is more than three times t: four hosts can lose one, seven can lose two. A host is lost if it crashes, is cut off by the network, or has a copy of the files that is no longer the same as the others'. The rest go on without it. A host may also be **left out** of an agreement only because it was slow. It then catches up by itself, if it was not away longer than the others keep what it missed, but its processes have lost any locks they held (section 3.2).
+There are **n** hosts, and up to **t** of them may be lost, where n is more than three times t: four hosts can lose one, seven can lose two. A host is lost if it crashes, is cut off by the network, or has a copy of the files that is no longer the same as the others'. The rest go on without it. (Where t is 0, as with three hosts, none may be lost: the others wait for one that is cut off, and all stop at a difference.) A host may also be **left out** of an agreement only because it was slow. It then catches up by itself, if it was not away longer than the others keep what it missed, but its processes have lost any locks they held (section 3.2).
 
 How the seats agree is the work of [agreementChain](../../README.md), and nothing below depends on knowing how.
 
@@ -122,7 +123,7 @@ On one host "the lock will vanish if the process that created the lock exits". T
 
 **There is one more way for a lock to vanish: its host is left out.** The others cannot tell a host that has crashed from one that is only slow, and a lock that waited for it could wait forever. So whenever the seats agree on something without some host, even once, the locks of every process on that host are released, at every host, at that same point in the order.
 
-The process that held the lock may be running still, and believe it holds it. If it were let write, it could write over the work of whoever holds the lock now. So its next call fails with `SQLITE_IOERR`, and so does every other it makes, on any file, until it has unlocked or closed each file whose lock it lost. In the normal locking mode SQLite does that by itself when it ends the transaction, and the application can start another. In exclusive locking mode it does not (section 7.2).
+The process that held the lock may be running still, and believe it holds it. If it were let write, it could write over the work of whoever holds the lock now. So its next call, but to let the lock go, fails with `SQLITE_IOERR`, and so does every other it makes, on any of the seats' files, until it has unlocked or closed each file whose lock it lost. In the normal locking mode SQLite does that by itself when it ends the transaction, and the application can start another. A transaction that wrote nothing to them may make no other call. It ends with no error, and what it read was so when it began (in exclusive locking mode it may be older, section 7.2), but it did not keep others from writing. In exclusive locking mode SQLite does not unlock at the end of a transaction (section 7.2).
 
 ```
 order   a process on host 0                 a process on host 1
@@ -161,7 +162,7 @@ Each host flushes its own disk. The process waits for its own host to have done 
 
 ### 3.11. Deleting The Rollback Journal
 
-This is still the instant where the transaction commits. The deletion has one place in the order of calls, the same at every host. From the exclusive lock until then, a process on any host finds the database locked. Once the lock is released, a process on any host finds the transaction complete. There is no point in the order at which it has committed on some hosts and not on others.
+This is still the instant where the transaction commits. The deletion has one place in the order of calls, the same at every host. From the exclusive lock until then, a process on any host finds the database locked. Once SQLite has released the lock, a process on any host finds the transaction complete. There is no point in the order at which it has committed on some hosts and not on others.
 
 There is a moment in which one host has made that call and another has not yet come to it. It cannot be seen, because a process on the slower host is given no answer from beyond the point its host has reached.
 
@@ -175,12 +176,12 @@ That article cuts the power to the computer. On several hosts there are more cas
 
 - **The process ends,** and its host does not. This is as on one host. Its locks are released and its journal is left behind, at every host.
 - **Its host is lost, or only left out,** in the middle of a commit. To the others this is the same: the locks are released and the journal is left behind. They have all of it, and need nothing from the lost host.
-- **Another host is lost.** The commit goes on. That host's files are left wherever they were. If it was cut off for a moment, it catches up. If it crashed, or was away too long, it is out until every seat is stopped and all are started again, with a new copy for it.
-- **Every host loses power.** Each disk is then in one of the states that article describes, and each can be rolled back by itself. But they may not have stopped at the same call, and one may have finished a commit that another has not. The seats do not start with copies that differ. [`README.md`](README.md) says which to keep, under "When the copies differ".
+- **Another host is lost.** Where t is not 0 the commit goes on. That host's files are left wherever they were. If it was cut off for a moment, it catches up. If it crashed, or was away too long, it is out until every seat is stopped and all are started again, with a new copy for it.
+- **Every host loses power.** Each disk is then in one of the states that article describes, and each can be rolled back by itself, by SQLite run in that copy's own directory. (Do that in copies, and leave the files themselves as they are.) But they may not have stopped at the same call, and one may have finished a commit that another has not. The seats do not start with copies that differ. [`README.md`](README.md) says which to keep, under "When the copies differ".
 
 ### 4.2. Hot Rollback Journals
 
-The next process to use the database, on any host, finds the journal and does the rollback. The test for a hot journal is SQLite's own, and has the same answer everywhere.
+The next process to use the database, on any host, finds the journal and does the rollback. Its connection must be one that can write: a read-only one has an error until another has done it. The test for a hot journal is SQLite's own, and has the same answer everywhere.
 
 Each of the steps in 4.3 to 4.6 is an ordinary call, made at every host. So every copy is rolled back alike, by one process, and if that process or its host is lost in the middle, the next one starts the rollback again.
 
@@ -188,7 +189,7 @@ Each of the steps in 4.3 to 4.6 is an ordinary call, made at every host. So ever
 
 The super-journal is a file like the others, made at every host. Its random name is chosen once, by the process, and is then the same everywhere. The transaction commits when it is deleted (section 5.5), and that has one place in the order of calls, as in section 3.11.
 
-If the host doing the commit is left out in the middle of it, SQLite's rule for each journal left behind, when its database is next used, is as on one host: it is rolled back, unless it names a super-journal that is gone. Every host has the same journals and the same super-journal or none, so every host does the same. So a transaction in several databases is atomic on several hosts for the reason it is on one.
+If the host doing the commit is left out in the middle of it, SQLite's rule for each journal left behind, when its database is next used, is as on one host: it is rolled back, unless it names a super-journal that is gone. Every host has the same journals and the same super-journal or none, so every host does the same. So a transaction in several databases is atomic on several hosts for the reason it is on one: the super-journal. SQLite makes none in WAL mode or with `PRAGMA synchronous=OFF`, and then the databases can part, as on one host after a crash, but here for a host left out of one link.
 
 The super-journal has the names of the journals in it, and they have its name in them. This is why a database's name here has no directory in it: the same bytes must name the same file on every host.
 
@@ -206,15 +207,15 @@ This works across hosts with nothing added. The change counter is in the databas
 
 ### 7.2. Exclusive Access Mode
 
-In this mode SQLite keeps its lock between transactions, and may answer a read from its cache without calling the VFS. If the host is left out, and the lock is lost, SQLite does not know until its next call. Until then the process can go on reading what was so before another host's commit. Its next write fails. So does every call after that, even in a new transaction, because in this mode SQLite does not unlock when a transaction ends. The application must close the database and open it again.
+In this mode SQLite keeps its lock between transactions, and may answer a read from its cache without calling the VFS. If the host is left out, and the lock is lost, SQLite does not know until its next call. That fails, and so does every call after it, even in a new transaction, because in this mode SQLite does not unlock when a transaction ends. But a read the cache can answer makes no call. It succeeds, before that error and after it, with what was so before another host's commit. The application must close the database at the first `SQLITE_IOERR`, and open it again.
 
-One host has a small form of this. A process that is being killed may still get the result of a read out to a socket, just after the operating system has dropped its lock and another process has made a change. Here that moment lasts until the process next needs the file. In the normal mode every transaction takes its lock anew, and an old read goes no further than the transaction it is in. Where the longer moment would do harm, use the normal mode.
+One host has a small form of this. A process that is being killed may still get the result of a read out to a socket, just after the operating system has dropped its lock and another process has made a change. Here that moment lasts until the process closes the database. In the normal mode every transaction takes its lock anew, and an old read goes no further than the transaction it is in. Where the longer moment would do harm, use the normal mode.
 
 **WAL mode** is possible only with this one. Without it, WAL mode needs memory shared by all the processes using the database, which processes on different hosts do not have. SQLite's documentation gives the rule for a VFS without shared memory: `PRAGMA locking_mode=EXCLUSIVE` before the first use of the database. Otherwise it cannot be opened.
 
 ### 7.6. Persistent Rollback Journals
 
-The delete, truncate and persist journal modes all work, and are tested. Which is faster on a disk matters little here, where the time is spent in agreeing.
+The delete, truncate and persist journal modes all work, and are tested. Memory and off keep no journal that another host's process could use, and a host left out in the middle of a write then leaves the database damaged, alike at every host. Which is faster on a disk matters little here, where the time is spent in agreeing.
 
 ## 8. Testing Atomic Commit Behavior
 
@@ -236,13 +237,13 @@ This too is a matter for each host by itself.
 
 ### 9.4. Garbage Written Into Files
 
-If some other program on one host writes into the files there, that host's seat stops when it reads what the others did not. The damage does not reach the other hosts. Damage that nobody reads is not noticed until the seats are next started, when the whole of the files is compared.
+If some other program on one host writes into the files there, that host's seat stops when it reads what the others did not, or at t = 0 every seat does. The damage does not reach the other hosts. Damage that nobody reads is not noticed until the seats are next started, when the whole of the files is compared.
 
 A program that writes garbage through SQLite, holding the lock, has written it on every host. SQLite cannot prevent that on one, and this does not on several.
 
 ### 9.5. Deleting Or Renaming A Hot Journal
 
-Done by hand on one host, this is damage to one copy, as above. Done while no seat runs, it can lose what is needed to undo a commit left half made. Do not delete a journal that a stopped seat has left. `README.md` says when it is safe.
+Done by hand on one host, this is damage to one copy, as above. Done while no seat runs, it can lose what is needed to undo a commit left half made. Do not delete a journal that a stopped seat has left. `README.md` says, under "When the copies differ", how to mend what it left.
 
 ### 9.6. COMMIT Fails, And The Transaction May Have Committed
 
@@ -250,17 +251,17 @@ If the host is left out while `COMMIT` is under way, the application has an erro
 
 ### 9.7. A Process Waits
 
-A host that is cut off cannot know that it is, or for how long. Its processes wait until it is heard from again, and a busy timeout does not end the wait. If it is not coming back, whoever runs that host ends the wait by interrupting its seat twice.
+A host that is cut off cannot know that it is, or for how long. Its processes wait until it has caught up, and a busy timeout does not end the wait. If it is not coming back, or was away longer than the others keep what it missed, whoever runs that host ends the wait by interrupting its seat twice, the second as soon as it says it has the first. That takes the host out until the next chain.
 
 When a seat has ended or stopped, its processes have an error from every call, as they would from a disk that has failed. They must be started again themselves once there is a new seat.
 
 ### 9.8. More Than t Hosts Are Lost
 
-Then no more is agreed on. Processes whose seat still runs wait, and those whose seat has stopped have errors. If enough of the hosts were only cut off for a while, it goes on from where it was when they are back. If not, the seats are started again, with the hosts there are. More than t copies damaged is past what is promised.
+Then nothing more is agreed. Those that remain go on trying, forever, since they cannot tell a slow host from a lost one, and their processes wait. Either t or fewer are gone again, and it goes on from where it was, or an operator decides to act. [`README.md`](README.md) says how, and what to be sure of first, so that there are not two databases where there was one. More than t copies damaged alike is past what is promised.
 
 ### 9.9. It Is Slow
 
-Each call waits for the hosts to agree, and SQLite does not make the next until it has the answer. One small transaction is dozens of calls. With a host lost it is slower again, since each agreement first allows that host the time in which it might have been heard from. This suits a database that must outlive any one host and is not busy.
+Each call waits for the hosts to agree, and SQLite does not make the next until it has the answer. One small transaction is dozens of calls. With a host lost, and no more than t, it is slower again, since each agreement first allows that host the time in which it might have been heard from. This suits a database that must outlive any one host and is not busy.
 
 ## 10. Conclusion
 
