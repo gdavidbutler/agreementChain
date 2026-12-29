@@ -59,6 +59,10 @@
  *     one, ascending seat, this seat's own message from what it proposed.
  *     The reports come in any order within a position, and their pointers
  *     last only for the call: copy.
+ *   - One acWork can deliver several positions, to a seat behind, and the
+ *     application's other threads run between a report and whatever the
+ *     loop does after acWork.  What a delivery ends is ended in it, or
+ *     what they do until the loop comes round has its answer too.
  *   - What is done at delivery reads the delivered bytes and the state
  *     alone: no clock, no randomness, no name or limit of this host.
  *   - A message has no guarantee of a turn.  The chain report says
@@ -70,6 +74,12 @@
  *     delivered subset is a fact every seat has at the same place in the
  *     order, so a rule may rest on it; the seat it was about reads the
  *     same subset later, so the rule has an answer for that seat too.
+ *   - Beside every rule that waits for a position, write which seat
+ *     launches it.  An idle chain launches nothing, and what waits on it
+ *     waits forever.  A seat that waits asks (acAvailable) at each
+ *     position until its wait is over, with only a noop to propose if it
+ *     has no more, and then stops: one that always asks never lets the
+ *     chain idle.
  *   - Agreed is not true.  A message is another seat's word: check every
  *     field of it, and refuse a bad one alike at every seat.  A verdict
  *     with no message is delivered as nothing, by its outcome alone.
@@ -87,6 +97,39 @@
  *   - A process that ends takes its seat with it: it comes back in the
  *     next chain, under a new deal, never in this one, and here its
  *     second go is refused.  What it must keep, the application keeps.
+ *
+ * Three things most applications come to, and what was right each time.
+ * example/sqlite-vfs-ac has the first two in full, and pthreadChannel's
+ * Str/chanStrBlbAcFLSO.c, another repository, all three.
+ *   - A thing one seat holds and the others wait for: a lock, a turn.  It
+ *     is kept by being in each subset, a noop's member too, and lost at
+ *     the first subset without its holder, at every seat alike and
+ *     whether or not another wants it.  The next position can give it to
+ *     another.  The holder learns it later from the same subset, so write
+ *     down what becomes of what it did meanwhile.  A holder that is
+ *     there and never lets go keeps it, as a stuck process does on one
+ *     host: taking it after a count is finding a seat dead.
+ *   - Something longer than msgMax.  It goes in parts, one seat's in
+ *     order over as many positions as it takes, and takes effect where
+ *     its last part is delivered.  Each seat holds what has come of every
+ *     other's, so there is a longest, the same at every seat, and past it
+ *     a part is refused, alike: without one a faulty seat takes the
+ *     others' memory.
+ *   - The end.  acEnd is not a close.  From it a seat proposes no more, so
+ *     a seat that calls it as soon as its own work is done can end the
+ *     chain over the others'.  Wanting the end and having nothing left
+ *     are said in messages.  More than t wanting it is a correct seat's
+ *     asking, and the seats take on no more; the end is the first
+ *     position where every member of the subset has said it has nothing
+ *     left, and the state they share has nothing left for any of them,
+ *     and there each seat calls acEnd, and applies nothing past it.
+ *     Until then a seat that has said all it has still launches: only
+ *     another position shows that one which never said it is gone.
+ *     A message says what was so when it was proposed, which can be
+ *     ahead of the last delivery: one that says nothing is left is not
+ *     believed where that delivery gave its seat something.  A seat
+ *     outside that subset still has what had not landed, and only it
+ *     knows.
  *
  * Where other processes ask through a seat.  They are the seat's own
  * host's matter, and the chain knows nothing of them, so two things are
@@ -110,6 +153,16 @@
  * a thread a seat or one loop over all of them.  Start at n = 4, t = 1:
  * at t = 0 one seat away stops the chain.
  *
+ * A seat's calls are one thread's at a time.  The application's other
+ * threads leave what they want where propose will find it and wake the
+ * seat's loop, which calls acAvailable, then acWork, before it waits
+ * again.  The fake hides both ways to get this wrong.  Its acWork asks to
+ * be called again within 250 microseconds, so a loop that looks for work
+ * each time round passes with a wake never sent: in the test, look only
+ * after a wake or a report.  And a host of many processors does not show
+ * a loop that never rests: count its rounds, and fail one that goes round
+ * without waiting while it has nothing to do.
+ *
  * What to test, each with every seat's state compared at the same
  * position, which is the test that matters.  With t= and m= alone the reports
  * come in one order, the chain's first, and a seat is left out only
@@ -131,14 +184,22 @@
  * the fake's choices, not the clock or the threads, so print it, and do
  * not trust one passing run.
  *
+ * Some states only luck reaches, whatever the seed.  Reach them with no
+ * chain at all: a test that stands in for ac.h's calls, hands one seat
+ * its positions, written out, and looks at its state after each.  When a
+ * broken copy passes every run above, write that, not more seeds.
+ *
  * A test is worth what it can fail.  Run each against the application
  * without what it is there for, and see it fail, before believing that
  * it passes.  Before comparing a seat's files or answers, wait until
  * that seat has applied the position: another seat's being there says
  * nothing of it.  A test that fails once in several runs is a fault not
  * yet found, in the application or in the test; find which before going
- * on.  And where the repair of one fault brings the next, the fault is
- * in the shape: go back to the list, and do not repair again.
+ * on.  What the test excuses, because a seat was cut, lied, or was ended
+ * without, it accounts for item by item: an excuse for the whole run
+ * passes a wrong one.  And where the repair of one fault brings the
+ * next, the fault is in the shape: go back to the list, and do not
+ * repair again.
  *
  * What not to conclude.  Nothing about cost: a position is microseconds
  * here, and on a chain with a seat gone it waits out every patience.  So
@@ -160,7 +221,10 @@
  *   - the retention: released called, and a seat behind the oldest
  *     record cut off for good, to come back in the next chain
  *   - the times: a call that lasts, a position with a seat gone, an end
- *     run of minutes
+ *     run of minutes.  A test's limit is counted in positions, at what
+ *     acSize says one takes there, never in the application's items
+ *   - the go: once one seat has it, a seat lost is one of t, and the
+ *     operator goes on with the rest
  * then the tests above again, across hosts, with a seat's process stopped
  * and its network cut in place of the hooks.
  */

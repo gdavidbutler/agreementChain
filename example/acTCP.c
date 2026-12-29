@@ -1916,9 +1916,10 @@ badLine:
       goto done;
     }
   }
+  /* once one seat has the go, one whose link has ended is one of t: the rest
+   * carry on, and what comes up the links says which it was */
   for (i = 0; i < n; ++i)
-    if (!writeAll(down[i], "g", 1))
-      goto linkLost;
+    writeAll(down[i], "g", 1);
   /* the operator says nothing more: each seat calls the end once its
    * messages are agreed, and stops on its own once the chain has ended
    * and its end run is over, the same final hash at every seat.  How
