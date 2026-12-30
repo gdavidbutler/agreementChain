@@ -99,8 +99,7 @@
  *     second go is refused.  What it must keep, the application keeps.
  *
  * Three things most applications come to, and what was right each time.
- * example/sqlite-vfs-ac has the first two in full, and pthreadChannel's
- * Str/chanStrBlbAcFLSO.c, another repository, all three.
+ * example/sqlite-vfs-ac has the first two in full.
  *   - A thing one seat holds and the others wait for: a lock, a turn.  It
  *     is kept by being in each subset, a noop's member too, and lost at
  *     the first subset without its holder, at every seat alike and

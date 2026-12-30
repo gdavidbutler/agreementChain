@@ -18,7 +18,7 @@ Generated with Claude Code (https://claude.ai/code)
 
 - A set of n seats, 3 to 256, 4 the least that can lose one, fixed for each chain, sized and dealt by an operator. The next chain may have other seats, more or fewer, and another t. A chain keeps moving while n - t correct seats run and the network eventually delivers; a seat that crashes or falls too far behind returns in the next chain.
 - The price of agreement: n agreements per link, every proposal signed, every payload shared to every seat, and at times a message waiting for a later link.
-- Judgment: the chain orders messages and vouches for none. Up to t seats may be faulty, so an application trusts what more than t seats sent alike; "What agreed means" gives that count, "From agreed to true" what a client outside the chain needs, and "What agreed leaves to the application" what is still to decide.
+- Judgment: the chain orders messages and vouches for none. Up to t seats may be faulty, so an application trusts what more than t seats sent alike; "What agreed means" gives that count, "From agreed to true" what a client outside the chain needs, "What agreed leaves to the application" what is still to decide, and "Answers that must be true" what it takes to compute with parts that may be wrong.
 - Privacy from the network, not between the seats: every seat reads every message, unless the application encrypts what it proposes, and the network sees each message's hash and, near enough, its compressed length, so a message it can guess it can confirm, unless the application puts random bytes in it. "What agreed means" says the rest.
 
 **What it was not built for.** Parties that distrust each other, a seat each. The library does not forbid it, and `acDeal` takes one pair's secret at a time, so it needs no common dealer. The examples do not fit it. Their dealer makes every pair's secret, so to such parties it would be a third party they all must trust. Their seats live in memory alone, so a seat that crashed would be one of t until the parties made a new deal together. Such an application needs a deal of its own, which no example here shows, and seats that persist, which the library does not give: it has no call to save a seat.
@@ -209,6 +209,46 @@ The seats are the chain's edge, and the client is outside it, where the asynchro
 *What is there only one of?* A count takes its voices to fail apart. Components that share a computer, a power supply, an administrator or a program can go wrong together, and then all their seats come out of t at once. Anything whose failure is not counted in t is trusted, whether or not anyone meant to. It can be made several and counted, held to a short time or a small part, or trusted knowingly, and written down. One always remains: whoever the system is for. Every correct seat can do as they ask, and none can know that it was wise.
 
 One chain or several, in components side by side or far apart, among seats that are all alike or each with a part of its own: that is the application's to choose, and the questions are the same wherever one thing is to believe another. Two of the examples answer them differently. The chat believes nothing: it prints who said what, and the reader judges. [`sqlite-vfs-ac`](example/sqlite-vfs-ac/README.md) takes a host's word for what its programs ask, and a correct seat there hands its programs only an answer that more than t seats gave alike.
+
+**Answers that must be true.** The chain carries a wrong answer as faithfully as a right one. Some computation has to be right though some of what computes it is not: a core that fails, memory with no error correction, a host that has been taken over. The way to know is to have the work done more than once and compare. What a false answer means, and what can be done about it, then turns on who is being compared. To a component, its own threads are me, and the other seats are them.
+
+*A thread is me.* A component's threads share its memory, and its seat has one voice whichever thread is behind it. If a thread is false then the component is, and nothing in it can say how far it went, since whatever would say so is in the same memory. But a component can do to itself what it can do to no other, which is stop.
+
+*A seat is them.* A component cannot reach into another, see why it was wrong, or tell its silence from slowness. All it can do is count what the seats say, believe what more than t of them say alike, and go on.
+
+So inside a component, the shape is to notice:
+
+```
+         +--> worker --+
+  in ----+             +---- alike? ----> out, or abort()
+         +--> worker --+
+```
+
+Nothing has to be agreed in there. Threads have a lock to meet at, and whoever holds it will let it go, so an order is there to be observed, and a chain among them would add nothing. Each worker is given a copy of its own: with one item shared, one bad bit is every worker's, and they are wrong alike. Every worker is needed. One that is slow makes the component slow, one that hangs makes it silent, and none is written off. There is no majority to find, because no answer is wanted from a component that disagrees with itself. So f + 1 workers are enough to notice f false ones, and two notice one.
+
+And across the components, the shape is to count:
+
+```
+  in --> chain --> the component, as above --> chain --> count --> out      (in each component)
+```
+
+What is to be computed comes as messages, each an item, so every component is given the same items in the same order. Each proposes what it answers, again if a subset leaves it out, and `count` gives an answer out once more than t seats have given it alike. There is one `count` in each component, every correct one settling the same answers, and whoever is to believe an answer reads the one in its own.
+
+The two fit together at `abort()`. It turns a voice that may be false into silence, and silence is what the others already carry, as one of t. It does not let n > 3t be any less: a component may have answered falsely before it noticed, or have two workers wrong alike and never notice. Then it is for the others to count it out.
+
+For true answers to be found alike:
+
+- *An answer's name is its place.* A seat's k-th answer is to the k-th item, with no request number. So every item is answered once, in order.
+- *The same items give the same answer.* A worker can keep state, since every component is given one order. It cannot use a clock, a random number or anything else that is not the same for all.
+- *Different is false. Silent is not.* `count` waits for no seat by name: it goes on at t + 1 alike, and a late answer is compared when it comes, for as far back as `count` keeps what it settled. A seat that answers further ahead than `count` has room for has lost its place and is not heard again, or it would stop all the others.
+
+A worker's state crosses to the next chain as an answer does. The last answer it gives in a chain is the state it has left. Each component that has it proposes it in the next chain, and what more than t propose alike is the first item there, so a component that comes back with nothing is not given one voice's word for it. (A state too large for a message can go another way, and the message be its hash.)
+
+Whether to stop is the application's call. With only the one component, to stop is for everything to stop. The other choice is to outvote itself: 2f + 1 workers in the component and a `count` of its own that waits for more than f of them alike, since f + 1 true ones are left to be alike (n > 3t is what the chain needs, not `count`), and when one is lost, new workers, among which one of the old has no way to answer. That carries it past a wrong answer, a flipped bit say, by trusting that whatever was wrong touched nothing else, `count` among it. It is worth having. It is not Byzantine fault tolerance. What copies the items to the workers then has to go on without one that takes nothing, and has to be patient first: one that is only behind is correct, and to write it off is to have one fewer to lose.
+
+None of this can tell when more than t are false alike, and one fault in a program is in every copy of it, inside and across. What is asked is still the word of whoever asked it: all are given the same item, not a true one.
+
+No example here does this yet. It was tried, to find out whether the shapes hold. A component of two workers, one lying or answering twice, stopped itself with no wrong answer given; with both lying alike it did not notice. As one of four seats, on `acfake` and not on a chain, it was carried by the others each way, with its seat freed where `abort()` would be, and where it was not one the items came from. One component outvoting itself was right with up to f of its workers lying, answering twice, hanging or shut, and wrong or without an answer with more than f lying. The same `count` was in both, told how many voices there are and how many may be false.
 
 **The end.** `acEnd` is this seat's caller asking for the end: from it the seat asks for no more messages, and the chain ends at the first link more than t members carry the end into, the same link at every correct seat that ends it. It is no vote: a correct seat's caller must have asked, but one can be enough, since the t faulty seats can carry the end unasked. Every correct seat's caller asking makes it sure. A message that has not landed by then is the application's to propose in the next chain. The seat then runs its end, its loop going on as before, and stops on its own, `acWork` returning -1, under "The end"; then `acFree`. One still behind when the others have stopped does not, and is its caller's to stop. `acQuiet` is a local stop, which the other seats see as a silence, one of t.
 
