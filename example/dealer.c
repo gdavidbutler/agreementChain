@@ -36,6 +36,26 @@
  * operator chooses: the operator's terminal to a person's, never a
  * file or a command line.
  *
+ * A script can stand in for the people, reading the dealer's output and
+ * handing each key to the seat it starts.  Over ssh, with the seats'
+ * hosts in a file, a line each in seat order, the declaration elided:
+ *
+ *   ./acDealer -o net.cfg ... 4 1 |
+ *   while read -r a i k; do
+ *     case $a in
+ *     seat) i=${i%:}
+ *           { echo "$k"; echo "hello from seat $i"; } |
+ *           ssh "$(sed -n "$((i + 1))p" hosts)" \
+ *             'cd agreementChain && ./acSeat dealer:43000' > "seat.$i" 2>&1 & ;;
+ *     *)    echo "$a $i $k" ;;
+ *     esac
+ *   done
+ *
+ * A key then goes from pipe to pipe, echo being the shell's own, and is
+ * on no terminal, in no file and on no command line.  The hello is the
+ * chat's alone: each seat proposes it and, its input at an end, asks for
+ * the chain's.  A seat that reads no more than its key is given no more.
+ *
  * The dealer is the application at its transitions and nothing else:
  * it admits, deals and gives the go, and is on no path a message takes.
  * What an application must check across its seats before any runs, the
@@ -81,6 +101,15 @@
  * the mask key over [count][block], block by block, cryptoMule's mask
  * recipe.  Every key the dealer and the seat derive is sha256's, the
  * kdf role the seats are dealt.
+ *
+ * A printed key stays a secret after the go.  The link's keys come from
+ * it and two nonces sent in the clear, so whoever recorded a seat's dial
+ * and finds its key later unseals its row; and since every mask key is
+ * walked from a row's secrets over links that are public, that one row
+ * reads every message of the chain in the traffic recorded with it.  The
+ * dealer and the seat wipe their copies.  The terminals the key crossed,
+ * their scrollback and any log of them are the operator's to clear once
+ * the go is given; the script above leaves none to clear.
  *
  * The messages, each a 4-byte big-endian word unless named a byte or a
  * 2-byte length, every address its text, which the seat resolves where
